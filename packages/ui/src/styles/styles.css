@@ -1,0 +1,7 @@
+/**
+ * @deprecated Prefer `@renkonos/ui/preset.css` from your app's Tailwind entry.
+ * Alias kept for existing imports — same stack as preset.css.
+ */
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./theme.css";

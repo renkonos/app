@@ -1,0 +1,39 @@
+# Ignore rules for the image scans in .github/workflows/ci.yml.
+#
+# YAML rather than the flat `.trivyignore` for two properties the flat file
+# cannot express:
+#
+#   paths       — scopes an entry to the binary it was justified against, so it
+#                 can never silently suppress the same CVE turning up in our own
+#                 dependency tree, which is what the gate is actually for.
+#   expired_at  — makes the exception self-cancelling. On that date the gate
+#                 fails again and the justification gets re-read, instead of the
+#                 entry rotting quietly for a year.
+#
+# Nothing goes here just to make the gate pass. An entry means the fix is not
+# reachable from any released version of a binary we do not build, and it
+# carries both the condition that makes it removable and a date by which
+# someone has to look again. If a finding is reachable, fix it: an `overrides`
+# pin in package.json for JS deps, a version bump in dagger/src for the
+# baked-in binaries.
+#
+# Renovate watches both version pins (.github/renovate.json), so a release that
+# closes any of these should arrive as a PR rather than waiting for the expiry.
+#
+# Empty since 2026-09-05: the Docker CLI 29.7.2 (Go stdlib 1.26.5) and Compose
+# 5.5.0 (x/mod 0.38.0, x/crypto 0.54.0, vendored docker < 29.3.1) blocks all had
+# their fixes land upstream — CLI 29.8.0 builds against Go 1.26.8, Compose 5.5.1
+# ships go1.26.8 with x/crypto 0.56.0 and grpc 1.83.2 — so both pins moved in
+# dagger/src/index.ts instead. Scanning those two binaries at CRITICAL,HIGH
+# reports nothing.
+
+vulnerabilities:
+  - id: CVE-2026-78661
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) still builds against
+      golang.org/x/net@v0.60.0 (fix is in 0.62.0). Remove once a newer
+      docker/compose release ships x/net >= 0.62.0 and dagger/src/index.ts is
+      bumped.

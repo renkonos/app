@@ -1,0 +1,14 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Forbid `~/features/<other>/...` imports anywhere inside src/features/.
+// Within a feature: use relative imports (`./`, `../`).
+// Cross-feature shared code: hoist to ~/components, ~/hooks, ~/lib,
+// ~/server, or ~/providers.
+//
+// Note: Biome's Grit engine may not expose `$filename`; this plugin
+// flags ALL `~/features/*` imports it sees. Pair with the `includes`
+// override below so the rule only runs on files inside src/features/.
+`"~/features/$_"` as $imp where {
+  register_diagnostic(span=$imp, message="Cross-feature import forbidden inside src/features/. Use relative paths within a feature; hoist shared code to ~/components, ~/hooks, ~/lib, ~/server, or ~/providers.", severity="info")
+}

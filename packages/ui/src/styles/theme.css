@@ -1,0 +1,400 @@
+/* Fonts: load GOOGLE_FONTS_STYLESHEET_HREF via <link> in the app head — see fonts.ts */
+@import "../themes/renkon.css";
+@import "../themes/kuro.css";
+@import "../themes/moss.css";
+@import "../themes/bizen.css";
+@import "../themes/recall.css";
+@import "../themes/catppuccin.css";
+@import "../themes/dracula.css";
+@import "../themes/bamboo.css";
+@import "../themes/solarized.css";
+@import "../themes/tokyo-night.css";
+@import "./typeset.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Slightly tighter radii */
+  --radius: 0.5rem;
+  --spacing: 0.25rem;
+}
+
+html {
+  color-scheme: dark;
+  background-color: var(--background);
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+}
+
+/* Scope recessed surfaces inside the sidebar so muted/accent step clearly off --sidebar. */
+[data-slot="sidebar"] {
+  --muted: var(--sidebar-accent);
+  --accent: var(--sidebar-accent);
+}
+
+body {
+  @apply m-0;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  font-synthesis: none;
+  background-color: var(--background);
+  background-image: radial-gradient(
+    ellipse 120% 80% at 50% -20%,
+    var(--body-gradient-top, transparent),
+    transparent 55%
+  );
+  background-attachment: fixed;
+}
+
+code {
+  font-family: var(--font-mono);
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display:
+    "Zen Old Mincho", "Newsreader", Georgia, "Times New Roman", serif;
+
+  --radius: 0.5rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-status-healthy: var(--status-healthy);
+  --color-status-active: var(--status-active);
+  --color-maple-seal: var(--maple-seal);
+  --color-status-bar: var(--status-bar);
+  --color-status-bar-foreground: var(--status-bar-foreground);
+
+  --animate-float: float 3s ease-in-out infinite;
+  --animate-blink: blink 1.1s step-end infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes auth-rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes renkon-draw {
+    from {
+      stroke-dashoffset: var(--renkon-len);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes renkon-breath {
+    0% {
+      stroke-dashoffset: var(--renkon-len);
+      opacity: 0.4;
+    }
+    40% {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+    60% {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+    100% {
+      stroke-dashoffset: var(--renkon-len);
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes renkon-breath-once {
+    0% {
+      stroke-dashoffset: var(--renkon-len);
+      opacity: 0.4;
+    }
+    45% {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+    100% {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+
+  --animate-renkon-draw: renkon-draw 625ms steps(15, jump-none) both;
+  --animate-renkon-breath: renkon-breath 1900ms cubic-bezier(0.4, 0, 0.2, 1)
+    infinite;
+  --animate-renkon-breath-once: renkon-breath-once 1400ms
+    cubic-bezier(0.4, 0, 0.2, 1) 1 both;
+}
+
+@layer utilities {
+  .slate-grain {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.45'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+    background-repeat: repeat;
+    mix-blend-mode: soft-light;
+    pointer-events: none;
+  }
+
+  .ardosia-slab {
+    background-color: color-mix(
+      in oklch,
+      var(--background) 88%,
+      var(--neutral-850, oklch(0.22 0.012 70))
+    );
+    pointer-events: none;
+  }
+
+  .ardosia-slab-deep {
+    background-color: color-mix(
+      in oklch,
+      var(--sidebar) 55%,
+      var(--neutral-950, oklch(0.08 0.01 70))
+    );
+  }
+
+  .ardosia-planes {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='5' stitchTiles='stitch' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.12 0 0 0 0 0.11 0 0 0 0 0.10 0 0 0 0.85 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+    background-size: 720px 720px;
+    mix-blend-mode: soft-light;
+    opacity: 0.9;
+  }
+
+  .ardosia-flecks {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch' seed='3'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.75 0 0 0 0 0.72 0 0 0 0 0.66 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+    background-size: 220px 220px;
+    mix-blend-mode: overlay;
+    opacity: 0.45;
+  }
+
+  .ardosia-grit {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4' stitchTiles='stitch' seed='11'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.5'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+    mix-blend-mode: multiply;
+    opacity: 0.55;
+  }
+
+  .ardosia-rake {
+    background-image:
+      repeating-linear-gradient(
+        128deg,
+        transparent 0,
+        transparent 11px,
+        color-mix(in oklch, var(--foreground) 4%, transparent) 11px,
+        color-mix(in oklch, var(--foreground) 4%, transparent) 12px
+      ),
+      repeating-linear-gradient(
+        132deg,
+        transparent 0,
+        transparent 47px,
+        color-mix(in oklch, var(--foreground) 7%, transparent) 47px,
+        color-mix(in oklch, var(--foreground) 7%, transparent) 49px
+      ),
+      linear-gradient(
+        135deg,
+        color-mix(in oklch, var(--foreground) 8%, transparent) 0%,
+        transparent 38%,
+        color-mix(in oklch, black 18%, transparent) 72%,
+        transparent 100%
+      );
+    mix-blend-mode: soft-light;
+    opacity: 0.85;
+  }
+
+  .ardosia-veins {
+    background-image:
+      radial-gradient(
+        ellipse 80% 40% at 18% 22%,
+        color-mix(in oklch, var(--foreground) 9%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 55% 35% at 78% 68%,
+        color-mix(in oklch, black 22%, transparent),
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse 45% 50% at 42% 88%,
+        color-mix(in oklch, var(--foreground) 5%, transparent),
+        transparent 50%
+      );
+    mix-blend-mode: soft-light;
+  }
+
+  .ardosia-shade {
+    background:
+      radial-gradient(
+        ellipse 70% 55% at 50% 36%,
+        transparent 0%,
+        color-mix(in oklch, var(--background) 35%, transparent) 70%,
+        color-mix(in oklch, black 55%, var(--background)) 100%
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in oklch, black 25%, transparent) 0%,
+        transparent 18%,
+        transparent 72%,
+        color-mix(in oklch, black 40%, transparent) 100%
+      );
+  }
+
+  .ardosia-tile {
+    background: linear-gradient(
+      165deg,
+      color-mix(in oklch, var(--foreground) 6%, var(--card)) 0%,
+      var(--card) 42%,
+      color-mix(in oklch, black 8%, var(--card)) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--foreground) 12%, transparent),
+      inset 0 -1px 0 color-mix(in oklch, black 25%, transparent),
+      0 1px 0 color-mix(in oklch, black 40%, transparent),
+      0 18px 48px color-mix(in oklch, black 45%, transparent);
+  }
+
+  .console-grid {
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  .surface-panel {
+    @apply border-border/50 bg-card;
+  }
+
+  .surface-panel[data-slot="card"] {
+    @apply gap-0 py-0;
+  }
+
+  .surface-panel[data-slot="card"] [data-slot="card-header"] {
+    @apply pt-6;
+  }
+
+  .surface-subtle {
+    @apply border-border/50 bg-muted;
+  }
+
+  .surface-overlay {
+    @apply border border-border/50 bg-background/90 backdrop-blur-md;
+  }
+
+  .glass {
+    @apply border border-border/40 bg-background/80 backdrop-blur-md;
+  }
+
+  .squircle {
+    border-radius: 28%;
+    corner-shape: squircle;
+  }
+
+  .auth-rise {
+    animation: auth-rise 420ms ease-out both;
+  }
+
+  .renkon-draw {
+    stroke-dasharray: var(--renkon-len);
+    stroke-dashoffset: var(--renkon-len);
+    animation: var(--animate-renkon-draw);
+    animation-delay: var(--renkon-delay, 0ms);
+  }
+
+  .renkon-breath {
+    stroke-dasharray: var(--renkon-len);
+    stroke-dashoffset: var(--renkon-len);
+    animation: var(--animate-renkon-breath);
+    animation-delay: var(--renkon-delay, 0ms);
+  }
+
+  .renkon-hover-breath-circle {
+    @media (prefers-reduced-motion: no-preference) {
+      stroke-dasharray: var(--renkon-len);
+      stroke-dashoffset: var(--renkon-len);
+      animation: var(--animate-renkon-breath-once);
+      animation-delay: var(--renkon-loop-delay, var(--renkon-delay, 0ms));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .auth-rise {
+      animation: none;
+    }
+
+    .renkon-draw {
+      animation: none;
+      stroke-dashoffset: 0;
+    }
+
+    .renkon-breath {
+      animation: none;
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+
+    .renkon-hover-breath-circle {
+      animation: none;
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+}

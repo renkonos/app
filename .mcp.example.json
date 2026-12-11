@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "renkonos": {
+      "url": "http://localhost:4861/mcp",
+      "headers": {
+        "X-API-Key": "<set-local-api-key>",
+        "X-Profile-Id": "<set-local-profile-id>"
+      }
+    },
+    "shadcn": {
+      "command": "bunx",
+      "args": ["shadcn@latest", "mcp"]
+    }
+  }
+}

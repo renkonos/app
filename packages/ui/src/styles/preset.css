@@ -1,0 +1,12 @@
+/**
+ * Shared CSS stack for RenkonOS Tailwind apps.
+ *
+ * Each app owns the Tailwind entry and content sources, then imports this
+ * preset. See apps/dashboard/src/styles.css for the canonical entry shape.
+ *
+ * Do not put @import "tailwindcss" or @source here — those belong in the app
+ * so multiple consumers can scan their own trees without fighting over one entry.
+ */
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./theme.css";

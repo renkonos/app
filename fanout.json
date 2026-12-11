@@ -1,0 +1,24 @@
+{
+  "targets": {
+    "check": {
+      "root": [
+        "lint",
+        "check:skills",
+        "check:server-fns",
+        "themes:a11y",
+        "test:unit"
+      ],
+      "package": "typecheck"
+    },
+    "check:full": {
+      "root": [
+        "lint",
+        "check:skills",
+        "check:server-fns",
+        "themes:a11y",
+        "test:all"
+      ],
+      "package": "typecheck"
+    }
+  }
+}

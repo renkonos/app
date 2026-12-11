@@ -1,0 +1,19 @@
+{
+  "name": "@renkonos/podcast",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "test": "bun test",
+    "test:unit": "bun test --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.smoke.test.ts' --path-ignore-patterns='**/*.e2e.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@onrails/result": "catalog:",
+    "@renkonos/core": "workspace:*",
+    "@renkonos/inference": "workspace:*",
+    "@renkonos/search": "workspace:*"
+  }
+}

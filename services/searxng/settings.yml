@@ -1,0 +1,35 @@
+# SearXNG config for the local RenkonOS stack (docker-compose `searxng` profile).
+#
+# Mounted read-only at /etc/searxng. Overrides layer on top of the image's own
+# defaults (`use_default_settings: true`), so only what RenkonOS needs is here.
+#
+# `search.formats` is the load-bearing bit: SearXNG ships html-only and answers
+# `?format=json` with 403, which is what packages/web's searxng provider asks
+# for. The limiter is off because an agent fans out queries in bursts that a
+# public-instance rate limit would reject.
+use_default_settings: true
+
+general:
+  instance_name: "RenkonOS"
+  donation_url: false
+  contact_url: false
+  enable_metrics: false
+
+server:
+  # Local-only instance; the key signs image-proxy/preference URLs, so a fixed
+  # dev value keeps the mount read-only (no entrypoint rewrite needed).
+  secret_key: "local-dev-searxng-secret"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 10.0

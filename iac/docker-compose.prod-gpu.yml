@@ -1,0 +1,666 @@
+# RenkonOS production deployment on Fedora + RTX 5090
+# Hardware: 96GB DDR5 6000, 32GB VRAM RTX 5090, 96 CPU threads
+
+# GPU-optimized Ollama service running on host GPU.
+# Models preloaded into VRAM for inference at the 32GB boundary.
+
+# Explicit project name — /opt/renkonos and the dev checkout both have
+# directory basename "renkonos", which would otherwise collide onto the
+# same Compose project (and thus the same named volumes, e.g. Postgres).
+name: renkonos-prod
+
+x-renkonos-env: &renkonos-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
+  # Host ollama (systemd, GPU-attached) is the default — set to
+  # http://ollama:11434 only if you enable the container profile below.
+  RENKONOS_OLLAMA_HOST: ${RENKONOS_OLLAMA_HOST:-http://host.docker.internal:11434}
+  RENKONOS_LOG_LEVEL: ${RENKONOS_LOG_LEVEL:-info}
+  # Signs the dashboard's session cookie (better-auth) — falls back to a
+  # well-known dev secret if unset, fine on localhost only.
+  RENKONOS_AUTH_SECRET: ${RENKONOS_AUTH_SECRET:-}
+  RENKONOS_INFERENCE_PROVIDER: ollama
+  RENKONOS_OPENROUTER_API_KEY: ${RENKONOS_OPENROUTER_API_KEY:-}
+  RENKONOS_WEB_EXTRACTOR_URL: http://web-extractor:4862
+  RENKONOS_WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN}
+  RENKONOS_API_KEY: ${RENKONOS_API_KEY}
+  RENKONOS_RERANKER_URL: http://reranker:80
+  RENKONOS_RERANKER_TOKEN: ${RENKONOS_RERANKER_TOKEN}
+  # Must match the `--model-id` the reranker service below is serving.
+  RENKONOS_RERANKER_MODEL: bge-reranker-v2-m3
+  RENKONOS_EXTRACTION_SIDECAR_URL: http://extraction-sidecar:80
+  RENKONOS_EXTRACTION_SIDECAR_TOKEN: ${RENKONOS_EXTRACTION_SIDECAR_TOKEN}
+  RENKONOS_EXTRACTION_SIDECAR_MODEL: urchade/gliner_multi-v2.1
+  RENKONOS_SPLINK_URL: http://resolution-sidecar:80
+  RENKONOS_SPLINK_TOKEN: ${RENKONOS_SPLINK_TOKEN}
+  # tts-sidecar needs a gated HF model — off by default (profile "tts"), so
+  # the URL/token stay unset unless that profile is enabled (unset → no
+  # voice controls render, rather than a broken UI pointing at a dead host).
+  RENKONOS_TTS_SIDECAR_URL: ${RENKONOS_TTS_SIDECAR_URL:-}
+  RENKONOS_TTS_SIDECAR_TOKEN: ${RENKONOS_TTS_SIDECAR_TOKEN:-}
+  RENKONOS_TTS_SIDECAR_VOICE: ${RENKONOS_TTS_SIDECAR_VOICE:-alba}
+  RENKONOS_STT_SIDECAR_URL: http://stt-sidecar:80
+  RENKONOS_STT_SIDECAR_TOKEN: ${RENKONOS_STT_SIDECAR_TOKEN}
+  # Web search behind the `web_search` tool. Unset on every axis = the tool
+  # reports "search is unconfigured" rather than failing per query, so these
+  # have to reach the containers even when empty — a key present only in
+  # .env.prod but absent from this anchor looks configured to the operator and
+  # is invisible to the app. This host runs the self-hosted searxng service
+  # below; set RENKONOS_SEARXNG_URL=http://searxng:8080 in .env.prod to use it.
+  # Headless browser behind `browser_run`, as a sidecar rather than a Chromium in
+  # this image. These containers run as root, where Chromium refuses to sandbox
+  # (`--no-sandbox` is the only way it starts) — and an unsandboxed renderer
+  # executing hostile pages would sit next to DATABASE_URL and RENKONOS_API_KEY.
+  # Unset → `browser_run` reports the browser as unreachable, same as before.
+  RENKONOS_BROWSER_CDP_ENDPOINT: ${RENKONOS_BROWSER_CDP_ENDPOINT:-}
+  RENKONOS_BROWSER_CDP_TOKEN: ${RENKONOS_BROWSER_CDP_TOKEN:-}
+  RENKONOS_SEARCH_PROVIDER: ${RENKONOS_SEARCH_PROVIDER:-}
+  RENKONOS_SEARXNG_URL: ${RENKONOS_SEARXNG_URL:-}
+  RENKONOS_BRAVE_API_KEY: ${RENKONOS_BRAVE_API_KEY:-}
+  RENKONOS_TAVILY_API_KEY: ${RENKONOS_TAVILY_API_KEY:-}
+  RENKONOS_SEARCH_MAX_RESULTS: ${RENKONOS_SEARCH_MAX_RESULTS:-}
+
+x-renkonos-app: &renkonos-app # Built by Dagger (`just prod-build`); Compose is runtime-only.
+  image: renkonos-app:prod
+  pull_policy: never
+  restart: always
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - renkonos-home:/root/.renkonos
+    - /var/log/renkonos:/var/log/renkonos
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "50m"
+      max-file: "10"
+  environment:
+    <<: *renkonos-env
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      TZ: UTC
+    # Runtime tuning for 96GB/96-thread host (POSTGRES_INITDB_ARGS is for
+    # initdb flags only — server GUCs there break first boot).
+    command: >-
+      postgres
+      -c shared_buffers=24GB
+      -c effective_cache_size=72GB
+      -c maintenance_work_mem=6GB
+      -c checkpoint_completion_target=0.9
+      -c max_wal_size=4GB
+      -c min_wal_size=2GB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c work_mem=96MB
+      -c max_parallel_workers_per_gather=8
+      -c max_parallel_workers=16
+      -c max_parallel_maintenance_workers=8
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - renkonos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - renkonos
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+  migrate:
+    <<: *renkonos-app
+    command: bun run packages/storage/scripts/migrate.ts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - renkonos
+
+  web-extractor:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      PORT: "4862"
+      # Server-side token the service validates; RENKONOS_WEB_EXTRACTOR_TOKEN
+      # in the shared anchor is what the *clients* send.
+      WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN}
+    command: bun run apps/web-extractor/index.ts
+    ports:
+      - "127.0.0.1:4862:4862"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4862/health").then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "8"
+          memory: 8G
+        reservations:
+          cpus: "4"
+          memory: 4G
+
+  ingestion-worker:
+    <<: *renkonos-app
+    command: bun run apps/ingestion-worker/index.ts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      web-extractor:
+        condition: service_started
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "16"
+          memory: 16G
+        reservations:
+          cpus: "8"
+          memory: 8G
+
+  mcp-server:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      TRANSPORT: sse
+      MCP_BIND_HOST: 0.0.0.0
+      RENKONOS_PORT: "4861"
+    command: bun run apps/mcp-server/index.ts
+    ports:
+      - "0.0.0.0:4861:4861"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - renkonos
+    healthcheck:
+      # GET / is the health route and needs the API key; GET /mcp is not a
+      # health endpoint (the streamable-HTTP transport rejects plain GETs).
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4861/", { headers: { "X-API-Key": process.env.RENKONOS_API_KEY ?? "" } }).then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+        reservations:
+          cpus: "2"
+          memory: 2G
+
+  dashboard:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      PORT: "4860"
+      HOST: 0.0.0.0
+      # Settings → Sidecars start/stop controls; compose file is baked into
+      # the image at /app (dagger/src/index.ts), not host-mounted.
+      RENKONOS_DOCKER_PROJECT_DIR: /app
+      RENKONOS_DOCKER_COMPOSE_FILE: ${RENKONOS_DOCKER_COMPOSE_FILE:-iac/docker-compose.prod-gpu.yml}
+    # `<<:` only merges top-level keys, so volumes must repeat the anchor's
+    # list. Dashboard runs as root, so the docker.sock mount below makes it
+    # root-equivalent on the host — same tradeoff as the CI runner, see
+    # docs/SELF_HOSTED_RUNNER.md.
+    volumes:
+      - renkonos-home:/root/.renkonos
+      - /var/log/renkonos:/var/log/renkonos
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: bun run apps/dashboard/scripts/serve.ts
+    ports:
+      - "0.0.0.0:4860:4860"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4860/").then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 2G
+        reservations:
+          cpus: "2"
+          memory: 1G
+
+  # Optional containerized Ollama with GPU support — off by default, since
+  # RENKONOS_OLLAMA_HOST above already targets a native systemd ollama on
+  # the host (avoids double-claiming the GPU + a port clash on :11434).
+  # Enable with: docker compose -f docker-compose.prod-gpu.yml --profile ollama up -d
+  # and set RENKONOS_OLLAMA_HOST=http://ollama:11434 in .env.prod.
+  # Models: mistral 7b (4GB), llama2 13b (8GB), neural-chat (4GB) = 16GB used, 16GB headroom.
+  # Tune OLLAMA_NUM_GPU=-1 for full GPU offload.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: always
+    environment:
+      OLLAMA_NUM_GPU: -1
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_DEBUG: "false"
+      # Served context window. Must match `agent.contextLength` in settings:
+      # model discovery cannot infer this (it is a runtime setting, not a
+      # property of the tag), so that setting is the only thing telling history
+      # compaction how much room it has. Set it too high and Ollama silently
+      # truncates the prompt instead of letting compaction elide (#237).
+      #
+      # NOTE this only governs the container profile below, which is OFF by
+      # default. The host's native systemd ollama is what actually serves, and
+      # takes the same variable via its unit:
+      #   systemctl edit ollama   ->   Environment="OLLAMA_CONTEXT_LENGTH=32768"
+      # Confirm what is really served, either way, with:
+      #   curl -s localhost:11434/api/ps | jq '.models[] | {name, context_length}'
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-32768}
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - renkonos-ollama:/root/.ollama
+      # Same reason RENKONOS_BACKUP_DIR exists: /mnt/data was hardcoded here and
+      # does not exist on this host, so enabling the ollama profile would have
+      # bind-mounted a path Docker then creates empty and root-owned.
+      - ${RENKONOS_OLLAMA_CACHE_DIR:-/mnt/nvme_storage/ollama-cache}:/root/.ollama/models
+    networks:
+      - renkonos
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # TEI reranker (GPU).
+  #
+  # Retrieval on this stack is recall-saturated — the vector branch's candidate
+  # pool held 100/100 gold artifacts on the HotPot per-arm eval (worst rank 22
+  # of 50), so every metric short of 100% is ordering, and the cross-encoder is
+  # the only component that can move it. Hence a reranker upgrade is the lever
+  # here, not fusion weights (see DEFAULT_FUSION in packages/core/settings).
+  #
+  # `bge-reranker-v2-m3` is shipped because it is the cross-encoder companion to
+  # the `bge-m3` embeddings this stack already serves (matched tokenizer /
+  # multilingual training), and because ~2.2GB VRAM is headroom this host has.
+  # It is NOT shipped on the strength of the eval below. Measured on prod
+  # 2026-08-10, same ingested pool, reranker as the only variable
+  # (runs 2026-08-10T0208Z / 0238Z / 0256Z):
+  #   base (278M, CPU)   R@2 79%  R@5 88%  R@10 100%  nDCG 0.919
+  #   large (335M, CPU)  R@2 80%  R@5 90%  R@10  97%  nDCG 0.916
+  #   v2-m3 (568M, GPU)  R@2 83%  R@5 91%  R@10 100%  nDCG 0.929  <- shipped
+  #
+  # Those deltas are underpowered — do not cite them as a measured win. The
+  # eval is 50 questions / 100 gold artifacts, and base -> v2-m3 moved only 8
+  # of them (6 gained, 2 lost): McNemar exact p=0.29, question-level bootstrap
+  # 95% CI on R@2 [-1pp, +10pp], i.e. a regression is inside the interval. The
+  # `large` arm's non-monotonic result (better R@2/R@5, worse R@10/nDCG) is the
+  # same noise, not evidence that a bigger model hurts. Resolving a ~4pp
+  # reranker effect needs roughly 125-250 questions; until the eval is that
+  # size it cannot rank these three models at all.
+  #
+  # Two image constraints, both of which cost a debugging cycle to find:
+  #   - `cpu-*` images SEGFAULT on this model (exit 139, "Intel MKL ERROR:
+  #     Parameter 13 was incorrect on entry to SGEMM"). v2-m3 is XLM-RoBERTa
+  #     large; the CPU build cannot run it. It must be a CUDA image.
+  #   - `cuda-1.7` refuses this host's RTX 5090 with "cuda compute cap 120 is
+  #     not supported" — Blackwell (sm_120) needs `cuda-latest`.
+  # ~2.2GB VRAM at load, so it coexists with the host's native Ollama.
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-latest
+    restart: always
+    command:
+      ["--model-id", "BAAI/bge-reranker-v2-m3", "--max-batch-tokens", "65536"]
+    ports:
+      - "127.0.0.1:8085:80"
+    volumes:
+      - renkonos-tei-cache:/data
+    networks:
+      - renkonos
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # GLiNER extraction (CPU).
+  extraction-sidecar:
+    # Built by Dagger (`just build-sidecar extraction`).
+    image: renkonos-extraction-sidecar:latest
+    pull_policy: never
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_EXTRACTION_SIDECAR_TOKEN}
+      # `-v2.1` is load-bearing — GLiNER v0/v1 are CC-BY-NC-4.0, v2.1 is apache-2.0.
+      GLINER_MODEL: urchade/gliner_multi-v2.1
+      # Unset by default: every published GLiREL checkpoint is NonCommercial
+      # (#235). Empty = entities only; relations come from the LLM extractor.
+      GLIREL_MODEL: ${GLIREL_MODEL:-}
+    ports:
+      - "127.0.0.1:8086:80"
+    volumes:
+      - renkonos-extraction-cache:/data
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "12"
+          memory: 12G
+        reservations:
+          cpus: "6"
+          memory: 6G
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/ready'', timeout=30).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 35s
+      retries: 6
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # Splink resolution (CPU, DuckDB in-memory).
+  resolution-sidecar:
+    # Built by Dagger (`just build-sidecar resolution`).
+    image: renkonos-resolution-sidecar:latest
+    pull_policy: never
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_SPLINK_TOKEN}
+    ports:
+      - "127.0.0.1:8087:80"
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "8"
+          memory: 4G
+        reservations:
+          cpus: "4"
+          memory: 2G
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/health'', timeout=4).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # pocket-tts voice sidecar (CPU, dashboard chat TTS). Off by default — the
+  # HF repo is gated. Enable: set HF_TOKEN + RENKONOS_TTS_SIDECAR_URL/_TOKEN
+  # in .env.prod, then `docker compose -f docker-compose.prod-gpu.yml --profile tts up -d`.
+  tts-sidecar:
+    # Built by Dagger (`just build-sidecar tts`).
+    image: renkonos-tts-sidecar:latest
+    pull_policy: never
+    profiles: ["tts"]
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_TTS_SIDECAR_TOKEN}
+      TTS_VOICE: ${RENKONOS_TTS_SIDECAR_VOICE:-alba}
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - renkonos-tts-cache:/data
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+        reservations:
+          cpus: "2"
+          memory: 2G
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/health'', timeout=4).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # whisper.cpp dictation sidecar (CPU, composer push-to-talk STT).
+  stt-sidecar:
+    # Built by Dagger (`just build-sidecar stt`).
+    image: renkonos-stt-sidecar:latest
+    pull_policy: never
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_STT_SIDECAR_TOKEN}
+      STT_MODEL: ${STT_MODEL:-base.en}
+    ports:
+      - "127.0.0.1:8089:80"
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 2G
+        reservations:
+          cpus: "2"
+          memory: 1G
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/health'', timeout=4).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # Self-hosted SearXNG — the metasearch aggregator behind the `web_search`
+  # tool, so search costs no vendor key or quota. Unlike the dev compose file
+  # this is not profile-gated: it is the configured provider on this host, and
+  # a profile-gated dependency of an always-on tool is the 2026-07-28 failure
+  # mode again (tool present, backend not running).
+  #
+  # Reachable only on the internal network plus a loopback port for eyeballing
+  # results by hand — an open metasearch instance is an open proxy.
+  # Config is ./services/searxng/settings.yml, mounted read-only; the json
+  # output format it enables is what packages/web's searxng provider asks for.
+  searxng:
+    image: searxng/searxng:latest
+    restart: always
+    environment:
+      SEARXNG_BASE_URL: http://127.0.0.1:${SEARXNG_PORT:-8888}/
+      # Signs preference/image-proxy URLs. settings.yml carries a well-known
+      # dev value; override per-host from .env.prod (openssl rand -hex 32).
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-local-dev-searxng-secret}
+      # Don't chown the read-only bind mount on start.
+      FORCE_OWNERSHIP: "false"
+    ports:
+      - "127.0.0.1:${SEARXNG_PORT:-8888}:8080"
+    volumes:
+      - ../services/searxng:/etc/searxng:ro
+      - renkonos-searxng-cache:/var/cache/searxng
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 2G
+    healthcheck:
+      # /healthz is html-only; the json format is what the app actually needs,
+      # so probe a real query and fail if the format is denied (403) — the
+      # exact way a settings.yml regression would present.
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:8080/search?q=ping&format=json'', timeout=8).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # Chromium behind `browser_run`, deliberately NOT in the app image: those
+  # containers run as root and Chromium will not sandbox as root, so in-image
+  # would mean a renderer executing arbitrary web pages with no containment,
+  # alongside the database credentials. This image runs it non-root with its
+  # sandbox intact, keeps ~700MB of browser out of renkonos-app:prod, and a
+  # renderer compromise lands here with no database reachable.
+  #
+  # An open CDP endpoint is remote code execution as the browser user, so it is
+  # published on loopback only (never 0.0.0.0) and TOKEN stays mandatory. In
+  # containers the app reaches it as ws://browser:3000; the native Bun services
+  # (scripts/service.ts) reach the same endpoint on 127.0.0.1:3000.
+  #
+  # The client is puppeteer, not playwright — playwright's remote clients cannot
+  # complete a WebSocket handshake under Bun (see packages/browser/driver.ts).
+  browser:
+    image: ghcr.io/browserless/chromium:latest
+    restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Concurrent browser sessions the sidecar will serve. The driver's own
+      # maxSessions (default 4) bounds the app side; this bounds the sidecar.
+      CONCURRENT: ${RENKONOS_BROWSER_CONCURRENT:-4}
+      # Ceiling on a single session, under browser_run's own 110s deadline.
+      TIMEOUT: ${RENKONOS_BROWSER_SIDECAR_TIMEOUT_MS:-100000}
+      # Required, and deliberately without a default: browserless treats an
+      # empty TOKEN as "auth disabled", which on the shared docker network means
+      # any other container can drive the browser (and reach anything the
+      # browser can). Compose only warns about an unset variable here, so
+      # `bun run doctor` also asserts the pair is set whenever the endpoint is.
+      TOKEN: ${RENKONOS_BROWSER_CDP_TOKEN}
+    networks:
+      - renkonos
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'curl -fsS "http://localhost:3000/pressure?token=$${TOKEN}" > /dev/null',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+volumes:
+  renkonos-pgdata:
+    driver: local
+  renkonos-home:
+    driver: local
+  renkonos-ollama:
+    driver: local
+  renkonos-tei-cache:
+    driver: local
+  renkonos-extraction-cache:
+    driver: local
+  renkonos-tts-cache:
+    driver: local
+  renkonos-searxng-cache:
+    driver: local
+
+networks:
+  renkonos:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

@@ -1,0 +1,193 @@
+# Quality gate for the Python sidecar layer. Path-scoped twice over, because
+# sidecar deps are heavy (torch et al.): the triggers below keep the workflow
+# off changes that touch no sidecar, and the `changes` job then narrows the
+# image matrix to the sidecars a given diff can actually break.
+name: sidecars
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/**"
+      - "scripts/check-sidecars.sh"
+      - ".github/workflows/sidecars.yml"
+      # sidecar-image() lives in the Dagger module, so a change there can
+      # break these builds without touching services/.
+      - "dagger/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/**"
+      - "scripts/check-sidecars.sh"
+      - ".github/workflows/sidecars.yml"
+      # sidecar-image() lives in the Dagger module, so a change there can
+      # break these builds without touching services/.
+      - "dagger/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sidecars-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      # ruff lint + format and strict mypy (pydantic plugin) against the
+      # shared services/ruff.toml + services/mypy.ini configs.
+      - env:
+          UV_PYTHON: "3.12"
+        run: ./scripts/check-sidecars.sh
+
+  # Which sidecar images does this change actually need? The workflow-level
+  # path filter keeps torch builds off unrelated PRs, but until this job existed
+  # any services/ change built all four — a one-line pyproject edit in
+  # extraction-sidecar cost 29 runner-minutes, 18 of them rebuilding sidecars
+  # the diff never touched.
+  #
+  # Emits a matrix include list, so the legs that do run keep their existing
+  # names and the skipped ones simply don't appear.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.filter.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: the PR diff below is three-dot, so it needs the merge
+          # base with the target branch to exist locally.
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Enumerated from the tree, not hard-coded: a new services/<x>-sidecar
+          # then gets built without editing this file, where a stale literal
+          # list would silently never build it. The --name value is exact —
+          # dagger/src/sidecars.ts keys SidecarName by the directory slug, and
+          # the CLI spells a member uppercased (Tts = "tts-sidecar" -> --name=TTS).
+          all=$(cd services && ls -d *-sidecar \
+            | jq -R '{slug: ., name: (sub("-sidecar$"; "") | ascii_upcase)}' \
+            | jq -sc .)
+
+          # Resolve the diff range. A push to main compares against the commit
+          # it fast-forwarded from, which for a squashed PR merge is exactly
+          # that PR's diff. github.event.before is all-zeros on a branch's first
+          # push and stale after a force-push, so fall back to building
+          # everything rather than reading an empty diff as "nothing changed".
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            range="origin/${{ github.base_ref }}...HEAD"
+          else
+            before="${{ github.event.before }}"
+            if [[ -z "$before" || "$before" =~ ^0+$ ]] || ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+              echo "No usable base commit — building every sidecar."
+              echo "targets=$all" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            range="$before..HEAD"
+          fi
+          changed=$(git diff --name-only "$range")
+          echo "Changed files:"; echo "$changed"
+
+          # Anything shared rebuilds all four: the Dagger module defines
+          # sidecar-image(), sidecar-common is a path dependency of every
+          # sidecar, and ruff.toml / mypy.ini / this workflow apply across them.
+          if grep -qE '^dagger/|^scripts/check-sidecars\.sh$|^\.github/workflows/sidecars\.yml$|^services/sidecar-common/|^services/[^/]+$' <<<"$changed"; then
+            echo "Shared sidecar input changed — building every sidecar."
+            echo "targets=$all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Otherwise keep only the sidecars whose own directory changed. A
+          # touched services/ subdirectory that is not a sidecar can only be
+          # sidecar-common, which the shared arm above already caught.
+          # `|| true`: grep exits 1 when nothing matches, which under
+          # `set -o pipefail` would abort the step instead of yielding the
+          # empty list that correctly means "no sidecar to build".
+          touched=$({ grep -oE '^services/[^/]+/' <<<"$changed" || true; } \
+            | cut -d/ -f2 | sort -u | jq -R . | jq -sc .)
+          targets=$(jq -c --argjson touched "$touched" 'map(select(.slug as $s | $touched | index($s)))' <<<"$all")
+          echo "Building: $(jq -r 'map(.slug) | join(", ") | if . == "" then "(none)" else . end' <<<"$targets")"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  # Build (never push) each sidecar image and scan it. Lives here rather than
+  # in ci.yml's image-build so the path filter above keeps ~17 minutes of
+  # torch builds off every PR that doesn't touch a sidecar.
+  image:
+    needs: [check, changes]
+    # An empty list is a legitimate outcome — a PR touching only a sidecar's
+    # README, say. `strategy.matrix` rejects an empty include list, so skip the
+    # job rather than let it fail.
+    if: needs.changes.outputs.targets != '[]'
+    # Same opt-in switch as ci.yml's image-build: set the repo variable
+    # RENKONOS_BUILD_RUNNER to '["self-hosted","renkonos-build"]' once the build
+    # box is online. These four are the jobs it exists for — a persistent Dagger
+    # engine keeps the torch layers between runs, which a hosted runner cannot.
+    # See docs/SELF_HOSTED_RUNNER.md.
+    runs-on: ${{ vars.RENKONOS_BUILD_RUNNER && fromJSON(vars.RENKONOS_BUILD_RUNNER) || 'ubuntu-latest' }}
+    strategy:
+      # One leg dying shouldn't cancel the rest — a cancelled sibling tells
+      # you nothing and costs a full re-run to find out.
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.changes.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # These images are multi-GB and `export --path=` writes a second full
+      # copy as a tarball while the Dagger engine still holds the layers —
+      # past what a stock runner has free. The failure mode is opaque: the
+      # runner dies, so the job reports empty step conclusions and uploads no
+      # log at all. Dropping unused preinstalled toolchains frees ~25GB.
+      #
+      # github-hosted only: on the self-hosted box these are real host
+      # directories, and that box has the disk this dance exists to fake.
+      - name: free runner disk
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      # dagger.json lives in dagger/, not the repo root — `module: .` fails
+      # with "module name must be set".
+      - name: build ${{ matrix.target.slug }}
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: "0.21.7"
+          verb: call
+          module: ./dagger
+          args: sidecar-image --source=. --name=${{ matrix.target.name }} export --path=${{ runner.temp }}/image.tar
+
+      - name: disk after build
+        if: always()
+        run: df -h / && ls -lh ${{ runner.temp }}/image.tar || true
+
+      # TODO(ops): flip trivy to blocking once the sidecar baselines are triaged
+      - name: scan ${{ matrix.target.slug }} (trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        continue-on-error: true
+        with:
+          version: v0.77.0
+          input: ${{ runner.temp }}/image.tar
+          format: sarif
+          output: trivy-${{ matrix.target.slug }}.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: upload trivy SARIF (${{ matrix.target.slug }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ matrix.target.slug }}-sarif
+          path: trivy-${{ matrix.target.slug }}.sarif
+          if-no-files-found: warn

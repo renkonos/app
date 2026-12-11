@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "trace_id" text;

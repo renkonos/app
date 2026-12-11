@@ -1,0 +1,1 @@
+ALTER TABLE "ingestion_jobs" ADD COLUMN "lease_reclaims" integer DEFAULT 0 NOT NULL;

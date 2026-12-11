@@ -1,0 +1,22 @@
+{
+  "name": "@renkonos/ingestion-worker",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./index.ts",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "start": "bun index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@renkonos/core": "workspace:*",
+    "@renkonos/graph": "workspace:*",
+    "@renkonos/inference": "workspace:*",
+    "@renkonos/ingestion": "workspace:*",
+    "@renkonos/storage": "workspace:*"
+  }
+}

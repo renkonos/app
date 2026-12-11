@@ -1,0 +1,146 @@
+---
+import { buttonVariants } from "@renkonos/ui/ui/button";
+import { AgentPromptCard } from "../components/agent-prompt";
+import { InstallTabs } from "../components/install-tabs";
+import SiteFooter from "../components/SiteFooter.astro";
+import { PRIMARY_CTA } from "../content/cta";
+import { MCP_URL } from "../content/mcp-clients";
+import { SERVICES } from "../content/services";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Install RenkonOS"
+  description="Run RenkonOS from the private image with Docker Compose."
+>
+  <main class="flex flex-1 flex-col">
+    <div class="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-12 px-6 py-16">
+      <div class="flex flex-col gap-3">
+        <p
+          class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
+        >
+          Install
+        </p>
+        <h1 class="font-display text-3xl font-medium tracking-tight sm:text-4xl">
+          Quick start
+        </h1>
+        <p class="max-w-2xl text-base text-muted-foreground">
+          Run the full stack on your machine with PostgreSQL 17 + pgvector and
+          Ollama or OpenRouter.
+        </p>
+      </div>
+
+      <div
+        class="flex flex-col gap-4 rounded-lg border border-border/70 bg-muted/25 p-5 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div class="flex flex-col gap-1.5">
+          <p class="font-display text-lg font-medium text-foreground">
+            RenkonOS is in private access.
+          </p>
+          <p class="max-w-xl text-sm text-muted-foreground">
+            It runs from a private image. An access grant comes with a registry
+            token and the Compose files the steps below use.
+          </p>
+        </div>
+        <a href={PRIMARY_CTA.href} class={buttonVariants({ size: "lg" })}
+          >{PRIMARY_CTA.label}</a
+        >
+      </div>
+
+      <div id="agent" class="scroll-mt-24">
+        <AgentPromptCard client:load />
+      </div>
+
+      <div class="flex items-center gap-4">
+        <span class="h-px flex-1 bg-border/60"></span>
+        <p
+          class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+        >
+          Or do it yourself
+        </p>
+        <span class="h-px flex-1 bg-border/60"></span>
+      </div>
+
+      <InstallTabs client:load />
+
+      <!-- Services table -->
+      <section class="flex flex-col gap-3">
+        <p
+          class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
+        >
+          Services &amp; ports
+        </p>
+        <div
+          class="overflow-x-auto rounded-lg border border-border/70 bg-card"
+        >
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr
+                class="border-b border-border/60 bg-background/60 font-mono text-[11px] uppercase tracking-wider text-muted-foreground"
+              >
+                <th class="px-4 py-2.5 font-medium">Service</th>
+                <th class="px-4 py-2.5 font-medium">Endpoint</th>
+                <th class="px-4 py-2.5 font-medium">Purpose</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border/50">
+              {
+                SERVICES.map((service) => (
+                  <tr>
+                    <td class="px-4 py-2.5 font-mono text-xs text-foreground">
+                      {service.name}
+                    </td>
+                    <td class="px-4 py-2.5 font-mono text-xs text-muted-foreground">
+                      {service.endpoint}
+                    </td>
+                    <td class="px-4 py-2.5 text-xs text-muted-foreground">
+                      {service.role}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Next steps -->
+      <section
+        class="grid gap-4 rounded-lg border border-border/70 bg-muted/25 p-5 sm:grid-cols-2"
+      >
+        <div class="flex flex-col gap-1.5">
+          <p
+            class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
+          >
+            Next step
+          </p>
+          <p class="font-display text-lg font-medium text-foreground">
+            Connect an MCP client
+          </p>
+          <p class="text-xs text-muted-foreground">
+            Wire Claude Code, Grok Build, Codex, or Antigravity CLI into your running
+            workspace over HTTP at <code class="font-mono">{MCP_URL}</code>.
+          </p>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <p
+            class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
+          >
+            Access
+          </p>
+          <a
+            href={PRIMARY_CTA.href}
+            class="font-display text-lg font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            {PRIMARY_CTA.label} →
+          </a>
+          <p class="text-xs text-muted-foreground">
+            Join the waitlist for a registry token and the Compose files.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <SiteFooter />
+  </main>
+</BaseLayout>

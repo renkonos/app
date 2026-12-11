@@ -1,0 +1,2 @@
+ALTER TABLE "entities" ADD COLUMN "name_tsv" "tsvector" GENERATED ALWAYS AS (to_tsvector('english', "name")) STORED;--> statement-breakpoint
+CREATE INDEX "idx_entities_name_tsv" ON "entities" USING gin ("name_tsv");

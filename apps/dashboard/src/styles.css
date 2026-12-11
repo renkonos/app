@@ -1,0 +1,16 @@
+/**
+ * Dashboard Tailwind entry.
+ *
+ * @renkonos/ui ships theme/preset only. Every Tailwind app owns
+ * @import "tailwindcss" plus @source for its tree and for packages/ui.
+ * Sibling apps under apps/ can copy this entry and adjust local sources.
+ *
+ * All @import must precede other at-rules (CSS + Biome).
+ */
+@import "tailwindcss";
+@import "@renkonos/ui/preset.css";
+
+@plugin "@tailwindcss/typography";
+
+@source "../**/*.{ts,tsx}";
+@source "../../../packages/ui/src/**/*.{ts,tsx}";

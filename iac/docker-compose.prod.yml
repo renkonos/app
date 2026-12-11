@@ -1,0 +1,337 @@
+# RenkonOS production stack. Single-host deployment using Docker Compose.
+# For multi-host: use Swarm (docker stack deploy) or Kubernetes.
+#
+# Build: `just prod-build` (Dagger)
+# Run:   docker compose -f docker-compose.prod.yml up -d --no-build
+#
+# Environment: .env.prod (use strong credentials, real API keys, etc.)
+
+# Explicit project name — a checkout directory basename of "renkonos" would
+# otherwise collide with the dev stack's Compose project (and thus its named
+# volumes, e.g. Postgres). Keep in sync with docker-compose.prod-gpu.yml.
+name: renkonos-prod
+
+x-renkonos-env: &renkonos-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
+  RENKONOS_OLLAMA_HOST: ${RENKONOS_OLLAMA_HOST:-http://ollama:11434}
+  RENKONOS_LOG_LEVEL: ${RENKONOS_LOG_LEVEL:-warn}
+  # Signs the dashboard's session cookie (better-auth) — falls back to a
+  # well-known dev secret if unset, fine on localhost only.
+  RENKONOS_AUTH_SECRET: ${RENKONOS_AUTH_SECRET:-}
+  RENKONOS_INFERENCE_PROVIDER: ${RENKONOS_INFERENCE_PROVIDER:-ollama}
+  RENKONOS_OPENROUTER_API_KEY: ${RENKONOS_OPENROUTER_API_KEY}
+  RENKONOS_WEB_EXTRACTOR_URL: http://web-extractor:4862
+  RENKONOS_WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN}
+  RENKONOS_API_KEY: ${RENKONOS_API_KEY}
+  RENKONOS_RERANKER_URL: ${RENKONOS_RERANKER_URL:-}
+  RENKONOS_RERANKER_TOKEN: ${RENKONOS_RERANKER_TOKEN:-}
+  RENKONOS_RERANKER_MODEL: ${RENKONOS_RERANKER_MODEL:-}
+  RENKONOS_EXTRACTION_SIDECAR_URL: ${RENKONOS_EXTRACTION_SIDECAR_URL:-}
+  RENKONOS_EXTRACTION_SIDECAR_TOKEN: ${RENKONOS_EXTRACTION_SIDECAR_TOKEN:-}
+  RENKONOS_EXTRACTION_SIDECAR_MODEL: ${RENKONOS_EXTRACTION_SIDECAR_MODEL:-}
+  RENKONOS_EXTRACTION_SIDECAR_THRESHOLD: ${RENKONOS_EXTRACTION_SIDECAR_THRESHOLD:-}
+  RENKONOS_SPLINK_URL: ${RENKONOS_SPLINK_URL:-}
+  RENKONOS_SPLINK_TOKEN: ${RENKONOS_SPLINK_TOKEN:-}
+  RENKONOS_SPLINK_THRESHOLD: ${RENKONOS_SPLINK_THRESHOLD:-}
+  RENKONOS_TTS_SIDECAR_URL: ${RENKONOS_TTS_SIDECAR_URL:-}
+  RENKONOS_TTS_SIDECAR_TOKEN: ${RENKONOS_TTS_SIDECAR_TOKEN:-}
+  RENKONOS_TTS_SIDECAR_VOICE: ${RENKONOS_TTS_SIDECAR_VOICE:-}
+  RENKONOS_STT_SIDECAR_URL: ${RENKONOS_STT_SIDECAR_URL:-}
+  RENKONOS_STT_SIDECAR_TOKEN: ${RENKONOS_STT_SIDECAR_TOKEN:-}
+  # Web search behind the `web_search` tool; unset on every axis = the tool
+  # reports "search is unconfigured". Kept in parity with
+  # docker-compose.prod-gpu.yml, which is where the self-hosted searxng
+  # service itself is defined — point RENKONOS_SEARXNG_URL at an instance
+  # reachable from this file's network, or use a vendor key instead.
+  RENKONOS_SEARCH_PROVIDER: ${RENKONOS_SEARCH_PROVIDER:-}
+  RENKONOS_SEARXNG_URL: ${RENKONOS_SEARXNG_URL:-}
+  RENKONOS_BRAVE_API_KEY: ${RENKONOS_BRAVE_API_KEY:-}
+  RENKONOS_TAVILY_API_KEY: ${RENKONOS_TAVILY_API_KEY:-}
+  RENKONOS_SEARCH_MAX_RESULTS: ${RENKONOS_SEARCH_MAX_RESULTS:-}
+
+x-renkonos-app: &renkonos-app # Built by Dagger (`just prod-build`); Compose is runtime-only.
+  image: renkonos-app:prod
+  pull_policy: never
+  restart: always
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - renkonos-home:/root/.renkonos
+  environment:
+    <<: *renkonos-env
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+    ports:
+      # Loopback only — nothing off-host should reach Postgres directly.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - renkonos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - renkonos
+
+  migrate:
+    <<: *renkonos-app
+    command: bun run packages/storage/scripts/migrate.ts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - renkonos
+
+  web-extractor:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      PORT: "4862"
+      # Server-side token the sidecar validates; RENKONOS_WEB_EXTRACTOR_TOKEN
+      # in the shared anchor is what the *clients* send.
+      WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN}
+    command: bun run apps/web-extractor/index.ts
+    ports:
+      # Internal service — apps reach it over the compose network; loopback
+      # publish is for host-side debugging only.
+      - "127.0.0.1:4862:4862"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4862/health").then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+
+  ingestion-worker:
+    <<: *renkonos-app
+    command: bun run apps/ingestion-worker/index.ts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      web-extractor:
+        condition: service_started
+    networks:
+      - renkonos
+
+  mcp-server:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      TRANSPORT: sse
+      MCP_BIND_HOST: 0.0.0.0
+      RENKONOS_PORT: "4861"
+    command: bun run apps/mcp-server/index.ts
+    ports:
+      - "4861:4861"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4861/", { headers: { "X-API-Key": process.env.RENKONOS_API_KEY ?? "" } }).then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  dashboard:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      PORT: "4860"
+      HOST: 0.0.0.0
+      # Settings → Sidecars start/stop controls; compose file is baked into
+      # the image at /app (dagger/src/index.ts), not host-mounted.
+      RENKONOS_DOCKER_PROJECT_DIR: /app
+      RENKONOS_DOCKER_COMPOSE_FILE: ${RENKONOS_DOCKER_COMPOSE_FILE:-iac/docker-compose.prod.yml}
+    # `<<:` only merges top-level keys, so volumes must repeat the anchor's
+    # list. Dashboard runs as root, so the docker.sock mount below makes it
+    # root-equivalent on the host — same tradeoff as the CI runner, see
+    # docs/SELF_HOSTED_RUNNER.md.
+    volumes:
+      - renkonos-home:/root/.renkonos
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: bun run apps/dashboard/scripts/serve.ts
+    ports:
+      - "4860:4860"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4860/").then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Optional: containerized Ollama for CPU inference (vs GPU on host).
+  # Enable: RENKONOS_OLLAMA_HOST=http://ollama:11434 docker compose --profile ollama up
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: always
+    ports:
+      - "11434:11434"
+    volumes:
+      - renkonos-ollama:/root/.ollama
+    networks:
+      - renkonos
+
+  # Optional: TEI cross-encoder reranker.
+  # Enable: docker compose --profile reranker up
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
+    profiles: ["reranker"]
+    restart: always
+    command: ["--model-id", "BAAI/bge-reranker-base"]
+    ports:
+      - "127.0.0.1:8085:80"
+    volumes:
+      - renkonos-tei-cache:/data
+    networks:
+      - renkonos
+
+  # Optional: GLiNER+GLiREL extraction sidecar.
+  # Enable: docker compose --profile extraction up
+  extraction-sidecar:
+    # Built by Dagger (`just build-sidecar extraction`).
+    image: renkonos-extraction-sidecar:latest
+    pull_policy: never
+    profiles: ["extraction"]
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_EXTRACTION_SIDECAR_TOKEN}
+      # `-v2.1` is load-bearing — GLiNER v0/v1 are CC-BY-NC-4.0, v2.1 is apache-2.0.
+      GLINER_MODEL: ${GLINER_MODEL:-urchade/gliner_multi-v2.1}
+      # Unset by default: every published GLiREL checkpoint is NonCommercial
+      # (#235). Empty = entities only; relations come from the LLM extractor.
+      GLIREL_MODEL: ${GLIREL_MODEL:-}
+    ports:
+      - "127.0.0.1:8086:80"
+    volumes:
+      - renkonos-extraction-cache:/data
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/ready'', timeout=30).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 35s
+      retries: 6
+      start_period: 30s
+
+  # Optional: Splink entity-resolution sidecar.
+  # Enable: docker compose --profile resolution up
+  resolution-sidecar:
+    # Built by Dagger (`just build-sidecar resolution`).
+    image: renkonos-resolution-sidecar:latest
+    pull_policy: never
+    profiles: ["resolution"]
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_SPLINK_TOKEN}
+    ports:
+      - "127.0.0.1:8087:80"
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/health'', timeout=4).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Optional: pocket-tts voice sidecar (dashboard chat TTS).
+  # Enable: docker compose --profile tts up
+  tts-sidecar:
+    # Built by Dagger (`just build-sidecar tts`).
+    image: renkonos-tts-sidecar:latest
+    pull_policy: never
+    profiles: ["tts"]
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_TTS_SIDECAR_TOKEN}
+      TTS_VOICE: ${RENKONOS_TTS_SIDECAR_VOICE:-alba}
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - renkonos-tts-cache:/data
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/health'', timeout=4).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Optional: whisper.cpp dictation sidecar (composer push-to-talk STT).
+  # Enable: docker compose --profile stt up
+  stt-sidecar:
+    # Built by Dagger (`just build-sidecar stt`).
+    image: renkonos-stt-sidecar:latest
+    pull_policy: never
+    profiles: ["stt"]
+    restart: always
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_STT_SIDECAR_TOKEN}
+      STT_MODEL: ${STT_MODEL:-base.en}
+    ports:
+      - "127.0.0.1:8089:80"
+    networks:
+      - renkonos
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/health'', timeout=4).status==200 else 1)"',
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  renkonos-pgdata:
+  renkonos-home:
+  renkonos-ollama:
+  renkonos-tei-cache:
+  renkonos-extraction-cache:
+  renkonos-tts-cache:
+
+networks:
+  renkonos:
+    driver: bridge

@@ -1,0 +1,54 @@
+---
+import { PRIMARY_CTA, SECONDARY_CTA, TAGLINE } from "../content/cta";
+
+type FooterLink = {
+  label: string;
+  href: string;
+  external: boolean;
+};
+
+const links: readonly FooterLink[] = [
+  { ...PRIMARY_CTA, external: PRIMARY_CTA.external ?? false },
+  { ...SECONDARY_CTA, external: SECONDARY_CTA.external ?? false },
+  { label: "llms.txt", href: "/llms.txt", external: false },
+  {
+    label: "Model Context Protocol",
+    href: "https://modelcontextprotocol.io",
+    external: true,
+  },
+];
+
+const year = new Date().getFullYear();
+---
+
+<footer class="mt-auto border-t border-border/60">
+  <div
+    class="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-12 sm:flex-row sm:items-start sm:justify-between"
+  >
+    <div class="flex flex-col gap-2">
+      <p class="font-display text-base font-medium text-foreground">
+        Renkon<span class="text-muted-foreground">OS</span>
+      </p>
+      <p class="max-w-xs text-sm text-muted-foreground">{TAGLINE}</p>
+    </div>
+    <nav aria-label="Footer" class="flex flex-wrap gap-x-6 gap-y-1">
+      {
+        links.map((link) => (
+          <a
+            href={link.href}
+            target={link.external ? "_blank" : undefined}
+            rel={link.external ? "noopener noreferrer" : undefined}
+            class="inline-flex min-h-10 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+  <div class="mx-auto max-w-6xl px-6 pb-10">
+    <p class="font-mono text-[11px] text-muted-foreground">
+      © {year} RenkonOS. All rights reserved.
+    </p>
+  </div>
+</footer>

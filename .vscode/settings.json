@@ -1,0 +1,46 @@
+{
+	// tailwindcss intellisense settings
+	"tailwindCSS.emmetCompletions": true,
+	"tailwindCSS.includeLanguages": {
+		"typescript": "javascript",
+		"typescriptreact": "javascript"
+	},
+	"tailwindCSS.experimental.classRegex": [
+		"tw`([^`]*)",
+		"tw\\.\\w+`([^`]*)`",
+		"tw\\([^)]*\\)`([^`]*)`",
+		["tw\\.\\w+\\s*\\(([^;]*)", "\"([^\"]*)\""],
+		["tw\\.\\w+\\.cva\\s*\\(([^;]*)", "\"([^\"]*)\""],
+		["tw\\([^)]+\\)\\s*\\(([^;]*)", "\"([^\"]*)\""],
+		["cva\\(([^;]*)", "\"([^\"]*)\""],
+		["cn\\(([^;]*)", "\"([^\"]*)\""]
+	],
+	"editor.quickSuggestions": {
+		"strings": true
+	},
+	// biome settings
+	"editor.defaultFormatter": "biomejs.biome",
+	"editor.formatOnSave": true,
+	"editor.codeActionsOnSave": {
+		"source.organizeImports.biome": "explicit",
+		"source.fixAll.biome": "explicit"
+	},
+	"[javascript]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[javascriptreact]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[typescript]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[typescriptreact]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[json]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	"[jsonc]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	}
+}

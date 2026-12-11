@@ -1,0 +1,351 @@
+# RenkonOS local stack.
+#
+# Image builds: Dagger (`just build-app` / `just build-sidecar …`) — type-safe
+# IaC source of truth. Runtime: plain `docker compose`, or optional `tilt up`
+# for live_update across containerized Bun services.
+#
+# Daily dashboard loop: `just dev-up` + `just dashboard` (host Vite).
+#
+# All four Bun apps share one image (renkonos-app); the dashboard is opt-in in
+# local Compose, and each app overrides `command`.
+# Secrets/keys are pulled from the host environment (or a project `.env`) with
+# dev-safe defaults. DB host is the compose service name, NOT localhost.
+
+x-renkonos-app: &renkonos-app # Built by Dagger (`just build-app`); Compose is runtime-only.
+  image: renkonos-app:latest
+  pull_policy: never
+  # Reach a host-native Ollama (common on macOS for GPU) from inside the network.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - renkonos-home:/root/.renkonos
+
+x-renkonos-env: &renkonos-env
+  DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+  RENKONOS_OLLAMA_HOST: ${RENKONOS_OLLAMA_HOST:-http://host.docker.internal:11434}
+  RENKONOS_LOG_LEVEL: ${RENKONOS_LOG_LEVEL:-info}
+  RENKONOS_INFERENCE_PROVIDER: ${RENKONOS_INFERENCE_PROVIDER:-ollama}
+  RENKONOS_OPENROUTER_API_KEY: ${RENKONOS_OPENROUTER_API_KEY:-}
+  RENKONOS_WEB_EXTRACTOR_URL: http://web-extractor:4862
+  RENKONOS_WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN:-local-dev-token}
+  RENKONOS_API_KEY: ${RENKONOS_API_KEY:-local-dev-token}
+  # Web search backend for web_search / the browser sandbox. All empty by
+  # default → the tool reports itself unconfigured. Host/Vite URLs stay in
+  # RENKONOS_SEARXNG_URL; the optional _CONTAINER override is used by every
+  # Compose app so localhost never points at the app container itself.
+  RENKONOS_SEARCH_PROVIDER: ${RENKONOS_SEARCH_PROVIDER:-}
+  RENKONOS_BRAVE_API_KEY: ${RENKONOS_BRAVE_API_KEY:-}
+  RENKONOS_TAVILY_API_KEY: ${RENKONOS_TAVILY_API_KEY:-}
+  RENKONOS_SEARXNG_URL: ${RENKONOS_SEARXNG_URL_CONTAINER:-${RENKONOS_SEARXNG_URL:-}}
+  # Headless-browser sidecar behind `browser_run` (profile "browser" below).
+  # Unset → the driver launches Chromium in-process instead, which needs
+  # RENKONOS_BROWSER_EXECUTABLE since puppeteer-core bundles no browser.
+  RENKONOS_BROWSER_CDP_ENDPOINT: ${RENKONOS_BROWSER_CDP_ENDPOINT:-}
+  RENKONOS_BROWSER_CDP_TOKEN: ${RENKONOS_BROWSER_CDP_TOKEN:-}
+  RENKONOS_SEARCH_MAX_RESULTS: ${RENKONOS_SEARCH_MAX_RESULTS:-}
+  # Cross-encoder rerank sidecar (TEI). Empty by default → search runs as
+  # plain hybrid with no rerank. Enable via the `reranker` profile below.
+  RENKONOS_RERANKER_URL: ${RENKONOS_RERANKER_URL:-}
+  RENKONOS_RERANKER_TOKEN: ${RENKONOS_RERANKER_TOKEN:-}
+  RENKONOS_RERANKER_MODEL: ${RENKONOS_RERANKER_MODEL:-}
+  # Optional GLiNER+GLiREL extraction sidecar. Empty by default → ingestion
+  # extraction runs on the LLM path. Enable via the `extraction` profile below.
+  RENKONOS_EXTRACTION_SIDECAR_URL: ${RENKONOS_EXTRACTION_SIDECAR_URL_CONTAINER:-${RENKONOS_EXTRACTION_SIDECAR_URL:-}}
+  RENKONOS_EXTRACTION_SIDECAR_TOKEN: ${RENKONOS_EXTRACTION_SIDECAR_TOKEN:-}
+  RENKONOS_EXTRACTION_SIDECAR_MODEL: ${RENKONOS_EXTRACTION_SIDECAR_MODEL:-}
+  RENKONOS_EXTRACTION_SIDECAR_THRESHOLD: ${RENKONOS_EXTRACTION_SIDECAR_THRESHOLD:-}
+  RENKONOS_SPLINK_URL: ${RENKONOS_SPLINK_URL_CONTAINER:-${RENKONOS_SPLINK_URL:-}}
+  RENKONOS_SPLINK_TOKEN: ${RENKONOS_SPLINK_TOKEN:-}
+  RENKONOS_SPLINK_THRESHOLD: ${RENKONOS_SPLINK_THRESHOLD:-}
+  # Optional pocket-tts voice sidecar. Empty by default → dashboard renders no
+  # voice controls. Enable via the `tts` profile below.
+  RENKONOS_TTS_SIDECAR_URL: ${RENKONOS_TTS_SIDECAR_URL_CONTAINER:-${RENKONOS_TTS_SIDECAR_URL:-}}
+  RENKONOS_TTS_SIDECAR_TOKEN: ${RENKONOS_TTS_SIDECAR_TOKEN:-}
+  RENKONOS_TTS_SIDECAR_VOICE: ${RENKONOS_TTS_SIDECAR_VOICE:-}
+  # Optional whisper.cpp dictation sidecar. Empty by default → composer shows
+  # no mic button. Enable via the `stt` profile below.
+  RENKONOS_STT_SIDECAR_URL: ${RENKONOS_STT_SIDECAR_URL_CONTAINER:-${RENKONOS_STT_SIDECAR_URL:-}}
+  RENKONOS_STT_SIDECAR_TOKEN: ${RENKONOS_STT_SIDECAR_TOKEN:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    # Small-box tuning that fits a default Docker Desktop VM. Stock settings
+    # (128MB shared_buffers, 64MB maintenance_work_mem) evict the 1024-dim HNSW
+    # indexes and make index builds slow. Keep in sync with docker-compose.dist.yml.
+    command: >-
+      postgres
+      -c shared_buffers=512MB
+      -c effective_cache_size=2GB
+      -c maintenance_work_mem=512MB
+      -c work_mem=16MB
+      -c random_page_cost=1.1
+      -c max_wal_size=2GB
+      -c checkpoint_completion_target=0.9
+    # Parallel workers use /dev/shm; Docker's 64MB default is too small.
+    shm_size: 256mb
+    # Host port 5433 by default to avoid clashing with a native Postgres on
+    # 5432. Internal service-to-service traffic still uses postgres:5432.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - renkonos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # One-shot: applies Drizzle migrations + creates the pgvector extension,
+  # then exits 0. App services wait for it to complete successfully.
+  migrate:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+    command: bun run packages/storage/scripts/migrate.ts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web-extractor:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      PORT: "4862"
+      WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN:-local-dev-token}
+    command: bun --watch run apps/web-extractor/index.ts
+    ports:
+      - "127.0.0.1:4862:4862"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  ingestion-worker:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+    command: bun --watch run apps/ingestion-worker/index.ts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      web-extractor:
+        condition: service_started
+
+  mcp-server:
+    <<: *renkonos-app
+    environment:
+      <<: *renkonos-env
+      TRANSPORT: sse
+      MCP_BIND_HOST: 0.0.0.0
+      RENKONOS_PORT: "4861"
+    command: bun --watch run apps/mcp-server/index.ts
+    # Host port overridable so a dev checkout co-located with a prod
+    # deployment on the same machine can avoid clashing with prod's
+    # mcp-server, which binds the same 4861 default.
+    ports:
+      - "127.0.0.1:${RENKONOS_PORT:-4861}:4861"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  dashboard:
+    <<: *renkonos-app
+    # The normal development path runs Vite on the host. Opt into this
+    # production-bundle container with `just dashboard-container`.
+    profiles: ["container-dashboard"]
+    environment:
+      <<: *renkonos-env
+      NODE_ENV: production
+      PORT: "4860"
+      HOST: 0.0.0.0
+    # Build + serve the TanStack Start SSR bundle (no Vite dev server).
+    # Source edits need a manual re-trigger of this resource to show up.
+    command: sh -c "cd /app/apps/dashboard && bun run build && bun run scripts/serve.ts"
+    ports:
+      - "127.0.0.1:4860:4860"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4860/").then(r => r.status === 200 ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))''',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Optional containerized Ollama. Off by default (macOS runs it natively for
+  # GPU). Enable with: `just sidecar ollama`, then set
+  # RENKONOS_OLLAMA_HOST=http://ollama:11434.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - renkonos-ollama:/root/.ollama
+
+  # Optional cross-encoder rerank sidecar — Hugging Face text-embeddings-
+  # inference serving bge-reranker-base over a TEI `/rerank` endpoint. Off by
+  # default. Enable with:
+  #   RENKONOS_RERANKER_URL=http://reranker:80 \
+  #   RENKONOS_RERANKER_TOKEN=local-dev-token \
+  #   just sidecar reranker
+  # (the app reads those two env vars; TEI itself needs no token, but the
+  # client always sends one.)
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
+    profiles: ["reranker"]
+    command: ["--model-id", "BAAI/bge-reranker-base"]
+    ports:
+      - "127.0.0.1:${RERANKER_PORT:-8085}:80"
+    volumes:
+      - renkonos-tei-cache:/data
+
+  # Optional GLiNER+GLiREL extraction sidecar — zero-shot NER + relation
+  # extraction on CPU, offloading the per-chunk ingestion LLM call. Off by
+  # default. Enable with:
+  #   RENKONOS_EXTRACTION_SIDECAR_URL=http://extraction-sidecar:80 \
+  #   RENKONOS_EXTRACTION_SIDECAR_TOKEN=local-dev-token \
+  #   just build-sidecar extraction && just sidecar extraction
+  # (the worker reads those two env vars; the model needs no token, but the
+  # client always sends one.) Model weights download on first run into the
+  # mounted cache volume.
+  extraction-sidecar:
+    # Built by Dagger (`just build-sidecar extraction`).
+    image: renkonos-extraction-sidecar:latest
+    pull_policy: never
+    profiles: ["extraction"]
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_EXTRACTION_SIDECAR_TOKEN:-local-dev-token}
+      GLINER_MODEL: ${GLINER_MODEL:-urchade/gliner_small-v2.1}
+      # Unset by default: every published GLiREL checkpoint is NonCommercial
+      # (#235). Empty = entities only; relations come from the LLM extractor.
+      GLIREL_MODEL: ${GLIREL_MODEL:-}
+    ports:
+      - "127.0.0.1:${EXTRACTION_SIDECAR_PORT:-8086}:80"
+    volumes:
+      - renkonos-extraction-cache:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:80/ready'', timeout=30).status==200 else 1)"',
+        ]
+      interval: 10s
+      timeout: 35s
+      retries: 6
+      start_period: 20s
+
+  # Optional Splink entity-resolution sidecar — Fellegi-Sunter probabilistic
+  # merge-candidate scoring on CPU, augmenting suggestMerges' heuristic +
+  # embedding paths. Off by default. Stateless: RenkonOS pushes entity rows per
+  # request and Splink runs on an in-memory DuckDB backend (no DB connection, no
+  # model download). Enable with:
+  #   RENKONOS_SPLINK_URL=http://resolution-sidecar:80 \
+  #   RENKONOS_SPLINK_TOKEN=local-dev-token \
+  #   just build-sidecar resolution && just sidecar resolution
+  resolution-sidecar:
+    # Built by Dagger (`just build-sidecar resolution`).
+    image: renkonos-resolution-sidecar:latest
+    pull_policy: never
+    profiles: ["resolution"]
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_SPLINK_TOKEN:-local-dev-token}
+    ports:
+      - "127.0.0.1:${RESOLUTION_SIDECAR_PORT:-8087}:80"
+
+  # Optional pocket-tts voice sidecar — CPU text-to-speech for the dashboard
+  # chat (assistant replies spoken aloud). Off by default. The pocket-tts HF
+  # repo is gated: either bake weights at build (HF_TOKEN build arg) or set
+  # HF_TOKEN at runtime for first-start download into the cache volume.
+  # Enable with:
+  #   RENKONOS_TTS_SIDECAR_URL=http://tts-sidecar:80 \
+  #   RENKONOS_TTS_SIDECAR_TOKEN=local-dev-token \
+  #   just build-sidecar tts && just sidecar tts
+  tts-sidecar:
+    # Built by Dagger (`just build-sidecar tts`).
+    image: renkonos-tts-sidecar:latest
+    pull_policy: never
+    profiles: ["tts"]
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_TTS_SIDECAR_TOKEN:-local-dev-token}
+      TTS_VOICE: ${RENKONOS_TTS_SIDECAR_VOICE:-alba}
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "127.0.0.1:${TTS_SIDECAR_PORT:-8088}:80"
+    volumes:
+      - renkonos-tts-cache:/data
+
+  # Optional self-hosted SearXNG — metasearch aggregator behind the
+  # `web_search` tool, so search needs no vendor API key or quota. Off by
+  # default. Enable with:
+  #   RENKONOS_SEARXNG_URL=http://searxng:8080 \
+  #   just sidecar searxng
+  # Config lives in ./services/searxng/settings.yml (mounted read-only); note
+  # it enables the json output format, which SearXNG denies by default.
+  # Browsable on the host at http://localhost:8888.
+  # Optional headless-browser sidecar behind the `browser_run` tool — the same
+  # image prod runs, so behaviour matches. Off by default. Enable with:
+  #   RENKONOS_BROWSER_CDP_ENDPOINT=ws://browser:3000 \
+  #   RENKONOS_BROWSER_CDP_TOKEN=local-dev-token \
+  #   just sidecar browser
+  # Driving it needs puppeteer, not playwright: playwright's remote clients
+  # cannot complete a WebSocket handshake under Bun.
+  browser:
+    image: ghcr.io/browserless/chromium:latest
+    profiles: ["browser"]
+    environment:
+      CONCURRENT: ${RENKONOS_BROWSER_CONCURRENT:-2}
+      TIMEOUT: ${RENKONOS_BROWSER_SIDECAR_TIMEOUT_MS:-100000}
+      TOKEN: ${RENKONOS_BROWSER_CDP_TOKEN:-local-dev-token}
+    ports:
+      - "127.0.0.1:${BROWSER_SIDECAR_PORT:-3000}:3000"
+
+  searxng:
+    image: searxng/searxng:latest
+    profiles: ["searxng"]
+    environment:
+      SEARXNG_BASE_URL: http://localhost:${SEARXNG_PORT:-8888}/
+      # Don't chown the read-only bind mount on start.
+      FORCE_OWNERSHIP: "false"
+    ports:
+      - "127.0.0.1:${SEARXNG_PORT:-8888}:8080"
+    volumes:
+      - ./services/searxng:/etc/searxng:ro
+      - renkonos-searxng-cache:/var/cache/searxng
+
+  # Optional whisper.cpp dictation sidecar — CPU speech-to-text for the chat
+  # composer (push-to-talk). Off by default; ggml weights are open and
+  # download on first start into the cache volume. Enable with:
+  #   RENKONOS_STT_SIDECAR_URL=http://stt-sidecar:80 \
+  #   RENKONOS_STT_SIDECAR_TOKEN=local-dev-token \
+  #   just build-sidecar stt && just sidecar stt
+  stt-sidecar:
+    # Built by Dagger (`just build-sidecar stt`).
+    image: renkonos-stt-sidecar:latest
+    pull_policy: never
+    profiles: ["stt"]
+    environment:
+      SIDECAR_TOKEN: ${RENKONOS_STT_SIDECAR_TOKEN:-local-dev-token}
+      STT_MODEL: ${STT_MODEL:-base.en}
+    ports:
+      - "127.0.0.1:${STT_SIDECAR_PORT:-8089}:80"
+
+volumes:
+  renkonos-pgdata:
+  renkonos-home:
+  renkonos-ollama:
+  renkonos-tei-cache:
+  renkonos-extraction-cache:
+  renkonos-tts-cache:
+  renkonos-searxng-cache:

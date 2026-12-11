@@ -1,0 +1,28 @@
+{
+  "name": "@renkonos/ingestion",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "module": "index.ts",
+  "type": "module",
+  "dependencies": {
+    "@onrails/result": "catalog:",
+    "@renkonos/content-extract": "workspace:*",
+    "@renkonos/core": "workspace:*",
+    "@renkonos/graph": "workspace:*",
+    "@renkonos/inference": "workspace:*",
+    "@renkonos/storage": "workspace:*",
+    "@renkonos/web": "workspace:*",
+    "@onrails/maybe": "catalog:",
+    "@onrails/pattern": "catalog:",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "bun-types": "latest"
+  },
+  "scripts": {
+    "test": "bun test",
+    "test:unit": "bun test --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.smoke.test.ts' --path-ignore-patterns='**/*.e2e.test.ts'",
+    "typecheck": "tsc --noEmit"
+  }
+}

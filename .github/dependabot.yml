@@ -1,0 +1,37 @@
+version: 2
+
+# This file exists only to carry ignore rules for Dependabot *security* updates.
+# It deliberately does not opt into scheduled version updates: every entry sets
+# open-pull-requests-limit to 0, which suppresses version-update PRs while
+# leaving the ignore conditions in force for security updates. Security updates
+# for manifests not listed here are unaffected — they run repo-wide from the
+# repository setting, with or without this file.
+#
+# Nothing goes here to silence a finding we could act on. An entry means the
+# upgrade is blocked by a dependency we do not control, and it carries the
+# condition that makes it removable.
+
+updates:
+  - package-ecosystem: uv
+    directory: /services/extraction-sidecar
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      # transformers 5.x requires huggingface_hub >= 1.5, and hub 1.0 removed
+      # the proxies/resume_download kwargs that glirel's ModelHubMixin override
+      # still declares as required and forwards to hf_hub_download
+      # (glirel/model.py, still true as of 1.2.1). So the sidecar is capped at
+      # huggingface_hub < 1.0, and transformers at 4.x, by a transitive
+      # dependency we do not control.
+      #
+      # Without this rule the transformers security job fails on every run with
+      # dependency_file_not_resolvable rather than opening a PR — it can only
+      # reach the fix by breaking the hub pin. The advisories patched at or
+      # below 4.53 are already closed: we ship 4.57.6.
+      #
+      # Drop this entry, raise huggingface_hub past 1.0 in
+      # services/extraction-sidecar/pyproject.toml, and relock as soon as glirel
+      # releases a version that stops passing the removed kwargs.
+      - dependency-name: transformers
+        versions: [">=5.0.0"]

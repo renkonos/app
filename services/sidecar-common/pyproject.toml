@@ -1,0 +1,32 @@
+[project]
+name = "renkonos-sidecar-common"
+version = "0.1.0"
+description = "Shared FastAPI plumbing (bearer auth, health) for RenkonOS sidecars"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.141,<0.142",
+]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.15.0,<2",
+  "ruff>=0.9.0",
+  "pytest>=8.3.0",
+  "httpx>=0.28.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sidecar_common"]
+
+# Lint/format/type-check config is shared across sidecars:
+# ../ruff.toml (via extend) and ../mypy.ini (via --config-file).
+[tool.ruff]
+extend = "../ruff.toml"
+src = ["."]
+
+[tool.pytest.ini_options]
+testpaths = ["."]

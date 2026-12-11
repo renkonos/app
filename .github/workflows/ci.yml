@@ -1,0 +1,337 @@
+name: ci
+
+# No push-to-main trigger: PRs are gated before merge, and re-running the full
+# matrix on every merge doubled the Actions minutes for little new signal. Tags
+# still run so the `image` job can gate on `check`.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Private repo on the Free plan: 2,000 Actions minutes/month, and one
+# image-build matrix is a large slice of that. Without this, every push to an
+# open PR starts a second full matrix alongside the first — two pushes a minute
+# apart cost two complete runs. Superseded runs are cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: install belt-fanout
+        env:
+          BELT_VERSION: fanout-v0.8.2
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- fanout
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # lint + typecheck + check:skills + themes:a11y + unit tests.
+      # Unit tests need no Postgres — DB-backed specs are *.integration.test.ts
+      # and excluded by the test:unit script.
+      - run: bun run check
+      # Production bundle gate: catches server-graph leaks into the client
+      # bundle (plain exports on the ~/server/services barrel) that lint,
+      # typecheck, and tests all miss — the build is the only thing that
+      # resolves the client module graph.
+      - name: dashboard production build
+        run: bun run --filter @renkonos/dashboard build
+
+  # DB-backed regression tests against a real Postgres+pgvector. The serviceless
+  # `check` job excludes *.integration.test.ts, so these guard the storage /
+  # ingestion persistence paths (e.g. chunk status marks) that unit tests can't.
+  # Scoped to storage + ingestion: no Ollama needed (inference is mocked).
+  integration:
+    needs: [check, changes]
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      RENKONOS_TEST_POLL_MS: "50"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      # setupTestDatabase() migrates + creates the pgvector extension on first
+      # use, so no separate migrate step is needed.
+      - name: DB-backed regression tests
+        run: |
+          bun test packages/storage packages/ingestion \
+            --path-ignore-patterns='**/*.spec.ts' \
+            --path-ignore-patterns='**/*.smoke.test.ts' \
+            --path-ignore-patterns='**/*.e2e.test.ts'
+
+  # Retrieval smoke test (NOT a quality gate, NOT a merge blocker). Runs the
+  # RAG eval against real Postgres+pgvector with a deterministic feature-hash
+  # stub embedder (no Ollama in CI), and fails only on catastrophic regressions
+  # — a relevant doc dropping out (Recall@10) or ranking collapsing (MRR) on a
+  # tiny 5-doc fixture. It does NOT measure embedding quality or the
+  # hybrid/vector/graph trade-offs; that lives in the ungated, Ollama-backed
+  # HotPotQA per-arm eval (eval/hotpot/). See eval/thresholds.json.
+  eval-smoke:
+    needs: [check, changes]
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      RENKONOS_TEST_POLL_MS: "50"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Retrieval smoke test
+        run: bun run eval:smoke
+      - name: Upload eval results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: packages/e2e/eval/eval-results.json
+          if-no-files-found: ignore
+
+  # What does this PR actually need — an image rebuild (`images`), the
+  # Postgres-backed jobs (`ts`)? Actions has no job-level `paths:`, and a
+  # workflow-level filter would also gate `check`, which must run on every PR
+  # since it's the merge gate. So compute it here rather than pull in a
+  # third-party changed-files action. ~20s to save ~7min on source-only PRs and
+  # ~1.5min on sidecar-only ones.
+  #
+  # Job-level `if:` rather than workflow-level `paths:` on purpose: a required
+  # check that is skipped counts as satisfied, but one that never runs at all
+  # blocks the PR forever. Branch protection is unavailable on this plan today;
+  # this keeps the workflows correct for the day it isn't.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.filter.outputs.images }}
+      ts: ${{ steps.filter.outputs.ts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          # Tag pushes always build — only PRs get filtered.
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "images=true" >> "$GITHUB_OUTPUT"
+            echo "ts=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch -q --depth=1 origin "${{ github.base_ref }}"
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+
+          # Do the Postgres-backed jobs have anything to say about this diff?
+          # They cost a service container and a second `bun install` each, and a
+          # change confined to the Python sidecars cannot reach them: nothing
+          # under services/ is imported by the TS workspaces, and check:skills
+          # does not resolve paths there (`services` is absent from ROOTS in
+          # scripts/check-skills.ts). Everything else — including an empty diff —
+          # runs them, so a path this list has not anticipated errs toward
+          # running the tests, not skipping them.
+          #
+          # `check` itself is deliberately not gated: it is the merge signal,
+          # and 2 minutes is a fair price for every PR reporting a real gate.
+          if grep -qvE '^services/|^\.github/dependabot\.yml$' <<<"$changed"; then
+            echo "ts=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ts=false" >> "$GITHUB_OUTPUT"
+            echo "Sidecar-only diff — skipping the DB-backed jobs."
+          fi
+          # Manifests, lockfile, the Dagger module, this workflow.
+          # A new workspace package — the break this job exists to catch — is
+          # always a package.json change, so a source-only diff can skip.
+          if grep -qE '(^|/)package\.json$|^bun\.lock$|^dagger/|^\.github/workflows/ci\.yml$' <<<"$changed"; then
+            echo "images=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "images=false" >> "$GITHUB_OUTPUT"
+            echo "No manifest/dagger changes — skipping image builds."
+          fi
+
+  # Build (never push) the dev + prod images on every PR, via the Dagger
+  # module (dagger/). Neither is otherwise exercised in CI — `check`/
+  # `integration` run bun directly on the runner — so a workspace package
+  # missing from the manifest set (or any other build-only break) would only
+  # surface the first time someone runs `tilt up` or cuts a release. This job
+  # is the backstop for that gap.
+  #
+  # The 4 Python sidecar images build in sidecars.yml instead: they're
+  # torch-sized (~17 of this matrix's 27 runner-minutes) and only break when
+  # sidecar-related files change, so that workflow's path filter keeps them
+  # off every unrelated PR. Private repo on the Free plan — minutes are finite.
+  image-build:
+    needs: [check, changes]
+    if: needs.changes.outputs.images == 'true'
+    # Opt-in switch for the self-hosted build box (docs/SELF_HOSTED_RUNNER.md):
+    # set the repo variable RENKONOS_BUILD_RUNNER to '["self-hosted","renkonos-build"]'
+    # once a runner is actually online. Unset — the default — keeps these builds
+    # on GitHub-hosted runners, so this never targets a label with nothing
+    # behind it (jobs queue silently for 24h and then fail).
+    runs-on: ${{ vars.RENKONOS_BUILD_RUNNER && fromJSON(vars.RENKONOS_BUILD_RUNNER) || 'ubuntu-latest' }}
+    strategy:
+      # One leg's failure shouldn't cancel the rest — with fail-fast the
+      # cancelled siblings look like collateral and you re-run to learn what
+      # they'd have said. Costs a few runner-minutes, buys complete signal.
+      fail-fast: false
+      matrix:
+        target:
+          - { label: dev image, slug: dev-image, args: "dev-image --source=." }
+          - {
+              label: prod image,
+              slug: prod-image,
+              args: "prod-image --source=. --git-sha=${{ github.sha }}",
+            }
+    steps:
+      - uses: actions/checkout@v4
+
+      # The torch-based sidecars are multi-GB, and `export --path=` writes a
+      # second full copy as a tarball while the Dagger engine still holds the
+      # layers — peak disk lands well past the ~14GB a stock runner has free.
+      # Symptom is nasty: the runner dies, so the job reports empty step
+      # conclusions and uploads no log at all. Whichever big leg got there
+      # first failed and the other was cancelled, alternating between runs.
+      # These preinstalled toolchains are unused here and free ~25GB.
+      #
+      # github-hosted only — on the self-hosted box this would rm -rf real host
+      # directories, and that box has real disk, which is the whole reason the
+      # dance exists.
+      - name: free runner disk
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      # build + export in one dagger call chain so the export reuses the
+      # already-built (content-addressed) container instead of rebuilding.
+      #
+      # runner.temp, not /tmp: on the self-hosted runner the agent lives in a
+      # container whose work tree is bind-mounted at an identical host path, so
+      # anything under runner.temp resolves the same inside and out. A bare /tmp
+      # would be the container's own /tmp, invisible to a container-based action
+      # started on the host daemon.
+      - name: build ${{ matrix.target.label }}
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: "0.21.7"
+          verb: call
+          # dagger.json lives in dagger/, not the repo root — `module: .` fails
+          # with "module name must be set". Matches scripts/prod-deploy.sh.
+          module: ./dagger
+          args: ${{ matrix.target.args }} export --path=${{ runner.temp }}/image.tar
+
+      # Evidence for the next disk failure: a dead runner leaves no log, so
+      # capture headroom while we still can.
+      - name: disk after build
+        if: always()
+        run: df -h / && ls -lh ${{ runner.temp }}/image.tar || true
+
+      # prod image is gated: its findings are our own dep tree, so they're
+      # actionable (usually a flat override). dev image stays advisory — its
+      # HIGHs are Go stdlib/x-net CVEs from toolchain binaries in the base
+      # image, not code we ship or can patch here.
+      # TODO(ops): flip the dev leg to blocking once the base image bumps.
+      - name: scan ${{ matrix.target.label }} (trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        continue-on-error: ${{ matrix.target.slug != 'prod-image' }}
+        with:
+          version: v0.77.0
+          input: ${{ runner.temp }}/image.tar
+          format: sarif
+          output: trivy-${{ matrix.target.slug }}.sarif
+          severity: CRITICAL,HIGH
+          # With format: sarif the action otherwise widens severity back to
+          # UNKNOWN..CRITICAL (so Code Scanning sees everything) and computes
+          # exit-code off that widened set — the gate would fail on a LOW.
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          # `ignore-unfixed` doesn't cover a vendored Go module whose fix exists
+          # upstream but hasn't landed in any release of the binary we ship, so
+          # those live in .trivyignore.yaml, each entry scoped to the binary it
+          # was justified against and carrying an `expired_at` that reopens the
+          # gate. Passed explicitly rather than relying on trivy picking the
+          # file up from the working directory.
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+
+      - name: upload trivy SARIF (${{ matrix.target.label }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ matrix.target.slug }}-sarif
+          path: trivy-${{ matrix.target.slug }}.sarif
+          if-no-files-found: warn
+
+  # Publish the production image to GHCR on a v* tag, only after check passes.
+  # docker/metadata-action still computes the tag list; Dagger builds once
+  # (content-addressed) and publish() is called per tag, so the 2nd/3rd calls
+  # are cheap pushes of an already-built digest, not rebuilds.
+  image:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - name: install dagger
+        run: curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR=/usr/local/bin DAGGER_VERSION=0.21.7 sh
+      - name: publish each resolved tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            echo "Publishing $tag"
+            dagger call -m ./dagger prod-image --source=. --git-sha="${{ github.sha }}" \
+              with-registry-auth --address=ghcr.io --username="${{ github.actor }}" --secret=env:GITHUB_TOKEN \
+              publish --address="$tag"
+          done <<< "${{ steps.meta.outputs.tags }}"

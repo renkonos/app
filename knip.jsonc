@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Registered at runtime by URL string (`navigator.serviceWorker.register
+  // ("/sw.js")` in routes/__root.tsx) — a static public asset, not something
+  // module resolution will ever connect to its consumer.
+  "ignore": ["apps/dashboard/public/sw.js"],
+  // These are real entrypoints knip's default heuristics can't see because
+  // nothing in the repo *imports* them — they're invoked by another process
+  // reading a path off disk, not by module resolution. Declaring `workspaces`
+  // at all switches knip out of its implicit "everything is the root
+  // workspace" default, so root (".") needs its own entry alongside dagger's.
+  "workspaces": {
+    ".": {
+      "entry": [
+        // Invoked from `justfile`'s `check-sidecars`/`build-app` style
+        // recipes as `bun run scripts/<name>.ts`, not from a package.json
+        // script.
+        "scripts/docker-stale-check.ts",
+        "scripts/ensure-dev-image.ts",
+        // Shelled out to from scripts/health-check.sh via `$bun_bin
+        // ollama-gpu-probe.ts`.
+        "scripts/ollama-gpu-probe.ts"
+      ],
+      // scripts/doctor.ts shells out to system/OS binaries, not npm-installed
+      // CLIs — they're never going to be a package.json dependency, and
+      // doctor.ts already handles their absence (fallback logic / optional
+      // GPU check) rather than assuming they exist.
+      "ignoreBinaries": ["getfacl", "readlink", "nvidia-smi"]
+    },
+    // dagger/ isn't a bun workspace member (own package.json, own
+    // dagger.json), so its entry has to be declared explicitly too.
+    "dagger": {
+      // Dagger module class (`dagger call -m ./dagger <func>`).
+      "entry": ["src/index.ts"],
+      // `@dagger.io/dagger` isn't an npm dependency: dagger/tsconfig.json
+      // path-maps it to a gitignored, CLI-codegen'd `dagger/sdk/` that only
+      // exists after `dagger develop` runs. Neither knip nor `tsc` can
+      // resolve it from a plain checkout, so it always looks unlisted.
+      "ignoreDependencies": ["@dagger.io/dagger"]
+    }
+  }
+}

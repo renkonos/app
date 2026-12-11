@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="RenkonOS">
+  <defs>
+    <!-- Organic Sumi-e Ink Edge Roughness Filter -->
+    <filter id="sumi-ink" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" result="noise" />
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" result="displaced" />
+    </filter>
+
+    <linearGradient id="mark-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2a2927"/>
+      <stop offset="100%" stop-color="#1f1e1c"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="100" height="100" rx="22" fill="url(#mark-bg)"/>
+  <rect x="2" y="2" width="96" height="96" rx="20" fill="none" stroke="#ffffff" stroke-opacity="0.1"/>
+
+  <!-- Sumi-e Ink Brush Lotus Root Mark -->
+  <g filter="url(#sumi-ink)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Under-stroke (Ink bleed shadow) -->
+    <g stroke="#4d6b57" stroke-width="4.8" opacity="0.45" transform="translate(0.6, 0.8)">
+      <circle cx="50" cy="50" r="44" stroke-dasharray="270 6" />
+      <circle cx="50" cy="50" r="11.4" />
+      <circle cx="50" cy="20.8" r="11.4" />
+      <circle cx="75.288" cy="35.4" r="11.4" stroke-dasharray="68 3" />
+      <circle cx="75.288" cy="64.6" r="11.4" />
+      <circle cx="50" cy="79.2" r="11.4" />
+      <circle cx="24.712" cy="64.6" r="11.4" stroke-dasharray="70 4" />
+      <circle cx="24.712" cy="35.4" r="11.4" />
+    </g>
+
+    <!-- Main Brush Stroke (Quiet Sage / Warm Ink) -->
+    <g stroke="#8fb39a" stroke-width="4.2" opacity="0.95">
+      <circle cx="50" cy="50" r="44" stroke-dasharray="274 4" />
+      <circle cx="50" cy="50" r="11.4" />
+      <circle cx="50" cy="20.8" r="11.4" />
+      <circle cx="75.288" cy="35.4" r="11.4" />
+      <circle cx="75.288" cy="64.6" r="11.4" stroke-dasharray="70 2" />
+      <circle cx="50" cy="79.2" r="11.4" />
+      <circle cx="24.712" cy="64.6" r="11.4" />
+      <circle cx="24.712" cy="35.4" r="11.4" stroke-dasharray="69 3" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+# Build context for all sidecar images is this directory (see the
+# docker-compose build blocks). Keep local dev state out of the context —
+# the .venvs alone are multiple GB with torch installed.
+**/.venv
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/__pycache__

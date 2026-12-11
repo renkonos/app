@@ -1,0 +1,286 @@
+import type {
+  ArtifactAggregateOutput,
+  ArtifactSearchOutput,
+  GraphSearchOutput,
+  MemoryQueryInput,
+} from "@renkonos/agent-tools";
+import {
+  Badge,
+  barSpec,
+  CodeBlock,
+  CodeBlockCode,
+  DataChart,
+  MetaLabel,
+} from "@renkonos/ui";
+import { Link } from "@tanstack/react-router";
+import { FileText, Network, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+import { z } from "zod";
+import type { ChatToolName } from "~/server/agent/tool-name";
+import { parseChartable } from "./tool-result-chart";
+
+type ToolOutputRenderer = (
+  output: unknown,
+  workspaceId: string,
+) => ReactNode | null;
+
+type ToolInputRenderer = (input: unknown) => ReactNode | null;
+
+/**
+ * Per-tool "generative UI" renderers for a tool's `input`, consulted by
+ * `ToolStepCardForPart` before it falls back to the generic JSON payload in
+ * `ToolStepCard`. Same duplicated-schema rationale as
+ * `TOOL_OUTPUT_RENDERERS` above.
+ */
+export const TOOL_INPUT_RENDERERS: Partial<
+  Record<ChatToolName, ToolInputRenderer>
+> = {
+  memory_query: renderMemoryQueryInput,
+};
+
+// `timeoutMs` is optional here (unlike `MemoryQueryInput`, where the schema's
+// `.default()` fills it in) because this validates the raw wire args the
+// model sent, which omit it when the caller relied on the default.
+const localMemoryQueryInput = z.object({
+  code: z.string(),
+  timeoutMs: z.number().optional(),
+}) satisfies z.ZodType<
+  Pick<MemoryQueryInput, "code"> & Partial<Pick<MemoryQueryInput, "timeoutMs">>
+>;
+
+function renderMemoryQueryInput(input: unknown): ReactNode | null {
+  const parsed = localMemoryQueryInput.safeParse(input);
+  if (!parsed.success) return null;
+  const { data } = parsed;
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <MetaLabel>input</MetaLabel>
+        {data.timeoutMs !== undefined && (
+          <Badge variant="outline" className="font-mono text-[10px]">
+            timeout {data.timeoutMs}ms
+          </Badge>
+        )}
+      </div>
+      <CodeBlock className="max-h-80 overflow-y-auto">
+        <CodeBlockCode code={data.code} language="javascript" />
+      </CodeBlock>
+    </div>
+  );
+}
+
+/**
+ * Per-tool "generative UI" renderers for `output-available` tool parts,
+ * consulted by `ToolStepCardForPart` before it falls back to the generic
+ * JSON payload in `ToolStepCard`. Each renderer re-validates `output`
+ * against a local copy of the tool's Zod schema rather than trusting the
+ * wire shape, so drift degrades to the generic card instead of throwing.
+ *
+ * The schemas are duplicated (not imported) from `@renkonos/agent-tools`
+ * on purpose: that package's barrel pulls in `@renkonos/storage` and other
+ * server-only packages that don't bundle for the browser (Vite marks Bun's
+ * builtin module external, which the client can't resolve at runtime — see
+ * `vite.config.ts`'s `ssr.external` comment). Only the *types* are imported
+ * (erased at compile time); `satisfies` below pins each local schema to the
+ * real output type so a server-side shape change is a compile error here.
+ *
+ * Add an entry here for any `ChatToolName` whose structured output is worth
+ * a bespoke view; everything absent from this map keeps the current
+ * collapsible-JSON rendering.
+ */
+export const TOOL_OUTPUT_RENDERERS: Partial<
+  Record<ChatToolName, ToolOutputRenderer>
+> = {
+  graph_search: renderGraphSearch,
+  artifact_search: renderArtifactSearch,
+  artifact_aggregate: renderArtifactAggregate,
+  memory_query: renderMemoryQueryOutput,
+};
+
+const localArtifactAggregateOutput = z.object({
+  groups: z.array(z.object({ key: z.string(), count: z.number() })),
+  total: z.number(),
+  truncated: z.boolean(),
+}) satisfies z.ZodType<ArtifactAggregateOutput>;
+
+/** Unlike memory_query's shape sniff, this output is a series by construction. */
+function renderArtifactAggregate(output: unknown): ReactNode | null {
+  const parsed = localArtifactAggregateOutput.safeParse(output);
+  if (!parsed.success) return null;
+  const spec = barSpec(
+    parsed.data.groups.map((g) => ({ label: g.key, value: g.count })),
+  );
+  return spec ? <DataChart spec={spec} /> : null;
+}
+
+/**
+ * `memory_query` returns whatever the sandboxed program computed, so unlike
+ * the two renderers below there is no schema to validate against — the script
+ * either returned a `chartSpec` on purpose or wrote something a shape sniff
+ * recognises. Anything else keeps the JSON payload, which for this tool is
+ * often the point.
+ */
+function renderMemoryQueryOutput(output: unknown): ReactNode | null {
+  const spec = parseChartable(output);
+  return spec ? <DataChart spec={spec} /> : null;
+}
+
+const localGraphSearchOutput = z.object({
+  found: z.boolean(),
+  entity: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      type: z.string(),
+      metadata: z.record(z.string(), z.unknown()).nullable(),
+    })
+    .nullable(),
+}) satisfies z.ZodType<GraphSearchOutput>;
+
+const localArtifactSearchOutput = z.object({
+  results: z.array(
+    z.object({
+      artifactId: z.string(),
+      artifactTitle: z.string(),
+      artifactType: z.string(),
+      chunkId: z.string(),
+      chunkIndex: z.number(),
+      content: z.string(),
+      // Nullable, matching artifactSearchOutput: a lexical/graph-only hit has
+      // no vector distance. A bare `z.number()` here fails safeParse for the
+      // whole result and silently renders no card at all.
+      distance: z.number().nullable(),
+      sourceTrust: z.enum(["user", "web", "upload", "agent"]),
+      lexicalScore: z.number().optional(),
+      graphScore: z.number().optional(),
+    }),
+  ),
+  graphContext: z
+    .object({
+      entities: z.array(
+        z.object({ id: z.string(), name: z.string(), type: z.string() }),
+      ),
+      relations: z.array(
+        z.object({
+          fromId: z.string(),
+          toId: z.string(),
+          type: z.string(),
+          weight: z.number(),
+          confidence: z.number(),
+          validFrom: z.string().nullable(),
+          validTo: z.string().nullable(),
+        }),
+      ),
+    })
+    .optional(),
+}) satisfies z.ZodType<ArtifactSearchOutput>;
+
+function renderGraphSearch(output: unknown): ReactNode | null {
+  const parsed = localGraphSearchOutput.safeParse(output);
+  if (!parsed.success) return null;
+  const { data } = parsed;
+
+  if (!data.found || !data.entity) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No matching entity in the graph.
+      </p>
+    );
+  }
+
+  const metadataEntries = Object.entries(data.entity.metadata ?? {}).slice(
+    0,
+    6,
+  );
+
+  return (
+    <div className="flex items-start gap-2 rounded-md bg-muted/40 p-2">
+      <Network className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-xs font-medium">
+            {data.entity.name}
+          </span>
+          <Badge variant="outline" className="font-mono text-[10px]">
+            {data.entity.type}
+          </Badge>
+        </div>
+        {metadataEntries.length > 0 && (
+          <dl className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+            {metadataEntries.map(([key, value]) => (
+              <div key={key} className="flex gap-1">
+                <dt className="font-mono">{key}:</dt>
+                <dd className="truncate">{String(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function renderArtifactSearch(
+  output: unknown,
+  workspaceId: string,
+): ReactNode | null {
+  const parsed = localArtifactSearchOutput.safeParse(output);
+  if (!parsed.success) return null;
+  const { data } = parsed;
+
+  if (data.results.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No matching artifacts found.
+      </p>
+    );
+  }
+
+  const relatedEntities = data.graphContext?.entities.slice(0, 8) ?? [];
+
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-1.5">
+        {data.results.map((hit) => (
+          <li key={hit.chunkId}>
+            <Link
+              to="/w/$workspaceId/artifacts/$artifactId"
+              params={{ workspaceId, artifactId: hit.artifactId }}
+              search={{ q: "", repo: "", view: "list", page: 1, limit: 25 }}
+              className="block rounded-md border border-border/60 bg-card/60 p-2 transition-colors hover:bg-secondary/60"
+            >
+              <div className="flex items-center gap-1.5">
+                <FileText className="size-3.5 shrink-0 text-primary/60" />
+                <span className="truncate font-mono text-xs font-medium">
+                  {hit.artifactTitle}
+                </span>
+                <Badge variant="outline" className="shrink-0 text-[10px]">
+                  {hit.artifactType}
+                </Badge>
+              </div>
+              <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                {hit.content}
+              </p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {relatedEntities.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Sparkles className="size-3 shrink-0 text-primary/60" />
+          <span>Related:</span>
+          {relatedEntities.map((entity) => (
+            <Badge
+              key={entity.id}
+              variant="outline"
+              className="font-mono text-[10px]"
+            >
+              {entity.name}
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

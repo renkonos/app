@@ -1,0 +1,111 @@
+import {
+  Atom,
+  BookMarked,
+  BookOpen,
+  Brain,
+  Briefcase,
+  Building2,
+  ChartLine,
+  Compass,
+  Database,
+  Files,
+  FileText,
+  FlaskConical,
+  FolderKanban,
+  Folders,
+  Globe,
+  GraduationCap,
+  HardDrive,
+  Landmark,
+  Layers3,
+  Lightbulb,
+  type LucideIcon,
+  Map as MapIcon,
+  Network,
+  NotebookPen,
+  Package,
+  Radar,
+  Rocket,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Telescope,
+  Workflow,
+  Wrench,
+} from "lucide-react";
+
+export type WorkspaceEmojiOption = {
+  emoji: string;
+  label: string;
+  keywords: readonly string[];
+};
+
+export type WorkspaceLucideOption = {
+  name: string;
+  label: string;
+  Icon: LucideIcon;
+};
+
+export const WORKSPACE_EMOJI_OPTIONS: readonly WorkspaceEmojiOption[] = [
+  { emoji: "🧠", label: "Brain", keywords: ["brain", "memory", "mind"] },
+  { emoji: "📚", label: "Books", keywords: ["books", "docs", "knowledge"] },
+  { emoji: "📖", label: "Reading", keywords: ["read", "book", "notes"] },
+  { emoji: "🧪", label: "Lab", keywords: ["lab", "experiment", "science"] },
+  { emoji: "⚗️", label: "Alchemy", keywords: ["alchemy", "chemistry", "mix"] },
+  { emoji: "🚀", label: "Rocket", keywords: ["rocket", "launch", "ship"] },
+  {
+    emoji: "💼",
+    label: "Briefcase",
+    keywords: ["work", "business", "briefcase"],
+  },
+  { emoji: "🏢", label: "Office", keywords: ["office", "company", "building"] },
+  { emoji: "🛡️", label: "Shield", keywords: ["shield", "security", "safe"] },
+  { emoji: "🔐", label: "Lock", keywords: ["lock", "secure", "privacy"] },
+  { emoji: "🎯", label: "Target", keywords: ["target", "focus", "goal"] },
+  { emoji: "🧭", label: "Compass", keywords: ["compass", "direction", "plan"] },
+  { emoji: "📦", label: "Package", keywords: ["package", "box", "artifact"] },
+  { emoji: "🗂️", label: "Archive", keywords: ["archive", "folder", "organize"] },
+  { emoji: "🔍", label: "Search", keywords: ["search", "find", "lookup"] },
+  { emoji: "🌐", label: "Web", keywords: ["web", "internet", "global"] },
+  { emoji: "✨", label: "Sparkles", keywords: ["sparkle", "idea", "magic"] },
+  { emoji: "💡", label: "Idea", keywords: ["idea", "insight", "lightbulb"] },
+  { emoji: "🧰", label: "Toolkit", keywords: ["tool", "kit", "utility"] },
+  { emoji: "⚙️", label: "Gear", keywords: ["gear", "settings", "infra"] },
+] as const;
+
+export const WORKSPACE_LUCIDE_OPTIONS: readonly WorkspaceLucideOption[] = [
+  { name: "atom", label: "Atom", Icon: Atom },
+  { name: "book-marked", label: "References", Icon: BookMarked },
+  { name: "book-open", label: "Knowledge", Icon: BookOpen },
+  { name: "brain", label: "Memory", Icon: Brain },
+  { name: "briefcase", label: "Briefcase", Icon: Briefcase },
+  { name: "building-2", label: "Building 2", Icon: Building2 },
+  { name: "chart-line", label: "Analytics", Icon: ChartLine },
+  { name: "compass", label: "Compass", Icon: Compass },
+  { name: "database", label: "Database", Icon: Database },
+  { name: "file-text", label: "Notes", Icon: FileText },
+  { name: "files", label: "Documents", Icon: Files },
+  { name: "flask-conical", label: "Flask Conical", Icon: FlaskConical },
+  { name: "folder-kanban", label: "Folder Kanban", Icon: FolderKanban },
+  { name: "folders", label: "Collections", Icon: Folders },
+  { name: "globe", label: "Globe", Icon: Globe },
+  { name: "graduation-cap", label: "Graduation Cap", Icon: GraduationCap },
+  { name: "hard-drive", label: "Storage", Icon: HardDrive },
+  { name: "landmark", label: "Landmark", Icon: Landmark },
+  { name: "layers-3", label: "Layers", Icon: Layers3 },
+  { name: "lightbulb", label: "Ideas", Icon: Lightbulb },
+  { name: "map", label: "Map", Icon: MapIcon },
+  { name: "network", label: "Graph", Icon: Network },
+  { name: "notebook-pen", label: "Journal", Icon: NotebookPen },
+  { name: "package", label: "Artifacts", Icon: Package },
+  { name: "radar", label: "Radar", Icon: Radar },
+  { name: "rocket", label: "Rocket", Icon: Rocket },
+  { name: "search", label: "Search", Icon: Search },
+  { name: "shield-check", label: "Secure", Icon: ShieldCheck },
+  { name: "sparkles", label: "Creative", Icon: Sparkles },
+  { name: "target", label: "Goals", Icon: Target },
+  { name: "telescope", label: "Discovery", Icon: Telescope },
+  { name: "workflow", label: "Workflow", Icon: Workflow },
+  { name: "wrench", label: "Wrench", Icon: Wrench },
+] as const;

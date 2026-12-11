@@ -1,0 +1,425 @@
+---
+import { CopyPromptButton } from "../components/agent-prompt";
+import { CtaButtons } from "../components/cta-buttons";
+import { DatedLinks } from "../components/dated-links";
+import { JourneyStepper } from "../components/journey-stepper";
+import { McpShowcase } from "../components/mcp-showcase";
+import { OnePostgres } from "../components/one-postgres";
+import { RenkonPond } from "../components/renkon-pond";
+import { RetrievalTrace } from "../components/retrieval-trace";
+import SiteFooter from "../components/SiteFooter.astro";
+import { SetupReplay } from "../components/setup-replay";
+import { SharedMemory } from "../components/shared-memory";
+import { WorksWith } from "../components/works-with";
+import { FAQ, STACK_FACTS } from "../content/landing";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const CLOSING_RINGS = [0.32, 0.52, 0.72, 0.92] as const;
+
+/** Seek points for the product demo, one per spoken hold. */
+const DEMO_CHAPTERS = [
+  { at: 0, label: "The notes" },
+  { at: 18.334, label: "Shared memory" },
+  { at: 28.499, label: "The question" },
+  { at: 53.217, label: "The receipts" },
+  { at: 66.438, label: "The graph" },
+  { at: 80.775, label: "Every agent" },
+] as const;
+
+const DEMO_LENGTH = "1:41";
+
+/** Seconds as m:ss, for the chapter chips. */
+const clock = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+---
+
+<BaseLayout title="RenkonOS — Self-hosted memory for AI agents">
+  <main class="flex flex-1 flex-col">
+    <!-- Hero -->
+    <section class="washi overflow-hidden">
+      <div
+        class="mx-auto grid w-full max-w-6xl items-center gap-6 px-6 pt-14 pb-10 md:pt-20 lg:grid-cols-12 lg:gap-0 lg:py-24"
+      >
+        <div class="relative z-10 flex flex-col gap-8 lg:col-span-6">
+          <p
+            class="landing-fade font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+          >
+            Memory for AI agents
+          </p>
+
+          <h1
+            class="landing-fade landing-fade-delay-1 font-display text-5xl leading-[1.05] font-medium tracking-tight text-balance text-foreground sm:text-6xl lg:text-7xl"
+          >
+            Memory that shows its work.
+          </h1>
+
+          <p
+            class="landing-fade landing-fade-delay-2 max-w-md text-base leading-relaxed text-muted-foreground"
+          >
+            Self-hosted memory for Claude Code, Codex and any MCP agent. A
+            knowledge graph your whole team shares, and every answer cites its
+            source passage.
+          </p>
+
+          <div class="landing-fade landing-fade-delay-3 flex flex-col gap-8">
+            <CtaButtons />
+            <WorksWith />
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 lg:-mr-12">
+          <RenkonPond client:load />
+        </div>
+      </div>
+    </section>
+
+    <!-- Thesis: one document's journey -->
+    <section class="reveal">
+      <div class="mx-auto flex max-w-6xl flex-col gap-14 px-6 py-24">
+        <div class="grid gap-6 lg:grid-cols-12">
+          <h2
+            class="font-display text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl lg:col-span-6"
+          >
+            Agents forget. Search guesses. Neither shows its sources.
+          </h2>
+          <p
+            class="max-w-md text-base leading-relaxed text-muted-foreground lg:col-span-5 lg:col-start-8 lg:pt-2"
+          >
+            RenkonOS keeps what your team writes down, finds it by meaning,
+            keywords and the connections between things, and hands your agent
+            the passage the answer came from.
+          </p>
+        </div>
+
+        <JourneyStepper client:visible />
+      </div>
+    </section>
+
+    <!-- Product demo -->
+    <section class="reveal border-t border-border/60">
+      <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-24">
+        <div class="grid gap-6 lg:grid-cols-12">
+          <div class="flex flex-col gap-4 lg:col-span-6">
+            <p
+              class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+            >
+              Product
+            </p>
+            <h2
+              class="font-display text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl"
+            >
+              Ask what no single page can answer. Check every line.
+            </h2>
+          </div>
+          <p
+            class="max-w-md text-base leading-relaxed text-muted-foreground lg:col-span-5 lg:col-start-8 lg:pt-8"
+          >
+            An empty workspace takes an incident review, a product sync and a
+            mobile ticket, and Claude Code saves a note over MCP. One question
+            joins two documents and the agent's note into an answer, every
+            claim cited and one click from its passage. The graph shows the
+            link nobody drew.
+          </p>
+        </div>
+        <div class="flex flex-col gap-4">
+          <figure
+            class="relative overflow-hidden rounded-lg border border-border/70 bg-[#1c1b19]"
+          >
+            <video
+              id="product-demo"
+              class="aspect-video w-full"
+              controls
+              playsinline
+              preload="metadata"
+              poster="/product-demo-poster.jpg"
+            >
+              <source src="/product-demo.mp4" type="video/mp4" />
+              <track
+                kind="captions"
+                src="/product-demo.vtt"
+                srclang="en"
+                label="English"
+              />
+            </video>
+            <button
+              id="product-demo-play"
+              type="button"
+              hidden
+              class="group absolute inset-0 grid place-items-center bg-black/35 transition-colors hover:bg-black/20 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-ring"
+            >
+              <span
+                class="flex items-center gap-2 rounded-full bg-foreground py-2 pr-4 pl-3 text-xs font-medium text-background shadow-lg transition-transform group-hover:scale-105 sm:gap-3 sm:py-3 sm:pr-6 sm:pl-4 sm:text-sm"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  class="size-4 fill-current sm:size-5"
+                >
+                  <path d="M8 5.5v13l10.5-6.5z"></path>
+                </svg>
+                Watch the demo · {DEMO_LENGTH}
+              </span>
+            </button>
+          </figure>
+          <div
+            class="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Jump to a moment in the demo"
+          >
+            {
+              DEMO_CHAPTERS.map((chapter) => (
+                <button
+                  type="button"
+                  data-demo-at={chapter.at}
+                  class="inline-flex min-h-9 items-center gap-2 rounded-full border border-border/70 px-3 font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground aria-[current=true]:border-foreground/70 aria-[current=true]:text-foreground"
+                >
+                  <span class="tabular-nums">
+                    {clock(chapter.at)}
+                  </span>
+                  {chapter.label}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Retrieval trace -->
+    <section class="reveal bg-muted/25">
+      <div class="mx-auto max-w-6xl px-6 py-24">
+        <RetrievalTrace client:visible>
+          <div class="flex flex-col gap-4">
+            <p
+              class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+            >
+              Retrieval
+            </p>
+            <h2
+              class="font-display text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl"
+            >
+              Ask a question. Get the answer, and the receipts.
+            </h2>
+          </div>
+        </RetrievalTrace>
+      </div>
+    </section>
+
+    <!-- Dated links: ask about any point in time -->
+    <section class="reveal">
+      <div class="mx-auto max-w-6xl px-6 py-24">
+        <DatedLinks client:visible />
+      </div>
+    </section>
+
+    <!-- Shared memory: agents write, other agents cite -->
+    <section class="reveal border-t border-border/60">
+      <div class="mx-auto max-w-6xl px-6 py-24">
+        <SharedMemory client:visible />
+      </div>
+    </section>
+
+    <!-- Stack -->
+    <section class="reveal border-t border-border/60">
+      <div
+        class="mx-auto grid max-w-6xl items-start gap-12 px-6 py-24 lg:grid-cols-12 lg:gap-14"
+      >
+        <div class="flex min-w-0 flex-col gap-10 lg:col-span-5">
+          <div class="flex flex-col gap-4">
+            <p
+              class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+            >
+              Stack
+            </p>
+            <h2
+              class="font-display text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl"
+            >
+              Runs on what you have.
+            </h2>
+            <p class="max-w-md text-base leading-relaxed text-muted-foreground">
+              One Postgres. No vector database, no graph database, no cloud
+              account. Setup asks what you have, then does the rest, and the
+              doctor checks every dependency and prints the command that fixes
+              what isn't there.
+            </p>
+          </div>
+          <OnePostgres client:visible />
+          <dl
+            class="flex flex-col divide-y divide-border/50 border-y border-border/50"
+          >
+            {
+              STACK_FACTS.map((fact) => (
+                <div class="grid grid-cols-[5.5rem_1fr] items-baseline gap-4 py-3">
+                  <dt class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                    {fact.label}
+                  </dt>
+                  <dd class="text-sm leading-relaxed text-foreground">
+                    {fact.body}
+                  </dd>
+                </div>
+              ))
+            }
+          </dl>
+        </div>
+        <div class="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24 lg:col-span-7">
+          <SetupReplay client:visible />
+          <div
+            class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+          >
+            <p class="text-sm text-muted-foreground">
+              Or hand it to your agent. <a
+                href="/install#agent"
+                class="text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+                >Read the prompt</a
+              > first.
+            </p>
+            <CopyPromptButton variant="outline" client:visible />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MCP -->
+    <section class="reveal border-t border-border/60">
+      <div class="mx-auto max-w-6xl px-6 py-24">
+        <McpShowcase client:visible />
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="reveal border-t border-border/60">
+      <div
+        class="mx-auto grid max-w-6xl items-start gap-12 px-6 py-24 lg:grid-cols-12 lg:gap-14"
+      >
+        <div class="flex flex-col gap-4 lg:col-span-5">
+          <p
+            class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+          >
+            Questions
+          </p>
+          <h2
+            class="font-display text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl"
+          >
+            Before you ask.
+          </h2>
+        </div>
+        <div
+          class="flex flex-col divide-y divide-border/50 border-y border-border/50 lg:col-span-7"
+        >
+          {
+            FAQ.map((item) => (
+              <details class="group py-1">
+                <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-6 py-3 text-base text-foreground transition-colors hover:text-foreground/80 [&::-webkit-details-marker]:hidden hover:[&>span]:text-foreground">
+                  {item.question}
+                  <span
+                    aria-hidden="true"
+                    class="font-mono text-sm text-muted-foreground transition-transform group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <p class="max-w-xl pb-5 text-sm leading-relaxed text-muted-foreground">
+                  {item.answer}
+                </p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing -->
+    <section class="reveal relative overflow-hidden">
+      <svg
+        aria-hidden="true"
+        viewBox="-1 -1 2 2"
+        class="pointer-events-none absolute top-1/2 left-1/2 size-[44rem] -translate-x-1/2 -translate-y-1/2 text-border"
+      >
+        {
+          CLOSING_RINGS.map((radius) => (
+            <circle
+              r={radius}
+              fill="none"
+              stroke="currentColor"
+              stroke-width="0.003"
+              opacity={1.1 - radius}
+            />
+          ))
+        }
+      </svg>
+      <div
+        class="relative mx-auto flex max-w-6xl flex-col items-center gap-8 px-6 py-32 text-center"
+      >
+        <h2
+          class="max-w-xl font-display text-4xl leading-tight font-medium tracking-tight text-balance sm:text-5xl"
+        >
+          Give your agent a memory it can cite.
+        </h2>
+        <CtaButtons align="center" />
+      </div>
+    </section>
+
+    <SiteFooter />
+  </main>
+</BaseLayout>
+
+<script>
+  const sections = document.querySelectorAll(".reveal");
+  const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+
+  if (motion.matches && "IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("is-shown");
+          observer.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -10% 0px" },
+    );
+    document.documentElement.classList.add("reveal-armed");
+    for (const section of sections) observer.observe(section);
+  }
+
+  const demo = document.querySelector("#product-demo");
+  const play = document.querySelector("#product-demo-play");
+  const chapters = [...document.querySelectorAll("[data-demo-at]")];
+  if (demo instanceof HTMLVideoElement) {
+    /* With script, a designed play button stands in for the native controls
+       until the first play; without it, the native controls stay. */
+    const start = (at?: number) => {
+      if (at !== undefined) demo.currentTime = at;
+      demo.controls = true;
+      if (play instanceof HTMLButtonElement) play.hidden = true;
+      void demo.play();
+    };
+    if (play instanceof HTMLButtonElement) {
+      demo.controls = false;
+      play.hidden = false;
+      play.addEventListener("click", () => start());
+      demo.addEventListener("play", () => {
+        demo.controls = true;
+        play.hidden = true;
+      });
+    }
+
+    const markChapter = () => {
+      let current = -1;
+      for (let i = 0; i < chapters.length; i++) {
+        const at = Number(chapters[i].dataset.demoAt);
+        if (at <= demo.currentTime + 0.05) current = i;
+      }
+      for (let i = 0; i < chapters.length; i++) {
+        if (i === current) chapters[i].setAttribute("aria-current", "true");
+        else chapters[i].removeAttribute("aria-current");
+      }
+    };
+    for (const chapter of chapters) {
+      chapter.addEventListener("click", () =>
+        start(Number(chapter.dataset.demoAt)),
+      );
+    }
+    demo.addEventListener("timeupdate", markChapter);
+  }
+</script>

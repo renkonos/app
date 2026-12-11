@@ -1,0 +1,44 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: install belt-fanout
+        env:
+          BELT_VERSION: fanout-v0.9.0
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- fanout
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: bun run check
+      - name: Build release binaries
+        run: bun run scripts/build-binaries.ts
+      - name: Package binaries
+        run: |
+          mkdir -p release-assets
+          cd dist/binaries
+          for dir in */; do
+            platform="${dir%/}"
+            tar -czf "../../release-assets/renkonos-binaries-${platform}.tar.gz" -C "$dir" .
+          done
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

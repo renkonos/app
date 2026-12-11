@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
+  "semanticCommits": "enabled",
+  "semanticCommitScope": "deps",
+  "enabledManagers": [
+    "bun",
+    "dockerfile",
+    "docker-compose",
+    "github-actions",
+    "pip_requirements",
+    "pep621",
+    "custom.regex"
+  ],
+  "ignorePaths": ["**/node_modules/**", "services/*/.venv/**"],
+  "packageRules": [
+    {
+      "matchManagers": ["bun"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "bun deps"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Bun `workspaces.catalog` pins in root package.json — Renovate's bun manager does not resolve Bun catalogs (only pnpm/yarn catalogs are supported as of 2026-07), so these are watched via regex instead.",
+      "managerFilePatterns": ["/^package\\.json$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "\"catalog\"\\s*:\\s*\\{(?<catalogBlock>[^}]+)\\}",
+        "\"(?<depName>[^\"]+)\"\\s*:\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Docker CLI tarball baked into the prod image (dagger/src/index.ts). Fetched from download.docker.com as a static tarball, so no manager sees it; a Go stdlib CVE in that binary is only closable by a newer upstream build, and .trivyignore.yaml holds the exception until one lands. docker/cli publishes tags but no releases, hence github-tags.",
+      "managerFilePatterns": ["/^dagger/src/index\\.ts$/"],
+      "matchStrings": [
+        "const DOCKER_CLI_VERSION = \"(?<currentValue>[^\"]+)\";"
+      ],
+      "depNameTemplate": "docker/cli",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Compose plugin binary baked into the prod image (dagger/src/index.ts), fetched from the docker/compose release assets. Same reasoning as the CLI pin above: unseen by every manager, and the vendored-Go exceptions in .trivyignore.yaml can only be dropped once a newer release ships.",
+      "managerFilePatterns": ["/^dagger/src/index\\.ts$/"],
+      "matchStrings": [
+        "const DOCKER_COMPOSE_VERSION = \"(?<currentValue>[^\"]+)\";"
+      ],
+      "depNameTemplate": "docker/compose",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Trivy binary version passed to aquasecurity/trivy-action. The github-actions manager bumps the action ref but not this input, and the action's own default lags upstream trivy releases.",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "uses: aquasecurity/trivy-action@\\S+\\n(?:.*\\n)*?\\s+version: (?<currentValue>v[^\\s]+)"
+      ],
+      "depNameTemplate": "aquasecurity/trivy",
+      "datasourceTemplate": "github-releases"
+    }
+  ]
+}

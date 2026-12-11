@@ -1,0 +1,11 @@
+set -e
+
+bunx --no -- commitlint --edit "$1"
+
+# Repo policy: no agent/AI attribution. Catches the Co-Authored-By trailer
+# and the robot-emoji footer (which the canonical "🤖 Generated with …" line
+# carries). Kept narrow to avoid flagging prose that merely mentions them.
+if grep -qiE "^Co-authored-by:|🤖" "$1"; then
+  echo "Error: AI attribution (Co-Authored-By trailer / 🤖 footer) is not allowed in commit messages."
+  exit 1
+fi

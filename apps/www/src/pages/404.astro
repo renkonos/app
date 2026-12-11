@@ -1,0 +1,114 @@
+---
+import { buttonVariants } from "@renkonos/ui/ui/button";
+import SiteFooter from "../components/SiteFooter.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+type TraceArm = {
+  name: string;
+  result: string;
+};
+
+const RINGS = [0.22, 0.4, 0.58, 0.76, 0.94] as const;
+
+/** The search the reader just made, and how every arm came back empty. */
+const ARMS: readonly TraceArm[] = [
+  { name: "Meaning", result: "0.00" },
+  { name: "Keywords", result: "0.00" },
+  { name: "Connections", result: "no path" },
+];
+---
+
+<BaseLayout
+  title="Not found — RenkonOS"
+  description="This page isn't here. Head back to RenkonOS."
+>
+  <main class="flex flex-1 flex-col">
+    <section class="relative flex flex-1 overflow-hidden">
+      <svg
+        aria-hidden="true"
+        viewBox="-1 -1 2 2"
+        class="pointer-events-none absolute top-1/2 left-1/2 size-[46rem] -translate-x-1/2 -translate-y-1/2 text-border"
+      >
+        {
+          RINGS.map((radius) => (
+            <circle
+              r={radius}
+              fill="none"
+              stroke="currentColor"
+              stroke-width="0.003"
+              opacity={1.1 - radius}
+            />
+          ))
+        }
+      </svg>
+
+      <div
+        class="relative mx-auto flex w-full max-w-xl flex-col items-center gap-10 px-6 py-28 text-center"
+      >
+        <div class="landing-fade flex flex-col items-center gap-5">
+          <p
+            class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
+          >
+            404
+          </p>
+          <h1
+            class="font-display text-5xl leading-[1.05] font-medium tracking-tight text-balance sm:text-6xl"
+          >
+            Nothing surfaced.
+          </h1>
+          <p class="max-w-sm text-base leading-relaxed text-muted-foreground">
+            We searched by meaning, by keyword and through every connection.
+            This page isn't in the graph.
+          </p>
+        </div>
+
+        <div
+          class="landing-fade landing-fade-delay-1 w-full max-w-sm rounded-lg border border-border/70 bg-card/80 px-5 py-4 text-left font-mono text-xs backdrop-blur-sm"
+        >
+          <p class="truncate text-foreground/90">
+            memory_search <span class="text-muted-foreground">query:</span>{" "}"<span
+              data-missing-path>this page</span
+            >"
+          </p>
+          <dl class="mt-3 flex flex-col gap-1.5">
+            {
+              ARMS.map((arm) => (
+                <div class="flex justify-between gap-4">
+                  <dt class="text-muted-foreground">{arm.name}</dt>
+                  <dd class="text-foreground/90 tabular-nums">{arm.result}</dd>
+                </div>
+              ))
+            }
+          </dl>
+          <p class="mt-3 border-t border-border/50 pt-3 text-muted-foreground">
+            0 passages
+          </p>
+        </div>
+
+        <div
+          class="landing-fade landing-fade-delay-2 flex flex-wrap items-center justify-center gap-3"
+        >
+          <a href="/" class={buttonVariants({ size: "lg" })}>Back to RenkonOS</a>
+          <a href="/install" class={buttonVariants({ size: "lg", variant: "ghost" })}
+            >Install</a
+          >
+        </div>
+
+        <p class="landing-fade landing-fade-delay-3 text-sm text-muted-foreground">
+          Sent here by an agent? It can read <a
+            href="/llms.txt"
+            class="text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+            >/llms.txt</a
+          >.
+        </p>
+      </div>
+    </section>
+
+    <SiteFooter />
+  </main>
+</BaseLayout>
+
+<script>
+  const slot = document.querySelector("[data-missing-path]");
+  if (slot) slot.textContent = window.location.pathname;
+</script>

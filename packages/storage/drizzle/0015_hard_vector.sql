@@ -1,0 +1,1 @@
+CREATE INDEX "idx_entities_workspace_type" ON "entities" USING btree ("workspace_id","type");

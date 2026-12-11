@@ -1,0 +1,201 @@
+# Production distribution stack — pulls a pre-built GHCR image (no local build).
+#
+# Usage:
+#   cp .env.docker.example .env
+#   # edit POSTGRES_PASSWORD, RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN, and inference settings
+#   docker compose -f docker-compose.dist.yml up -d
+#
+# To pin a specific release:
+#   RENKONOS_IMAGE=ghcr.io/renkonos/app:v0.1.0 \
+#     docker compose -f docker-compose.dist.yml up -d
+#
+# Requires: Docker Compose v2, Postgres data volume, inference reachable from
+# containers (host Ollama via host.docker.internal or --profile ollama).
+
+x-renkonos-image: &renkonos-image
+  image: ${RENKONOS_IMAGE:-ghcr.io/renkonos/app:latest}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - renkonos-home:/root/.renkonos
+
+x-renkonos-env: &renkonos-env
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/postgres
+  RENKONOS_OLLAMA_HOST: ${RENKONOS_OLLAMA_HOST:-http://host.docker.internal:11434}
+  RENKONOS_LOG_LEVEL: ${RENKONOS_LOG_LEVEL:-info}
+  RENKONOS_INFERENCE_PROVIDER: ${RENKONOS_INFERENCE_PROVIDER:-ollama}
+  RENKONOS_OPENROUTER_API_KEY: ${RENKONOS_OPENROUTER_API_KEY:-}
+  RENKONOS_WEB_EXTRACTOR_URL: http://web-extractor:4862
+  RENKONOS_WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN:-change-me}
+  RENKONOS_API_KEY: ${RENKONOS_API_KEY:-change-me}
+  RENKONOS_RERANKER_URL: ${RENKONOS_RERANKER_URL:-}
+  RENKONOS_RERANKER_TOKEN: ${RENKONOS_RERANKER_TOKEN:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+    # Small-box tuning; keep in sync with docker-compose.yml.
+    command: >-
+      postgres
+      -c shared_buffers=512MB
+      -c effective_cache_size=2GB
+      -c maintenance_work_mem=512MB
+      -c work_mem=16MB
+      -c random_page_cost=1.1
+      -c max_wal_size=2GB
+      -c checkpoint_completion_target=0.9
+    shm_size: 256mb
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - renkonos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    <<: *renkonos-image
+    environment:
+      <<: *renkonos-env
+      NODE_ENV: production
+    command: bun run packages/storage/scripts/migrate.ts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web-extractor:
+    <<: *renkonos-image
+    environment:
+      <<: *renkonos-env
+      NODE_ENV: production
+      PORT: "4862"
+      WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN:-change-me}
+    command: bun run apps/web-extractor/index.ts
+    ports:
+      - "127.0.0.1:4862:4862"
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4862/health").then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  ingestion-worker:
+    <<: *renkonos-image
+    environment:
+      <<: *renkonos-env
+      NODE_ENV: production
+    command: bun run apps/ingestion-worker/index.ts
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      web-extractor:
+        condition: service_healthy
+
+  mcp-server:
+    <<: *renkonos-image
+    environment:
+      <<: *renkonos-env
+      NODE_ENV: production
+      TRANSPORT: sse
+      MCP_BIND_HOST: 0.0.0.0
+      RENKONOS_PORT: "4861"
+    command: bun run apps/mcp-server/index.ts
+    ports:
+      - "4861:4861"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4861/", { headers: { "X-API-Key": process.env.RENKONOS_API_KEY ?? "" } }).then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      ingestion-worker:
+        condition: service_started
+
+  dashboard:
+    <<: *renkonos-image
+    environment:
+      <<: *renkonos-env
+      NODE_ENV: production
+      PORT: "4860"
+      HOST: 0.0.0.0
+    working_dir: /app/apps/dashboard
+    command: bun run scripts/serve.ts
+    ports:
+      - "4860:4860"
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      ingestion-worker:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'bun -e ''fetch("http://localhost:4860/").then(r => r.status === 200 ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))''',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - renkonos-ollama:/root/.ollama
+    restart: unless-stopped
+
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
+    profiles: ["reranker"]
+    command:
+      - --model-id
+      - BAAI/bge-reranker-base
+      - --api-key
+      - ${RENKONOS_RERANKER_TOKEN:-change-me}
+    volumes:
+      - renkonos-reranker:/data
+    restart: unless-stopped
+
+volumes:
+  renkonos-pgdata:
+  renkonos-home:
+  renkonos-ollama:
+  renkonos-reranker:

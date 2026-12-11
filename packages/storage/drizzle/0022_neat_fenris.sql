@@ -1,0 +1,3 @@
+ALTER TABLE "ingestion_jobs" ADD COLUMN "parent_job_id" uuid;--> statement-breakpoint
+ALTER TABLE "ingestion_jobs" ADD CONSTRAINT "ingestion_jobs_parent_job_id_ingestion_jobs_id_fk" FOREIGN KEY ("parent_job_id") REFERENCES "public"."ingestion_jobs"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "idx_ingestion_jobs_parent_status" ON "ingestion_jobs" USING btree ("parent_job_id","status");

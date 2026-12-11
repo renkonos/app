@@ -1,0 +1,29 @@
+{
+  "name": "@renkonos/web",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "module": "index.ts",
+  "type": "module",
+  "dependencies": {
+    "@authaz/vorpal-ts": "^0.1.5",
+    "@mozilla/readability": "^0.6.0",
+    "@onrails/result": "catalog:",
+    "@renkonos/content-extract": "workspace:*",
+    "@renkonos/core": "workspace:*",
+    "ipaddr.js": "^2.5.0",
+    "jsdom": "^31.0.1",
+    "turndown": "^7.2.5",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/mozilla-readability": "^0.2.1",
+    "@types/turndown": "^5.0.6"
+  },
+  "scripts": {
+    "test": "bun test",
+    "test:unit": "bun test --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.smoke.test.ts' --path-ignore-patterns='**/*.e2e.test.ts'",
+    "typecheck": "tsc --noEmit"
+  }
+}
