@@ -1,5 +1,5 @@
-import { match } from "@onrails/pattern";
-import { isErr, match as matchResult } from "@onrails/result";
+import { match as matchPattern } from "@onrails/pattern";
+import { isErr, match } from "@onrails/result";
 import { logger } from "@renkonos/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { safeValidateUIMessages } from "ai";
@@ -61,7 +61,7 @@ export const createChatStreamHandler = (services: RouteServices) =>
       signal: request.signal,
     });
 
-    return matchResult(
+    return match(
       turn,
       ({ stream, model }) =>
         stream.toUIMessageStreamResponse({
@@ -85,7 +85,7 @@ export const createChatStreamHandler = (services: RouteServices) =>
       // be persisted *is* a server fault, and must not read as "configure
       // something and retry".
       (error) =>
-        match(error.kind)
+        matchPattern(error.kind)
           .returnType<Response>()
           .withOneOf(["no_completion_model", "unsupported_provider"], () =>
             json(503, { error: error.kind, message: error.message }),

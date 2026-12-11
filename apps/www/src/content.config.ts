@@ -17,7 +17,6 @@ const docs = defineCollection({
       "INGESTION_WORKER.md",
       "BINARY_DISTRIBUTABLES.md",
       "RAILWAY_PATTERNS.md",
-      "adr/*.md",
     ],
   }),
 });

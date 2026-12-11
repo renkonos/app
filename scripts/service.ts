@@ -27,21 +27,20 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fromNullable, type Maybe, match as matchMaybe } from "@onrails/maybe";
+import { match as foldMaybe, fromNullable, type Maybe } from "@onrails/maybe";
 import { match } from "@onrails/pattern";
 import {
   $,
   err,
+  match as foldResult,
   fromResult,
   map,
-  match as matchResult,
   ok,
   type Result,
   type ResultAsync,
   tryAsync,
   tryGen,
   trySync,
-  unwrap,
 } from "@onrails/result";
 import { parseEnv } from "./lib/env";
 import { renderEnvFile, toNativeEnv } from "./lib/native-env";
@@ -217,13 +216,23 @@ const runCmd = (
     : err(new Error(`Command failed (${result.exitCode}): ${cmd.join(" ")}`));
 };
 
+/** Throwing adapter for the macOS path, which predates the Result style. */
+const orThrow = <T>(result: Result<T, Error>): T =>
+  foldResult(
+    result,
+    (value) => value,
+    (error) => {
+      throw error;
+    },
+  );
+
 /** Throwing wrapper for the macOS path, which predates the Result style. */
 const runChecked = (cmd: readonly string[]): void => {
-  unwrap(runCmd(cmd));
+  orThrow(runCmd(cmd));
 };
 
 const install = (skipBuild: boolean): void => {
-  if (!skipBuild) unwrap(buildDashboard());
+  if (!skipBuild) orThrow(buildDashboard());
   mkdirSync(AGENTS_DIR, { recursive: true });
   mkdirSync(LOGS_DIR, { recursive: true });
 
@@ -242,20 +251,20 @@ const install = (skipBuild: boolean): void => {
   }
   // A full install deploys every service at HEAD; a --no-build reload may
   // leave dist/ behind, so it doesn't vouch for the dashboard.
-  if (!skipBuild) unwrap(gitHead().map(writeDeployedRef));
+  if (!skipBuild) orThrow(gitHead().map(writeDeployedRef));
 };
 
 /** `kickstart -k` kills and relaunches in place — no plist rewrite. */
 const restart = (names: readonly string[]): void => {
   const target = guiTarget();
-  for (const spec of unwrap(selectByName(SERVICES, names))) {
+  for (const spec of orThrow(selectByName(SERVICES, names))) {
     runChecked(["launchctl", "kickstart", "-k", `${target}/${spec.label}`]);
     console.log(`restarted ${spec.label}`);
   }
 };
 
 const deploy = (): void => {
-  unwrap(buildDashboard());
+  orThrow(buildDashboard());
   restart(["dashboard"]);
 };
 
@@ -397,7 +406,7 @@ const fullDeployOnError = (error: Error): ChangeSet => {
 };
 
 const changesSince = (ref: string): ChangeSet =>
-  matchResult(
+  foldResult(
     tryGen(() =>
       ok({ packages: $(affectedSince(ref)), files: $(filesSince(ref)) }),
     ),
@@ -406,8 +415,8 @@ const changesSince = (ref: string): ChangeSet =>
   );
 
 const sync = (dryRun: boolean): void => {
-  const head = unwrap(gitHead());
-  const changes = matchMaybe(readDeployedRef(), changesSince, () => {
+  const head = orThrow(gitHead());
+  const changes = foldMaybe(readDeployedRef(), changesSince, () => {
     console.log("sync: no deployed ref recorded; deploying everything");
     return EVERYTHING;
   });
@@ -419,7 +428,7 @@ const sync = (dryRun: boolean): void => {
   if (plan.migrate) {
     runChecked([BUN_BIN, "run", "packages/storage/scripts/migrate.ts"]);
   }
-  if (plan.build) unwrap(buildDashboard());
+  if (plan.build) orThrow(buildDashboard());
   if (plan.restart.length > 0) restart(plan.restart);
   writeDeployedRef(head);
 };
@@ -663,7 +672,7 @@ const usage = (): never => {
 
 const parseArgs = (argv: readonly string[]): CliArgs => {
   const [command, ...rest] = argv;
-  return matchMaybe(
+  return foldMaybe(
     oneOf(COMMANDS, command),
     (known) => ({
       command: known,
@@ -720,7 +729,7 @@ const runPlatform = (platform: Platform, args: CliArgs): Promise<void> =>
     .exhaustive();
 
 if (import.meta.main) {
-  await matchMaybe(
+  await foldMaybe(
     oneOf(PLATFORMS, process.platform),
     (platform) => runPlatform(platform, parseArgs(process.argv.slice(2))),
     () => {

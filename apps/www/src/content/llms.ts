@@ -52,7 +52,7 @@ export const LLMS_TXT = lines(
   "",
   "## Docs",
   "",
-  `- [Docs](${link("/docs")}): installation, MCP integration, extension seams, and architecture ADRs`,
+  `- [Docs](${link("/docs")}): installation, MCP integration, extension seams, and architecture`,
   `- [GitHub](${GITHUB_REPO_URL}): Apache-2.0 source repository, Compose files, and releases`,
   `- [Install](${link("/install")}): run RenkonOS with Docker Compose, plus services and ports`,
   `- [Full context for agents](${link("/llms-full.txt")}): a setup procedure to follow, MCP config for each client, every tool, services and ports`,

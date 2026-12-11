@@ -1,5 +1,5 @@
 import { V } from "@authaz/vorpal-ts/fn";
-import { match as matchResult } from "@onrails/result";
+import { match } from "@onrails/result";
 import { logger, logSwallow, type ToolCall } from "@renkonos/core";
 import {
   type ConversationRepository,
@@ -100,7 +100,7 @@ async function findResumedAssistantMessageId(
     opts.conversationId,
     opts.workspaceId,
   );
-  return matchResult(
+  return match(
     loaded,
     (conv) =>
       conv

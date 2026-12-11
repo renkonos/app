@@ -1,10 +1,4 @@
-import {
-  err,
-  match as matchResult,
-  ok,
-  type Result,
-  ResultAsync,
-} from "@onrails/result";
+import { err, match, ok, type Result, ResultAsync } from "@onrails/result";
 import { logger, logSwallow } from "@renkonos/core";
 import type { AgentTurnContext, TurnNotPersistedError } from "./turn-types";
 import { isResume } from "./turn-types";
@@ -149,7 +143,7 @@ async function maybeSeedTitle(ctx: AgentTurnContext): Promise<void> {
   const { opts, conversationRepo: repo, titleSeed } = ctx;
   if (!titleSeed) return;
   const existing = await repo.findById(opts.conversationId, opts.workspaceId);
-  const shouldSeed = matchResult(
+  const shouldSeed = match(
     existing,
     (conv) => conv !== null && (conv.title ?? "").trim().length === 0,
     () => false,

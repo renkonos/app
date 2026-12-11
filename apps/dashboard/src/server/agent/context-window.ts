@@ -1,4 +1,4 @@
-import { match as matchResult } from "@onrails/result";
+import { match } from "@onrails/result";
 import type { Settings } from "@renkonos/core";
 import type { LlmModelRepository } from "@renkonos/storage";
 import type { AgentModelDescriptor } from "./model";
@@ -51,7 +51,7 @@ export async function resolveContextWindow(
   );
   // A repo failure degrades to "unknown" rather than propagating: a missing
   // budget disables compaction and a display, but must never fail a turn.
-  const fromCatalog = matchResult(
+  const fromCatalog = match(
     row,
     (r) => r?.contextLength ?? null,
     () => null,

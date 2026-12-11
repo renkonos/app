@@ -11,6 +11,7 @@
         "@biomejs/biome": "^2.6.10",
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.3.0",
+        "@onrails/biome-plugin": "^0.2.1",
         "@renkonos/core": "workspace:*",
         "@renkonos/graph": "workspace:*",
         "@renkonos/inference": "workspace:*",
@@ -4042,6 +4043,16 @@
         }
       },
       "sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg=="
+    ],
+    "@onrails/biome-plugin": [
+      "@onrails/biome-plugin@0.2.1",
+      "",
+      {
+        "peerDependencies": {
+          "@biomejs/biome": ">=2.5.12"
+        }
+      },
+      "sha512-hRGSvnMxd2W0iStxERlSESy8rThrRieyyAUyE8EPDuATZOWMmGe+77919ekoY/pppRA+TcauoTcXajfTUC+JaQ=="
     ],
     "@onrails/maybe": [
       "@onrails/maybe@0.3.1",

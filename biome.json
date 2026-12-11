@@ -92,7 +92,10 @@
       ],
       "plugins": [
         "./biome/plugins/no-inline-struct-type.grit",
-        "./biome/plugins/no-promise-result.grit",
+        "./node_modules/@onrails/biome-plugin/rules/no-promise-result.grit",
+        "./node_modules/@onrails/biome-plugin/rules/no-deprecated-synonyms.grit",
+        "./node_modules/@onrails/biome-plugin/rules/fluent-stays-local.grit",
+        "./node_modules/@onrails/biome-plugin/rules/carrier-sinks-need-from.grit",
         "./node_modules/@styled-cva/biome-plugin/rules/normalize-tw-classes.grit",
         "./node_modules/@styled-cva/biome-plugin/rules/normalize-cva-classes.grit",
         "./node_modules/@styled-cva/biome-plugin/rules/multiline-long-tw.grit",
@@ -103,6 +106,7 @@
     {
       "includes": ["**", "!**/*.test.ts", "!**/*.spec.ts", "!biome/plugins/**"],
       "plugins": [
+        "./node_modules/@onrails/biome-plugin/rules/no-unsafe-unwrap.grit",
         "./biome/plugins/no-unsafe-json-parse-cast.grit",
         "./biome/plugins/prefer-immutable-arrays.grit",
         "./biome/plugins/prefer-immutable-objects.grit"

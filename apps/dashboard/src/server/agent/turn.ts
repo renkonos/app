@@ -2,7 +2,7 @@ import {
   err,
   isErr,
   map,
-  match as matchResult,
+  match,
   ok,
   ResultAsync,
   unwrapOr,
@@ -213,7 +213,7 @@ async function fetchAgentCatalogDefault(
 ): Promise<AgentCatalogDefault | undefined> {
   const provider = resolveCompletionProvider(settings);
   const result = await llmModelRepo.getDefault(provider, "completion");
-  return matchResult(
+  return match(
     result,
     (row) =>
       row

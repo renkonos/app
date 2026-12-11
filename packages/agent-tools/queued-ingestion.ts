@@ -1,5 +1,5 @@
-import { type Maybe, match as matchMaybe, none, some } from "@onrails/maybe";
-import { match } from "@onrails/pattern";
+import { type Maybe, match, none, some } from "@onrails/maybe";
+import { match as matchPattern } from "@onrails/pattern";
 import {
   errAsync,
   fromSafePromise,
@@ -43,7 +43,7 @@ const resolveTerminalArtifact = (
         new Error(`Queued ingestion job ${jobId} disappeared.`),
       );
     }
-    return match(job.status)
+    return matchPattern(job.status)
       .with("failed", () =>
         errAsync<Maybe<Artifact>, Error>(
           new Error(
@@ -126,7 +126,7 @@ function pollForTerminalArtifact(
     });
   }
   return resolveTerminalArtifact(services, ctx, jobId).andThen((maybe) =>
-    matchMaybe(
+    match(
       maybe,
       (artifact) => okAsync<Artifact, Error>(artifact),
       () => {
