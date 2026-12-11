@@ -3,9 +3,8 @@
  * content the pages render, so what agents read cannot drift from the site.
  */
 
-import { ACCESS_PAGE } from "./access";
 import { AGENT_SETUP_PROMPT } from "./agent-setup";
-import { SITE_URL } from "./cta";
+import { GITHUB_REPO_URL, SITE_URL } from "./cta";
 import { INSTALL_METHODS, type InstallMethod } from "./install";
 import {
   DOCUMENT_JOURNEY,
@@ -41,7 +40,7 @@ const fence = (lang: string, body: string): readonly string[] => [
 const KEY_FACTS: readonly string[] = [
   ...STACK_FACTS.map((fact) => `- ${fact.label}: ${fact.body}`),
   `- MCP: ${TOOL_COUNT} tools for memory, documents, the graph, workspaces, web and evals. Each tool's annotations say whether it writes, so hosts can ask before it does.`,
-  "- Access: RenkonOS is in private access. It runs from a private container image; request access for a registry token and the Compose files.",
+  `- License: Open source under the Apache License 2.0 (${GITHUB_REPO_URL}). Self-hosted via Docker Compose.`,
 ];
 
 export const LLMS_TXT = lines(
@@ -53,8 +52,9 @@ export const LLMS_TXT = lines(
   "",
   "## Docs",
   "",
-  `- [Request access](${link(ACCESS_PAGE)}): join the waitlist for a registry token and the Compose files`,
-  `- [Install](${link("/install")}): run the private image with Docker Compose, plus services and ports`,
+  `- [Docs](${link("/docs")}): installation, MCP integration, extension seams, and architecture ADRs`,
+  `- [GitHub](${GITHUB_REPO_URL}): Apache-2.0 source repository, Compose files, and releases`,
+  `- [Install](${link("/install")}): run RenkonOS with Docker Compose, plus services and ports`,
   `- [Full context for agents](${link("/llms-full.txt")}): a setup procedure to follow, MCP config for each client, every tool, services and ports`,
   "",
   "## Optional",
@@ -104,7 +104,7 @@ export const LLMS_FULL_TXT = lines(
   "",
   "## Set up RenkonOS for a user",
   "",
-  "Follow this procedure when a user asks you to install RenkonOS. It needs access they were granted; ask them where it says to.",
+  "Follow this procedure when a user asks you to install RenkonOS.",
   "",
   AGENT_SETUP_PROMPT,
   "",

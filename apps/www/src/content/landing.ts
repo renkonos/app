@@ -463,10 +463,7 @@ export type FaqItem = {
   answer: string;
 };
 
-/**
- * Only what the product and its docs already state. Price and licence are
- * deliberately absent until they are decided.
- */
+/** Only what the product and its docs already state. */
 export const FAQ: readonly FaqItem[] = [
   {
     question: "Is there a hosted version?",
@@ -476,7 +473,7 @@ export const FAQ: readonly FaqItem[] = [
   {
     question: "How do I get it?",
     answer:
-      "Request access. When your turn comes, you get a registry token for the private image and the Compose files, and the install steps take it from there.",
+      "RenkonOS is open source under the Apache License 2.0. Clone github.com/renkonos/app and start it with Docker Compose, or paste the setup prompt on the install page into your coding agent.",
   },
   {
     question: "Where does my data go?",

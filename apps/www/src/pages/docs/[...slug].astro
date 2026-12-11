@@ -1,0 +1,150 @@
+---
+import { getCollection, render } from "astro:content";
+import SiteFooter from "../../components/SiteFooter.astro";
+import { GITHUB_REPO_URL } from "../../content/cta";
+import {
+  DOC_MANIFEST,
+  type DocEntryMeta,
+  docsByGroup,
+} from "../../content/docs";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+export async function getStaticPaths() {
+  const entries = await getCollection("docs");
+  const byId = new Map(entries.map((entry) => [entry.id.toLowerCase(), entry]));
+
+  return DOC_MANIFEST.flatMap((meta, index) => {
+    const entry = byId.get(meta.id.toLowerCase());
+    if (!entry) return [];
+    return [
+      {
+        params: { slug: meta.slug },
+        props: {
+          entry,
+          meta,
+          prev: DOC_MANIFEST[index - 1] ?? null,
+          next: DOC_MANIFEST[index + 1] ?? null,
+        },
+      },
+    ];
+  });
+}
+
+type Props = {
+  entry: Awaited<ReturnType<typeof getCollection<"docs">>>[number];
+  meta: DocEntryMeta;
+  prev: DocEntryMeta | null;
+  next: DocEntryMeta | null;
+};
+
+const { entry, meta, prev, next } = Astro.props;
+const { Content } = await render(entry);
+const groups = docsByGroup();
+const editUrl = `${GITHUB_REPO_URL}/blob/main/docs/${meta.sourcePath}`;
+---
+
+<BaseLayout title={`${meta.title} — RenkonOS Docs`} description={meta.summary}>
+  <main class="flex flex-1 flex-col">
+    <div
+      class="mx-auto grid w-full max-w-6xl flex-1 gap-10 px-6 py-12 lg:grid-cols-[220px_minmax(0,1fr)]"
+    >
+      <aside class="hidden lg:block">
+        <nav aria-label="Documentation" class="sticky top-20 flex flex-col gap-6">
+          <a
+            href="/docs"
+            class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground"
+          >
+            ← All docs
+          </a>
+          {
+            groups.map(({ group, items }) => (
+              <div class="flex flex-col gap-1.5">
+                <p class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+                  {group}
+                </p>
+                <ul class="flex flex-col gap-1">
+                  {items.map((item) => {
+                    const active = item.slug === meta.slug;
+                    return (
+                      <li>
+                        <a
+                          href={`/docs/${item.slug}`}
+                          aria-current={active ? "page" : undefined}
+                          class:list={[
+                            "block rounded-md px-2.5 py-1.5 text-sm transition-colors",
+                            active
+                              ? "bg-muted font-medium text-foreground"
+                              : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                          ]}
+                        >
+                          {item.title}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))
+          }
+        </nav>
+      </aside>
+
+      <div class="min-w-0">
+        <div class="mb-6 flex items-center justify-between gap-4 lg:hidden">
+          <a
+            href="/docs"
+            class="font-mono text-xs text-muted-foreground hover:text-foreground"
+          >
+            ← All docs
+          </a>
+          <span class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+            {meta.group}
+          </span>
+        </div>
+
+        <article
+          class="prose prose-neutral dark:prose-invert max-w-none prose-headings:font-display prose-headings:tracking-tight prose-code:font-mono prose-pre:border prose-pre:border-border/70 prose-pre:bg-card prose-a:underline-offset-4"
+        >
+          <Content />
+        </article>
+
+        <div
+          class="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-6 text-sm"
+        >
+          <div class="flex items-center gap-6">
+            {
+              prev ? (
+                <a
+                  href={`/docs/${prev.slug}`}
+                  class="text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  ← {prev.title}
+                </a>
+              ) : null
+            }
+            {
+              next ? (
+                <a
+                  href={`/docs/${next.slug}`}
+                  class="text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {next.title} →
+                </a>
+              ) : null
+            }
+          </div>
+          <a
+            href={editUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            View on GitHub ↗
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <SiteFooter />
+  </main>
+</BaseLayout>

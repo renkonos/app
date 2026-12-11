@@ -3,7 +3,7 @@ import { buttonVariants } from "@renkonos/ui/ui/button";
 import { AgentPromptCard } from "../components/agent-prompt";
 import { InstallTabs } from "../components/install-tabs";
 import SiteFooter from "../components/SiteFooter.astro";
-import { PRIMARY_CTA } from "../content/cta";
+import { linkAttributes, SECONDARY_CTA } from "../content/cta";
 import { MCP_URL } from "../content/mcp-clients";
 import { SERVICES } from "../content/services";
 import BaseLayout from "../layouts/BaseLayout.astro";
@@ -11,7 +11,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Install RenkonOS"
-  description="Run RenkonOS from the private image with Docker Compose."
+  description="Self-host RenkonOS (Apache-2.0) with Docker Compose."
 >
   <main class="flex flex-1 flex-col">
     <div class="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-12 px-6 py-16">
@@ -35,15 +35,17 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       >
         <div class="flex flex-col gap-1.5">
           <p class="font-display text-lg font-medium text-foreground">
-            RenkonOS is in private access.
+            Open source under Apache-2.0.
           </p>
           <p class="max-w-xl text-sm text-muted-foreground">
-            It runs from a private image. An access grant comes with a registry
-            token and the Compose files the steps below use.
+            Clone the repository and run the prebuilt Docker Compose stack on
+            your own machine — no account or registry token required.
           </p>
         </div>
-        <a href={PRIMARY_CTA.href} class={buttonVariants({ size: "lg" })}
-          >{PRIMARY_CTA.label}</a
+        <a
+          {...linkAttributes(SECONDARY_CTA)}
+          class={buttonVariants({ size: "lg" })}
+          >{SECONDARY_CTA.label}</a
         >
       </div>
 
@@ -126,16 +128,16 @@ import BaseLayout from "../layouts/BaseLayout.astro";
           <p
             class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
           >
-            Access
+            Source
           </p>
           <a
-            href={PRIMARY_CTA.href}
+            {...linkAttributes(SECONDARY_CTA)}
             class="font-display text-lg font-medium text-foreground underline-offset-4 hover:underline"
           >
-            {PRIMARY_CTA.label} →
+            {SECONDARY_CTA.label} →
           </a>
           <p class="text-xs text-muted-foreground">
-            Join the waitlist for a registry token and the Compose files.
+            Browse the Apache-2.0 repository, release notes, and issues.
           </p>
         </div>
       </section>

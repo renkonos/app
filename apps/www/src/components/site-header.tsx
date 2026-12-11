@@ -15,6 +15,12 @@ export const SiteHeader = () => {
         </a>
         <nav className="flex items-center gap-3 sm:gap-5">
           <a
+            href="/docs"
+            className="text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Docs
+          </a>
+          <a
             {...linkAttributes(SECONDARY_CTA)}
             className="hidden items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
           >

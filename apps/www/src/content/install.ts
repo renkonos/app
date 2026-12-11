@@ -7,8 +7,8 @@ export type InstallMethod = {
   note: string;
 };
 
-/** The private image an access grant can pull; pin it to a release tag. */
-export const REGISTRY_IMAGE = "ghcr.io/renkonos/renkonos:v0.1.0";
+/** Public prebuilt image on GHCR; pin to a `v*` tag in production. */
+export const REGISTRY_IMAGE = "ghcr.io/renkonos/app:latest";
 
 export const COMPOSE_FILE = "docker-compose.dist.yml";
 export const ENV_TEMPLATE = ".env.docker.example";
@@ -17,13 +17,12 @@ export const INSTALL_METHODS: readonly InstallMethod[] = [
   {
     id: "docker-dist",
     label: "Docker Compose",
-    summary: `Runs the prebuilt image from a private registry. Access comes with a registry token, ${COMPOSE_FILE} and ${ENV_TEMPLATE}. Migrations run before services start.`,
-    command: `docker login ghcr.io   # with the registry token from your access grant
+    summary: `Clones the repository and starts the prebuilt stack with ${COMPOSE_FILE} and ${ENV_TEMPLATE}. Migrations run before services start.`,
+    command: `git clone https://github.com/renkonos/app.git renkonos && cd renkonos
 cp ${ENV_TEMPLATE} .env
-# Set RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN, and inference settings.
+# Set POSTGRES_PASSWORD, RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN, and inference settings.
 
-export RENKONOS_IMAGE=${REGISTRY_IMAGE}
 docker compose -f ${COMPOSE_FILE} up -d`,
-    note: "Requires Docker Compose v2 and registry access.",
+    note: "Open source under Apache-2.0. Requires Docker Compose v2.",
   },
 ];
