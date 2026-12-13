@@ -8,6 +8,16 @@ import { initCommand } from "./commands/init.ts";
 import { inspectChatCommand } from "./commands/inspect-chat.ts";
 import { podcastCommand } from "./commands/podcast.ts";
 import { replayMemoryQueryCommand } from "./commands/replay-memory-query.ts";
+import {
+  dashboardCommand,
+  dbUpgradeCommand,
+  hasEvalHarness,
+  INSTALL_ACTIONS,
+  installCommand,
+  isInstallAction,
+  mcpCommand,
+  updateCommand,
+} from "./commands/stack.ts";
 import { type TestTier, testCommand } from "./commands/test.ts";
 import { traceCommand } from "./commands/trace.ts";
 import { bold, green, red } from "./lib.ts";
@@ -95,6 +105,19 @@ interface ReplayFlags {
   db?: string;
 }
 
+interface InstallFlags {
+  build?: boolean;
+}
+
+interface UpdateFlags {
+  check?: boolean;
+  pull?: boolean;
+}
+
+interface DashboardFlags {
+  print?: boolean;
+}
+
 interface DbFlags {
   yes?: boolean;
   workspace?: string;
@@ -108,6 +131,9 @@ const DB_ACTIONS = new Set<DbAction>([
   "reembed",
   "migrate",
 ]);
+
+/** `upgrade` is a stack lifecycle step, not a `db:*` script wrapper. */
+const DB_HELP = "wipe | retype-vectors | reembed | migrate | upgrade";
 
 async function runDeployAction(
   action: DeployAction,
@@ -484,19 +510,21 @@ function registerReplayMemoryQueryCommand(cli: CAC): void {
 
 function registerDbCommands(cli: CAC): void {
   cli
-    .command(
-      "db <action>",
-      "Database maintenance: wipe | retype-vectors | reembed | migrate",
-    )
+    .command("db <action>", `Database maintenance: ${DB_HELP}`)
     .option("--yes", "Confirm destructive actions (wipe, retype-vectors)")
     .option("--workspace <id>", "reembed: scope to one workspace")
     .option("--force", "reembed: every chunk, not only stale")
     .option("--batch <n>", "reembed: batch size (default 128)")
     .action(async (action: string, options: DbFlags) => {
+      if (action === "upgrade") {
+        const report = await dbUpgradeCommand();
+        finish(report.ok, false, report);
+        return;
+      }
       if (!DB_ACTIONS.has(action as DbAction)) {
         finish(false, false, {
           ok: false,
-          error: `Unknown db action '${action}'. Use: wipe | retype-vectors | reembed | migrate`,
+          error: `Unknown db action '${action}'. Use: ${DB_HELP}`,
         });
         return;
       }
@@ -511,18 +539,77 @@ function registerDbCommands(cli: CAC): void {
     });
 }
 
+function registerStackCommands(cli: CAC): void {
+  cli
+    .command(
+      "install <action> [...services]",
+      `Local background services: ${INSTALL_ACTIONS.join(" | ")}`,
+    )
+    .option(
+      "--no-build",
+      "apply: reload services without rebuilding the dashboard",
+    )
+    .action(
+      async (action: string, services: string[], options: InstallFlags) => {
+        if (!isInstallAction(action)) {
+          finish(false, false, {
+            ok: false,
+            error: `Unknown install action '${action}'. Use: ${INSTALL_ACTIONS.join(" | ")}`,
+          });
+          return;
+        }
+        const report = await installCommand({
+          action,
+          services,
+          noBuild: options.build === false,
+        });
+        finish(report.ok, false, report);
+      },
+    );
+
+  cli
+    .command("update", "Pull and deploy what changed to the local services")
+    .option("--check", "Print the plan only")
+    .option("--no-pull", "Deploy the checkout as it is (no git pull)")
+    .action(async (options: UpdateFlags) => {
+      const report = await updateCommand({
+        check: options.check,
+        noPull: options.pull === false,
+      });
+      finish(report.ok, false, report);
+    });
+
+  cli
+    .command("dashboard", "Open the dashboard in the browser")
+    .option("--print", "Print the URL only")
+    .action(async (options: DashboardFlags) => {
+      const report = await dashboardCommand(options.print ?? false);
+      if (!report.ok && report.error) console.error(red(report.error));
+      process.exitCode = report.ok ? 0 : 1;
+    });
+
+  cli
+    .command("mcp", "Run the MCP server over stdio (for MCP client configs)")
+    .action(async () => {
+      process.exitCode = await mcpCommand();
+    });
+}
+
 export async function runCli(argv: string[]): Promise<void> {
   const cli = cac("renkonos");
 
   registerInitCommand(cli);
   registerDoctorCommand(cli);
+  registerStackCommands(cli);
   registerDeployCommand(cli);
   registerSimpleDeployActions(cli);
   registerDownCommand(cli);
   registerLogsBackupPushCommands(cli);
   registerTestCommand(cli);
-  registerEvalCommand(cli);
-  registerEvalHistoryCommand(cli);
+  if (hasEvalHarness()) {
+    registerEvalCommand(cli);
+    registerEvalHistoryCommand(cli);
+  }
   registerTraceCommand(cli);
   registerPodcastCommand(cli);
   registerInspectChatCommand(cli);

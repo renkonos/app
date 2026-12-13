@@ -17,6 +17,8 @@ export type ClientConfig = {
 export const MCP_URL = "http://localhost:4861/mcp";
 export const API_KEY = "<RENKONOS_API_KEY>";
 export const WORKSPACE_ID = "<WORKSPACE_ID>";
+/** GUI clients do not inherit the shell PATH, so give the full bin path. */
+export const USER = "<you>";
 /** Used when a client sends no X-Workspace-Id; seeded on first migration. */
 export const DEFAULT_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -112,5 +114,21 @@ export const CLIENT_CONFIGS: readonly ClientConfig[] = [
   }
 }`,
     placeholders: [API_KEY, WORKSPACE_ID],
+  },
+  {
+    id: "stdio",
+    label: "stdio",
+    logo: "mcp",
+    agent: "your agent",
+    file: "any client · stdio, source install",
+    snippet: `{
+  "mcpServers": {
+    "renkonos": {
+      "command": "/Users/${USER}/.bun/bin/renkonos",
+      "args": ["mcp"]
+    }
+  }
+}`,
+    placeholders: [USER],
   },
 ];

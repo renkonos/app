@@ -5,6 +5,10 @@ export type InstallMethod = {
   summary: string;
   command: string;
   note: string;
+  /** Show the inference step; the source wizard asks for it itself. */
+  inference: boolean;
+  /** Health checks once the stack is up. */
+  verify: string;
 };
 
 /** Public prebuilt image on GHCR; pin to a `v*` tag in production. */
@@ -24,5 +28,34 @@ cp ${ENV_TEMPLATE} .env
 
 docker compose -f ${COMPOSE_FILE} up -d`,
     note: "Open source under Apache-2.0. Requires Docker Compose v2.",
+    inference: true,
+    verify: `# Check running containers and migration completion
+docker compose -f ${COMPOSE_FILE} ps
+
+# Verify dashboard HTTP status (expect 200)
+curl -s -o /dev/null -w '%{http_code}\\n' http://localhost:4860/
+
+# Verify authenticated MCP endpoint (replace with RENKONOS_API_KEY from .env)
+curl -s -o /dev/null -w '%{http_code}\\n' -H "X-API-Key: <RENKONOS_API_KEY>" http://localhost:4861/mcp`,
+  },
+  {
+    id: "source-macos",
+    label: "From source (macOS)",
+    summary:
+      "Runs the apps natively on Bun as background services, with Postgres in Docker. The setup wizard asks for inference, starts Postgres, installs the services, and links the renkonos command.",
+    command: `git clone https://github.com/renkonos/app.git renkonos && cd renkonos
+bun install
+just init
+
+# From any directory afterwards:
+renkonos update     # pull and deploy what changed`,
+    note: "Requires Bun, Docker, and just. The renkonos command lives in ~/.bun/bin.",
+    inference: false,
+    verify: `# Environment, Postgres, models, and services in one report
+renkonos doctor
+
+# Service state, then open the dashboard
+renkonos install status
+renkonos dashboard`,
   },
 ];

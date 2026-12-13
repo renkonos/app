@@ -18,6 +18,14 @@ import { SettingsLoader } from "../packages/core/settings/settings-loader";
 import { caddyAdminUp, resolveCaddyfilePath } from "./lib/caddy";
 import { parseEnv, shellEnvOverrides } from "./lib/env";
 import { bold, cyan, dim, green, red, yellow } from "./lib/paint";
+import { renkonosHome } from "./lib/path";
+import {
+  blocksStartup,
+  classifyPg,
+  describePg,
+  fixFor,
+  probePg,
+} from "./lib/pg-image";
 import { unitName } from "./lib/systemd-unit";
 import { LINUX_SERVICES, SERVICES } from "./service";
 
@@ -634,6 +642,32 @@ async function probePostgres(ctx: DoctorContext): Promise<PostgresProbe> {
   }
 }
 
+/** Dev compose only: a Postgres major bump must go through `just db-upgrade`. */
+const checkPostgresImage = async (ctx: DoctorContext) =>
+  await runCheck("Postgres Image", async () => {
+    if (ctx.prodCheckout || !ctx.docker.up) {
+      return ok({ status: "skip", message: "dev compose not in use" });
+    }
+    return match(
+      probePg(),
+      (facts): CheckResult => {
+        const state = classifyPg(facts);
+        const message = describePg(state, facts.wantedImage);
+        const fix = fixFor(state);
+        if (blocksStartup(state)) {
+          return err({
+            message,
+            hint: "Starting the new image opens an empty database; the data stays on the old volume.",
+            fix: fix ? [fix] : [],
+          });
+        }
+        return ok(fix ? { status: "warn", message, fix: [fix] } : { message });
+      },
+      (error): CheckResult =>
+        ok({ status: "skip", message: `cannot inspect: ${error.message}` }),
+    );
+  });
+
 const checkPostgres = async (ctx: DoctorContext) =>
   await runCheck("Postgres Connection", async () =>
     diagnosePostgres(await probePostgres(ctx)),
@@ -1186,7 +1220,7 @@ const checkServices = async (ctx: DoctorContext) =>
       message: `Not running: ${down.map((s) => s.id).join(", ")}`,
       hint:
         down[0]?.manager === "launchd"
-          ? `Logs: ~/.renkonos/logs/<name>.log`
+          ? `Logs: ${renkonosHome()}/logs/<name>.log`
           : `Logs: journalctl --user -u ${down[0]?.id}`,
       fix: [`bun run service:restart ${names}`, "bun run service:status"],
     });
@@ -1199,7 +1233,7 @@ const checkServices = async (ctx: DoctorContext) =>
  */
 const checkCaddy = async (ctx: DoctorContext) =>
   await runCheck("Caddy HTTPS", async () => {
-    const caddyfile = resolveCaddyfilePath(process.env.RENKONOS_HOME);
+    const caddyfile = resolveCaddyfilePath();
     const file = Bun.file(caddyfile);
     const dashboardPort = SERVICES.find((s) => s.name === "dashboard")?.env
       .PORT;
@@ -1332,6 +1366,7 @@ export async function runDoctor(
   allOk = (await checkShellOverrides(ctx)) && allOk;
   allOk = (await checkDependencies()) && allOk;
   allOk = (await checkEnvProdPermissions()) && allOk;
+  allOk = (await checkPostgresImage(ctx)) && allOk;
   const postgresOk = await checkPostgres(ctx);
   allOk = postgresOk && allOk;
   if (postgresOk) allOk = (await checkMigrations(ctx)) && allOk;

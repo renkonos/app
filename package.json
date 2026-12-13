@@ -45,7 +45,10 @@
     "service:deploy": "bun run scripts/service.ts deploy",
     "service:sync": "bun run scripts/service.ts sync",
     "service:uninstall": "bun run scripts/service.ts uninstall",
-    "service:status": "bun run scripts/service.ts status"
+    "service:status": "bun run scripts/service.ts status",
+    "service:start": "bun run scripts/service.ts start",
+    "service:stop": "bun run scripts/service.ts stop",
+    "service:update": "bun run scripts/service.ts update"
   },
   "name": "renkonos",
   "module": "index.ts",

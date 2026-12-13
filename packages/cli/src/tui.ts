@@ -47,6 +47,7 @@ import {
 } from "./commands/eval-presets.ts";
 import { initCommand } from "./commands/init.ts";
 import { loadModelCatalog } from "./commands/model-catalog.ts";
+import { hasEvalHarness } from "./commands/stack.ts";
 import { type TestTier, testCommand } from "./commands/test.ts";
 import { traceCommand } from "./commands/trace.ts";
 import { repoRoot } from "./lib.ts";
@@ -746,11 +747,15 @@ export async function runTui(): Promise<void> {
         label: "deploy — build + migrate + recreate prod services",
       },
       { value: "test", label: "test — run a test tier" },
-      { value: "eval", label: "eval — run a HotPotQA eval suite" },
-      {
-        value: "eval-history",
-        label: "eval-history — compare recorded runs over time",
-      },
+      ...(hasEvalHarness()
+        ? [
+            { value: "eval", label: "eval — run a HotPotQA eval suite" },
+            {
+              value: "eval-history",
+              label: "eval-history — compare recorded runs over time",
+            },
+          ]
+        : []),
       {
         value: "trace",
         label: "trace — trace a document/query through the pipeline",
