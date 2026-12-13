@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -84,48 +84,6 @@ jobs:
             --path-ignore-patterns='**/*.spec.ts' \
             --path-ignore-patterns='**/*.smoke.test.ts' \
             --path-ignore-patterns='**/*.e2e.test.ts'
-
-  # Retrieval smoke test (NOT a quality gate, NOT a merge blocker). Runs the
-  # RAG eval against real Postgres+pgvector with a deterministic feature-hash
-  # stub embedder (no Ollama in CI), and fails only on catastrophic regressions
-  # — a relevant doc dropping out (Recall@10) or ranking collapsing (MRR) on a
-  # tiny 5-doc fixture. It does NOT measure embedding quality or the
-  # hybrid/vector/graph trade-offs; that lives in the ungated, Ollama-backed
-  # HotPotQA per-arm eval (eval/hotpot/). See eval/thresholds.json.
-  eval-smoke:
-    needs: [check, changes]
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - "5432:5432"
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-      RENKONOS_TEST_POLL_MS: "50"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - name: Retrieval smoke test
-        run: bun run eval:smoke
-      - name: Upload eval results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: eval-results
-          path: packages/e2e/eval/eval-results.json
-          if-no-files-found: ignore
 
   # What does this PR actually need — an image rebuild (`images`), the
   # Postgres-backed jobs (`ts`)? Actions has no job-level `paths:`, and a

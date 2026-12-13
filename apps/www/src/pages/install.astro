@@ -25,7 +25,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
           Quick start
         </h1>
         <p class="max-w-2xl text-base text-muted-foreground">
-          Run the full stack on your machine with PostgreSQL 17 + pgvector and
+          Run the full stack on your machine with Postgres 17 + pgvector and
           Ollama or OpenRouter.
         </p>
       </div>
@@ -116,12 +116,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
           >
             Next step
           </p>
-          <p class="font-display text-lg font-medium text-foreground">
-            Connect an MCP client
-          </p>
+          <a
+            href="/docs/mcp-integration"
+            class="font-display text-lg font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            Connect an MCP client →
+          </a>
           <p class="text-xs text-muted-foreground">
-            Wire Claude Code, Grok Build, Codex, or Antigravity CLI into your running
-            workspace over HTTP at <code class="font-mono">{MCP_URL}</code>.
+            Wire Claude Code, Grok Build, Codex, Claude Desktop, or Antigravity
+            CLI into your running workspace over HTTP at <code class="font-mono">{MCP_URL}</code>.
           </p>
         </div>
         <div class="flex flex-col gap-1.5">

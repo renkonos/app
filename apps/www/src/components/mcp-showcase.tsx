@@ -170,10 +170,10 @@ export const McpShowcase = () => {
             Plug into any agent.
           </h2>
           <p className="max-w-md text-base leading-relaxed text-muted-foreground">
-            RenkonOS speaks the Model Context Protocol, so any agent that does
-            can remember, search and cite, and they all share the same memory:
-            Claude Code, Codex, Claude Desktop. {TOOL_COUNT} tools, and every
-            one says whether it writes, so your host can ask before it does.
+            RenkonOS speaks the Model Context Protocol, so Claude Code, Codex,
+            Claude Desktop, and any other MCP client can remember, search, and
+            cite from the same memory. {TOOL_COUNT} tools, each annotated as
+            read-only or write, so your host can ask before anything changes.
           </p>
         </div>
         <ToolSurface />

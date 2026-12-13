@@ -3,6 +3,7 @@ import { unwrap } from "@onrails/result";
 import {
   describePlan,
   LINUX_SERVICES,
+  packagesFromFiles,
   planSync,
   renderPlist,
   SERVICES,
@@ -138,4 +139,25 @@ describe("stableBunPath", () => {
     const home = "/home/me/.bun/bin/bun";
     expect(stableBunPath(home, () => true)).toBe(home);
   });
+});
+
+describe("packagesFromFiles", () => {
+  const svc = [
+    { pkg: "dash", args: ["bun", "run", "apps/dashboard/scripts/serve.ts"] },
+    { pkg: "mcp", args: ["bun", "run", "apps/mcp-server/index.ts"] },
+  ];
+  test.each([
+    [["docs/INSTALL.md", "apps/www/src/x.ts", "README.md"], []],
+    [["apps/dashboard/src/a.tsx"], ["dash"]],
+    [["apps/mcp-server/index.ts", "scripts/doctor.ts"], ["mcp"]],
+    [["apps/unknown/x.ts"], []],
+  ])("%p touches only %p", (files, pkgs) => {
+    expect(packagesFromFiles(svc, files)).toEqual(new Set(pkgs));
+  });
+  test.each([["packages/core/x.ts"], ["bun.lock"], ["package.json"]])(
+    "%s touches all",
+    (file) => {
+      expect(packagesFromFiles(svc, [file])).toBe("all");
+    },
+  );
 });

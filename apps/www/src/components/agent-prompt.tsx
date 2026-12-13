@@ -41,7 +41,7 @@ export const CopyPromptButton = ({
         <Copy data-icon="inline-start" />
       )}
       <span aria-live="polite">
-        {copied ? "Copied — paste it to your agent" : "Copy setup prompt"}
+        {copied ? "Copied — paste into your agent" : "Copy setup prompt"}
       </span>
     </Button>
   );
@@ -63,9 +63,9 @@ export const AgentPromptCard = () => {
           Let your agent set it up.
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Once you have access, paste this into Claude Code, Grok Build, Codex
-          or Antigravity CLI. It starts RenkonOS, asks you which models to run,
-          then connects itself over MCP and checks the connection.
+          Paste this into Claude Code, Grok Build, Codex, or Antigravity CLI. It
+          clones RenkonOS, asks which models to run, starts the stack, and
+          connects itself over MCP.
         </p>
       </div>
 

@@ -30,7 +30,8 @@ export const DOC_MANIFEST: readonly DocEntryMeta[] = [
     id: "mcp_integration",
     slug: "mcp-integration",
     title: "MCP integration",
-    summary: "Connect Claude Code, Cursor, Codex, and stdio or HTTP clients.",
+    summary:
+      "Connect Claude Code, Codex, Claude Desktop, and any HTTP or stdio client.",
     sourcePath: "MCP_INTEGRATION.md",
     group: "Guides",
   },

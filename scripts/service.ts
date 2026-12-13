@@ -14,6 +14,8 @@
  *   bun run scripts/service.ts restart [svc...]
  *   bun run scripts/service.ts deploy        # build dashboard, restart it
  *   bun run scripts/service.ts sync [--dry-run]  # only what changed (macOS)
+ *   bun run scripts/service.ts update [--dry-run] # git pull --ff-only, then sync (macOS)
+ *   bun run scripts/service.ts stop|start [svc...] # keep the install, toggle it
  *   bun run scripts/service.ts uninstall
  *   bun run scripts/service.ts status
  */
@@ -44,6 +46,14 @@ import {
 } from "@onrails/result";
 import { parseEnv } from "./lib/env";
 import { renderEnvFile, toNativeEnv } from "./lib/native-env";
+import { renkonosHome } from "./lib/path";
+import {
+  blocksStartup,
+  classifyPg,
+  describePg,
+  fixFor,
+  probePg,
+} from "./lib/pg-image";
 import { renderUnit, unitName } from "./lib/systemd-unit";
 
 export type ServiceSpec = {
@@ -53,12 +63,14 @@ export type ServiceSpec = {
   readonly pkg: string;
   readonly args: readonly string[];
   readonly env: Readonly<Record<string, string>>;
+  /** Any HTTP answer here means the service is up (auth redirects count). */
+  readonly healthUrl?: string;
 };
 
 const REPO = resolve(import.meta.dir, "..");
 const HOME = homedir();
 const AGENTS_DIR = join(HOME, "Library/LaunchAgents");
-const LOGS_DIR = join(HOME, ".renkonos/logs");
+const LOGS_DIR = join(renkonosHome(), "logs");
 /**
  * Homebrew's `execPath` is a versioned Cellar dir (`…/Cellar/bun/1.4.0/bin/bun`)
  * that `brew upgrade` + cleanup deletes, leaving every service unable to
@@ -86,6 +98,7 @@ export const SERVICES: readonly ServiceSpec[] = [
       HOST: "127.0.0.1",
       PORT: "4860",
     },
+    healthUrl: "http://127.0.0.1:4860/",
   },
   {
     name: "worker",
@@ -107,6 +120,7 @@ export const SERVICES: readonly ServiceSpec[] = [
       MCP_BIND_HOST: "127.0.0.1",
       RENKONOS_PORT: "4861",
     },
+    healthUrl: "http://127.0.0.1:4861/mcp",
   },
 ];
 
@@ -252,7 +266,17 @@ const install = (skipBuild: boolean): void => {
   // A full install deploys every service at HEAD; a --no-build reload may
   // leave dist/ behind, so it doesn't vouch for the dashboard.
   if (!skipBuild) orThrow(gitHead().map(writeDeployedRef));
+  linkCli();
 };
+
+/** Puts `renkonos` on PATH (~/.bun/bin) for this checkout; best effort. */
+const linkCli = (): void =>
+  foldResult(
+    capture([BUN_BIN, "link", "--cwd", join(REPO, "packages/cli")]),
+    () => console.log("linked the renkonos CLI (~/.bun/bin/renkonos)"),
+    (error) =>
+      console.warn(`could not link the renkonos CLI: ${error.message}`),
+  );
 
 /** `kickstart -k` kills and relaunches in place — no plist rewrite. */
 const restart = (names: readonly string[]): void => {
@@ -266,6 +290,36 @@ const restart = (names: readonly string[]): void => {
 const deploy = (): void => {
   orThrow(buildDashboard());
   restart(["dashboard"]);
+};
+
+const plistPath = (spec: ServiceSpec): string =>
+  join(AGENTS_DIR, `${spec.label}.plist`);
+
+/** Unload but keep the plist, so `start` brings it back unchanged. */
+const stop = (names: readonly string[]): void => {
+  const target = guiTarget();
+  for (const spec of orThrow(selectByName(SERVICES, names))) {
+    bootout(target, spec.label);
+    console.log(`stopped ${spec.label}`);
+  }
+};
+
+const isLoaded = (target: string, label: string): boolean =>
+  Bun.spawnSync(["launchctl", "print", `${target}/${label}`]).exitCode === 0;
+
+/** Load installed plists; services never installed are reported, not created. */
+const start = (names: readonly string[]): void => {
+  const target = guiTarget();
+  for (const spec of orThrow(selectByName(SERVICES, names))) {
+    if (!existsSync(plistPath(spec))) {
+      console.log(`${spec.label}: not installed (bun run service:install)`);
+    } else if (isLoaded(target, spec.label)) {
+      console.log(`${spec.label}: already running`);
+    } else {
+      runChecked(["launchctl", "bootstrap", target, plistPath(spec)]);
+      console.log(`started ${spec.label}`);
+    }
+  }
 };
 
 const uninstall = (): void => {
@@ -292,9 +346,70 @@ const status = (): void => {
   }
 };
 
+/* ----------------------------------------------------------------- health */
+
+const HEALTH_TIMEOUT_MS = 30_000;
+
+const answers = async (url: string): Promise<boolean> =>
+  fetch(url, { redirect: "manual", signal: AbortSignal.timeout(2000) }).then(
+    () => true,
+    () => false,
+  );
+
+const healthy = async (spec: ServiceSpec, target: string): Promise<boolean> =>
+  spec.healthUrl
+    ? answers(spec.healthUrl)
+    : /state = running/.test(
+        Bun.spawnSync([
+          "launchctl",
+          "print",
+          `${target}/${spec.label}`,
+        ]).stdout.toString(),
+      );
+
+/** Polls each service until it answers; throws naming the ones that never did. */
+const waitHealthy = async (names: readonly string[]): Promise<void> => {
+  const target = guiTarget();
+  const deadline = Date.now() + HEALTH_TIMEOUT_MS;
+  let pending = orThrow(selectByName(SERVICES, names));
+  while (pending.length > 0 && Date.now() < deadline) {
+    const checks = await Promise.all(pending.map((s) => healthy(s, target)));
+    pending = pending.filter((_, i) => !checks[i]);
+    if (pending.length > 0) await Bun.sleep(1000);
+  }
+  if (pending.length > 0) {
+    const down = pending.map((s) => s.name);
+    throw new Error(
+      `not healthy after ${HEALTH_TIMEOUT_MS / 1000}s: ${down.join(", ")} ` +
+        `(logs: ${LOGS_DIR}/<name>.log)`,
+    );
+  }
+  console.log(`healthy: ${names.join(", ")}`);
+};
+
+/* --------------------------------------------------------------- postgres */
+
+/**
+ * A compose Postgres bump is invisible to the package diff `sync` plans from,
+ * and starting the new image opens an empty database. Refuse until upgraded.
+ */
+const guardPostgres = (): void =>
+  foldResult(
+    probePg(),
+    (facts) => {
+      const state = classifyPg(facts);
+      if (state.kind === "current") return;
+      const line = `${describePg(state, facts.wantedImage)}; fix: ${fixFor(state)}`;
+      if (blocksStartup(state)) throw new Error(`sync: ${line}`);
+      console.log(`sync: note: ${line}`);
+    },
+    (error) =>
+      console.warn(`sync: skipped the Postgres check (${error.message})`),
+  );
+
 /* ------------------------------------------------------------------- sync */
 
-const STATE_FILE = join(HOME, ".renkonos/state/deployed-ref");
+const STATE_FILE = join(renkonosHome(), "state/deployed-ref");
 const MIGRATIONS_DIR = "packages/storage/drizzle/";
 
 /** Packages touched since the last sync; `all` when that is unknowable. */
@@ -405,16 +520,59 @@ const fullDeployOnError = (error: Error): ChangeSet => {
   return EVERYTHING;
 };
 
+/** Paths no service runs from: changes there never need a deploy. */
+const INERT_PREFIXES = [
+  "docs/",
+  "apps/www/",
+  ".github/",
+  ".agents/",
+  "iac/",
+  "scripts/",
+  "dagger/",
+] as const;
+
+const appDir = (spec: Pick<ServiceSpec, "args">): string =>
+  `${spec.args[2]?.split("/").slice(0, 2).join("/")}/`;
+
+/**
+ * Pure: the package set without `belt-fanout` (e.g. the public checkout).
+ * Conservative: a change inside one service's app dir touches that service;
+ * any other runtime change (shared packages, root config) touches all.
+ */
+export const packagesFromFiles = (
+  services: readonly Pick<ServiceSpec, "pkg" | "args">[],
+  files: readonly string[],
+): ReadonlySet<string> | "all" => {
+  const touched = new Set<string>();
+  for (const file of files) {
+    if (INERT_PREFIXES.some((prefix) => file.startsWith(prefix))) continue;
+    if (file.endsWith(".md")) continue;
+    const owner = services.find((s) => file.startsWith(appDir(s)));
+    if (owner) touched.add(owner.pkg);
+    else if (!file.startsWith("apps/")) return "all";
+  }
+  return touched;
+};
+
 const changesSince = (ref: string): ChangeSet =>
   foldResult(
-    tryGen(() =>
-      ok({ packages: $(affectedSince(ref)), files: $(filesSince(ref)) }),
-    ),
-    (changes): ChangeSet => changes,
+    filesSince(ref),
+    (files): ChangeSet =>
+      foldResult(
+        affectedSince(ref),
+        (packages): ChangeSet => ({ packages, files }),
+        (error): ChangeSet => {
+          console.log(
+            `sync: belt-fanout unavailable (${error.message.split("\n")[0]}); planning from changed paths`,
+          );
+          return { packages: packagesFromFiles(SERVICES, files), files };
+        },
+      ),
     fullDeployOnError,
   );
 
-const sync = (dryRun: boolean): void => {
+const sync = async (dryRun: boolean): Promise<void> => {
+  guardPostgres();
   const head = orThrow(gitHead());
   const changes = foldMaybe(readDeployedRef(), changesSince, () => {
     console.log("sync: no deployed ref recorded; deploying everything");
@@ -429,8 +587,17 @@ const sync = (dryRun: boolean): void => {
     runChecked([BUN_BIN, "run", "packages/storage/scripts/migrate.ts"]);
   }
   if (plan.build) orThrow(buildDashboard());
-  if (plan.restart.length > 0) restart(plan.restart);
+  if (plan.restart.length > 0) {
+    restart(plan.restart);
+    await waitHealthy(plan.restart);
+  }
   writeDeployedRef(head);
+};
+
+/** The one command after a patch lands: fast-forward, then sync. */
+const update = async (dryRun: boolean): Promise<void> => {
+  if (!dryRun) runChecked(["git", "pull", "--ff-only"]);
+  await sync(dryRun);
 };
 
 /* ------------------------------------------------------------------ Linux */
@@ -641,6 +808,9 @@ const COMMANDS = [
   "restart",
   "deploy",
   "sync",
+  "update",
+  "stop",
+  "start",
   "migrate",
   "uninstall",
   "status",
@@ -695,19 +865,42 @@ const runLinux = ({
     .with("restart", () => fromResult(restartLinux(names)))
     .with("deploy", () => fromResult(deployLinux()))
     .with("sync", () => usage())
+    .with("update", () => usage())
+    .with("stop", () =>
+      fromResult(
+        selectLinux(names).andThen((s) =>
+          systemctl("stop", ...s.map((x) => unitName(x.name))),
+        ),
+      ),
+    )
+    .with("start", () =>
+      fromResult(
+        selectLinux(names).andThen((s) =>
+          systemctl("start", ...s.map((x) => unitName(x.name))),
+        ),
+      ),
+    )
     .with("migrate", () => migrateLinux())
     .with("uninstall", () => fromResult(ok(uninstallLinux())))
     .with("status", () => fromResult(ok(statusLinux())))
     .exhaustive();
 
 /** launchd has no `migrate`: the macOS flow migrates through `just dev-up`. */
-const runDarwin = ({ command, skipBuild, dryRun, names }: CliArgs): void =>
+const runDarwin = async ({
+  command,
+  skipBuild,
+  dryRun,
+  names,
+}: CliArgs): Promise<void> =>
   match(command)
-    .returnType<void>()
+    .returnType<void | Promise<void>>()
     .with("install", () => install(skipBuild))
     .with("restart", () => restart(names))
     .with("deploy", () => deploy())
     .with("sync", () => sync(dryRun))
+    .with("update", () => update(dryRun))
+    .with("stop", () => stop(names))
+    .with("start", () => start(names))
     .with("uninstall", () => uninstall())
     .with("status", () => status())
     .with("migrate", () => usage())
@@ -725,7 +918,12 @@ const runPlatform = (platform: Platform, args: CliArgs): Promise<void> =>
         },
       ),
     )
-    .with("darwin", () => Promise.resolve(runDarwin(args)))
+    .with("darwin", () =>
+      runDarwin(args).catch((error: Error) => {
+        console.error(error.message);
+        process.exit(1);
+      }),
+    )
     .exhaustive();
 
 if (import.meta.main) {

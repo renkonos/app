@@ -33,7 +33,10 @@ const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 ---
 
-<BaseLayout title="RenkonOS — Self-hosted memory for AI agents">
+<BaseLayout
+  title="RenkonOS — Self-hosted memory for AI agents"
+  description="Self-hosted memory for AI agents: a shared knowledge graph and hybrid search on Postgres 17 + pgvector, served over MCP with passage citations."
+>
   <main class="flex flex-1 flex-col">
     <!-- Hero -->
     <section class="washi overflow-hidden">
@@ -56,9 +59,9 @@ const clock = (seconds: number): string =>
           <p
             class="landing-fade landing-fade-delay-2 max-w-md text-base leading-relaxed text-muted-foreground"
           >
-            Self-hosted memory for Claude Code, Codex and any MCP agent. A
-            knowledge graph your whole team shares, and every answer cites its
-            source passage.
+            Self-hosted memory for Claude Code, Codex, and any MCP agent. A
+            shared knowledge graph for your projects, where every answer cites
+            its source passage.
           </p>
 
           <div class="landing-fade landing-fade-delay-3 flex flex-col gap-8">
@@ -86,7 +89,7 @@ const clock = (seconds: number): string =>
             class="max-w-md text-base leading-relaxed text-muted-foreground lg:col-span-5 lg:col-start-8 lg:pt-2"
           >
             RenkonOS keeps what your team writes down, finds it by meaning,
-            keywords and the connections between things, and hands your agent
+            keywords, and the connections between things, and hands your agent
             the passage the answer came from.
           </p>
         </div>
@@ -114,11 +117,10 @@ const clock = (seconds: number): string =>
           <p
             class="max-w-md text-base leading-relaxed text-muted-foreground lg:col-span-5 lg:col-start-8 lg:pt-8"
           >
-            An empty workspace takes an incident review, a product sync and a
-            mobile ticket, and Claude Code saves a note over MCP. One question
-            joins two documents and the agent's note into an answer, every
-            claim cited and one click from its passage. The graph shows the
-            link nobody drew.
+            Watch an empty workspace ingest an incident review, a product sync,
+            and a mobile ticket—plus a note Claude Code saves over MCP. One
+            question joins all three into a cited answer, one click from every
+            source passage, while the graph surfaces the link nobody drew.
           </p>
         </div>
         <div class="flex flex-col gap-4">
@@ -238,9 +240,9 @@ const clock = (seconds: number): string =>
             </h2>
             <p class="max-w-md text-base leading-relaxed text-muted-foreground">
               One Postgres. No vector database, no graph database, no cloud
-              account. Setup asks what you have, then does the rest, and the
-              doctor checks every dependency and prints the command that fixes
-              what isn't there.
+              account. Run it with Docker Compose, or from source where the
+              setup wizard configures your stack and the doctor checks every
+              dependency and prints the command to fix what is missing.
             </p>
           </div>
           <OnePostgres client:visible />
