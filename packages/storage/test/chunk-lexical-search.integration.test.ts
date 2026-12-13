@@ -274,7 +274,6 @@ describe("ChunkRepository.searchLexical query plan", () => {
         // GIN tsv indexes depending on cross-test table state; drop them so
         // the GIN path is chosen deterministically. Rolled back below.
         await tx`DROP INDEX idx_chunks_workspace_id`;
-        await tx`DROP INDEX idx_chunks_artifact_id`;
         await tx`DROP INDEX idx_artifacts_workspace_created`;
         const rows = (await tx`
           EXPLAIN (COSTS OFF)

@@ -19,16 +19,16 @@ export const SERVICES: readonly ServiceRow[] = [
   {
     name: "web-extractor",
     endpoint: "http://localhost:4862",
-    role: "Isolated SSRF-safe web & byte extraction service",
+    role: "Isolated web & file extraction service (SSRF-safe)",
   },
   {
     name: "ingestion-worker",
     endpoint: "(daemon)",
-    role: "Required — drains ingestion_jobs queue",
+    role: "Required — processes queued ingestion jobs",
   },
   {
     name: "postgres",
     endpoint: "localhost:5433",
-    role: "PostgreSQL 17 + pgvector storage",
+    role: "Postgres 17 + pgvector storage",
   },
 ];

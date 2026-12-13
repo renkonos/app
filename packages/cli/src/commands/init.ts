@@ -729,6 +729,16 @@ async function applyDatabaseSetup(
 
   const s = p.spinner();
   if (composeDb) {
+    // A compose Postgres major bump would open an empty DB over real data.
+    const guard = await exec(
+      [process.execPath, "run", "scripts/pg-upgrade.ts", "guard"],
+      { cwd: root, capture: true },
+    );
+    if (!guard.ok) {
+      p.log.error(guard.stderr.trim());
+      steps.failed.push("just db-upgrade");
+      return;
+    }
     s.start("Starting Postgres container");
     const pg = await exec(
       ["docker", "compose", "up", "-d", "--wait", "postgres"],
@@ -794,6 +804,11 @@ function printSummary(plan: InitPlan, steps: SetupSteps): string {
     `Dashboard: ${url}`,
     ...(plan.exposeMcpHttps && plan.hostname
       ? [`MCP:       https://mcp.${plan.hostname}/mcp`]
+      : []),
+    // service.ts install links the CLI; only claim it when that step ran clean.
+    ...(plan.runMode === "services" &&
+    !steps.failed.includes("bun run service:install")
+      ? ["CLI:       renkonos (try: renkonos doctor)"]
       : []),
     ...(plan.httpsMode === "caddy"
       ? [

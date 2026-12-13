@@ -33,7 +33,8 @@ const ROWS: readonly DatedRow[] = [
   { label: "tool", value: <ToolCall /> },
   {
     label: "answer",
-    value: "Priya Nair. Alex owned billing until February; Priya has since.",
+    value:
+      "Priya Nair. Alex owned billing until February; Priya has owned it since.",
   },
 ];
 

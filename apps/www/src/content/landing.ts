@@ -21,7 +21,7 @@ export const DOCUMENT_JOURNEY: readonly JourneyStep[] = [
     id: "ingest",
     name: "Ingest",
     figure: "Notes, a PDF and a web page flowing into one workspace",
-    body: "Notes, PDFs, web pages and git repos go in as they are.",
+    body: "Notes, PDFs, web pages, and git repos go in as they are.",
     sample: "incident-review-mar-14.md",
   },
   {
@@ -37,7 +37,7 @@ export const DOCUMENT_JOURNEY: readonly JourneyStep[] = [
     name: "Link",
     figure:
       "The outage linked to Acme and Fernhill, the link tied to passage 3 of 9",
-    body: "The people, projects and decisions it mentions become a graph, every link tied to its passage.",
+    body: "The people, projects, and decisions it mentions become a graph, every link tied to its passage.",
     sample: "Outage, Mar 14 → affected → Acme Logistics",
   },
   {
@@ -112,11 +112,11 @@ export const TRACES: readonly Trace[] = [
       kind: "Doc",
       location: "passage 3 of 9",
       before: "Checkout errors affected ",
-      cited: "Acme Logistics, Fernhill and Birchwood Health",
+      cited: "Acme Logistics, Fernhill, and Birchwood Health",
       after: " for 47 minutes, until the 14:32 rollback.",
     },
     answer:
-      "Acme Logistics, Fernhill and Birchwood Health, for 47 minutes until the rollback.",
+      "Acme Logistics, Fernhill, and Birchwood Health, for 47 minutes until the rollback.",
   },
   {
     id: "billing",
@@ -302,7 +302,7 @@ const TOOL_GROUP_RULES: readonly ToolGroupRule[] = [
   },
   {
     name: "artifact_*",
-    summary: "Ingest files, pages and repos; search and edit them",
+    summary: "Ingest files, pages, and repos; search and edit them",
     matches: startsWith("artifact_"),
   },
   {
@@ -332,7 +332,7 @@ const TOOL_GROUP_RULES: readonly ToolGroupRule[] = [
   },
   {
     name: "health_check",
-    summary: "Check the database and models are reachable",
+    summary: "Check that the database and models are reachable",
     matches: (tool) => tool === "health_check",
   },
 ];
@@ -373,7 +373,7 @@ export const WIZARD_RUN: readonly WizardEntry[] = [
     prompt: "Ollama embedding model (1024-dim)",
     answer: "bge-m3:latest",
   },
-  { kind: "ask", prompt: "Ollama completion model", answer: "qwen3:8b" },
+  { kind: "ask", prompt: "Ollama completion model", answer: "gemma4:12b" },
   {
     kind: "ask",
     prompt: "Local HTTPS for PWA installability?",
@@ -402,6 +402,7 @@ export const WIZARD_RUN: readonly WizardEntry[] = [
 export const WIZARD_SUMMARY: readonly string[] = [
   "Dashboard: https://renkonos.localhost",
   "MCP:       https://mcp.renkonos.localhost/mcp",
+  "CLI:       renkonos (try: renkonos doctor)",
 ];
 
 export type DoctorCheck = {
@@ -446,7 +447,7 @@ export const DOCTOR_SKIPPED: readonly string[] = [
 export const STACK_FACTS: readonly StackFact[] = [
   {
     label: "Storage",
-    body: "Postgres 17 with pgvector holds the documents, the vectors and the graph.",
+    body: "Postgres with pgvector holds the documents, the vectors, and the graph.",
   },
   {
     label: "Models",
@@ -454,7 +455,7 @@ export const STACK_FACTS: readonly StackFact[] = [
   },
   {
     label: "Privacy",
-    body: "Self-hosted: on your laptop, a home server or a VPS. With local models, nothing leaves your infrastructure.",
+    body: "Self-hosted: on your laptop, a home server, or a VPS. With local models, nothing leaves your infrastructure.",
   },
 ];
 
@@ -468,7 +469,7 @@ export const FAQ: readonly FaqItem[] = [
   {
     question: "Is there a hosted version?",
     answer:
-      "No. RenkonOS runs on your own machine: a laptop, a home server or a VPS. There is no RenkonOS cloud account to sign up for.",
+      "No. RenkonOS runs on your own machine: a laptop, a home server, or a VPS. There is no RenkonOS cloud account to sign up for.",
   },
   {
     question: "How do I get it?",
@@ -483,11 +484,11 @@ export const FAQ: readonly FaqItem[] = [
   {
     question: "What do local models need?",
     answer:
-      "The fully local setup runs an embedding model (bge-m3) and a completion model (qwen3:8b) in Ollama, so a machine that runs those runs RenkonOS. On lighter hardware, send completions to OpenRouter instead.",
+      "The fully local setup runs an embedding model (bge-m3) and a completion model from the gemma4 family (such as gemma4:12b) in Ollama. On lighter hardware, send completions to OpenRouter instead.",
   },
   {
     question: "Can my agent write to it, or only read?",
     answer:
-      "Both. Agents save notes over MCP and other agents cite them like any document. Every tool says whether it writes, so your MCP host can ask before it does.",
+      "Both. Agents save notes over MCP, and other agents cite them like any document. Read-only and write tools are explicitly annotated in MCP, so your client can prompt for approval before mutating memory.",
   },
 ];

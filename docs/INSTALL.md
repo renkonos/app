@@ -7,7 +7,7 @@ client. For day-to-day development, see the root [README](../README.md).
 
 | Component | Required | Notes |
 |-----------|----------|-------|
-| **PostgreSQL 17 + pgvector** | Yes | Provided by compose, or bring your own |
+| **PostgreSQL 17+ with pgvector** | Yes | Dev compose pins 18; dist and prod compose pin 17. Or bring your own |
 | **Inference** | Yes | Ollama (default) or OpenRouter |
 | **Bun** | Source installs only | Version pinned in `.bun-version` |
 | **Docker Compose v2** | Recommended | Simplest production path |
@@ -62,10 +62,12 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:4860/
 ### Inference options
 
 **Host Ollama (default)** — containers reach the host via
-`host.docker.internal:11434`. Pull the embedding model before ingesting:
+`host.docker.internal:11434`. Pull the embedding and completion models before
+ingesting:
 
 ```bash
 ollama pull bge-m3:latest
+ollama pull gemma4:12b
 ```
 
 **Container Ollama** — enable the compose profile and point apps at it:
@@ -133,7 +135,7 @@ docker compose -f iac/docker-compose.prod.yml up -d --no-build
 ## Quick start (native / development)
 
 ```bash
-git clone git@github.com:renkonos/renkonos.git
+git clone https://github.com/renkonos/app.git renkonos
 cd renkonos
 bun install
 cp .env.example .env          # set DATABASE_URL
@@ -155,21 +157,41 @@ logs in `~/.renkonos/logs/`):
 
 ```bash
 just dev-up                   # Postgres + migrations
-bun run service:install       # builds dashboard + bootstraps LaunchAgents
-bun run service:status        # inspect running PIDs/state
-bun run service:sync          # deploy only what changed since last sync
-bun run service:deploy        # rebuild dashboard + restart it
-bun run service:restart [svc] # kickstart dashboard|worker|mcp (default: all)
-bun run service:uninstall     # stop and remove LaunchAgents
+bun run service:install       # build dashboard, bootstrap LaunchAgents, link the CLI
 ```
 
-Pass `--no-build` (`bun run service:install --no-build`) to rewrite and reload
+The install also links a global `renkonos` command (`~/.bun/bin/renkonos`,
+pointing at this checkout; `~/.bun/bin` must be on `PATH`). From then on, run
+the stack from any directory:
+
+```bash
+renkonos install status           # inspect running PIDs/state
+renkonos update                   # git pull --ff-only, then deploy what changed
+renkonos update --check           # print the plan only
+renkonos update --no-pull         # deploy the checkout as it is
+renkonos install restart [svc]    # kickstart dashboard|worker|mcp (default: all)
+renkonos install stop|start [svc] # unload / reload, keep the install
+renkonos install apply            # rebuild and reinstall (same as service:install)
+renkonos install remove           # stop and remove LaunchAgents
+renkonos db upgrade               # Postgres major upgrade (see below)
+renkonos dashboard [--print]      # open the dashboard (Caddy host if init set one)
+renkonos doctor                   # environment health
+```
+
+The CLI always runs from the checkout root with the checkout's `.env`; a `.env`
+in your current directory is ignored. Relative path arguments (for example
+`renkonos backup ./dir`) therefore resolve against the checkout. Inside the
+checkout, `bun run service:<verb>` and `bun run cli <command>` still work.
+
+Pass `--no-build` (`renkonos install apply --no-build`) to rewrite and reload
 agents without rebuilding the dashboard bundle. The worker and MCP server run
-source directly, so code changes there need `service:restart`. The dashboard
+source directly, so code changes there need `renkonos install restart`. The dashboard
 watches its own build: after any `bun run build`, it exits once the new
 `dist/` settles (~4s) and launchd relaunches it on the new bundle.
 
-`service:sync` is the everyday command after a patch lands. It records the
+`renkonos update` is the everyday command: it fast-forwards the checkout and
+runs `service:sync`. Use `--no-pull` when the checkout is already where you
+want it. It records the
 deployed commit in `~/.renkonos/state/deployed-ref` and asks
 `belt-fanout affected` which workspace packages changed since then (dependents
 included, uncommitted edits too), then does only what that implies: `bun
@@ -178,7 +200,30 @@ change, a dashboard build if the dashboard is affected, and a restart of each
 affected service. `--dry-run` prints the plan. With no recorded commit, or
 without `belt-fanout`, it falls back to deploying everything. A change to a
 root config file (`package.json`, `bun.lock`, `tsconfig.json`, …) counts as
-touching every package. Make sure `RENKONOS_AUTH_SECRET` and
+touching every package. After the restarts, sync waits up to 30s for each
+service to answer (the dashboard and MCP over HTTP, the worker through
+launchd) and fails naming the ones that did not.
+
+#### Postgres major upgrades
+
+The package diff `sync` plans from does not see a Postgres image bump in
+`docker-compose.yml`. A new major also mounts a new volume, so a plain
+`docker compose up` would open an empty database and leave your data on the old
+volume. To prevent that, `sync`, `just dev-up` and `bun run doctor` (check
+"Postgres Image") compare the running container and the volumes with compose.
+They refuse to continue until you run:
+
+```bash
+renkonos db upgrade   # or, in the checkout: just db-upgrade
+```
+
+It stops the LaunchAgents and dumps the old database to
+`~/.renkonos/backups/pg-<time>.dump`. If the old container is gone, for example
+after `just stack-down`, it boots the old major on the old volume to take the
+dump. It then starts the new image, restores, migrates and starts the services
+again. The old volume is not touched. After you check the data, remove it with
+the `docker volume rm` command that the upgrade prints; until then, doctor shows
+a warning. Make sure `RENKONOS_AUTH_SECRET` and
 `RENKONOS_API_KEY` are set in `.env` before starting in production mode.
 
 For portless local HTTPS (e.g. `https://renkonos.lan` → `127.0.0.1:4860`,
@@ -232,7 +277,7 @@ See [MCP_INTEGRATION.md](./MCP_INTEGRATION.md). Point your client at
 
 ### stdio (release binary)
 
-1. Download `renkonos-binaries-linux-x64.tar.gz` from [GitHub Releases](https://github.com/renkonos/renkonos/releases).
+1. Download `renkonos-binaries-linux-x64.tar.gz` from [GitHub Releases](https://github.com/renkonos/app/releases).
 2. Extract and set `RENKONOS_MCP_BIN` to the `renkonos-mcp-server` path.
 3. Configure your MCP client:
 
@@ -256,6 +301,18 @@ ingestion-worker`) alongside the MCP server. Ingest tools enqueue jobs; the
 worker executes them.
 
 ### stdio (source checkout)
+
+With the CLI linked (`bun run service:install`), the server reads the
+checkout's `.env`, so no `env` block is needed:
+
+```json
+{
+  "command": "/Users/<you>/.bun/bin/renkonos",
+  "args": ["mcp"]
+}
+```
+
+Without the link:
 
 ```json
 {

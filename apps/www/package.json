@@ -8,9 +8,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview --port 4870",
-    "typecheck": "tsc --noEmit && tsc -p worker",
-    "types:worker": "wrangler types worker/worker-configuration.d.ts",
-    "db:migrate": "wrangler d1 migrations apply WAITLIST --remote --env-file ../../.env",
+    "typecheck": "astro sync && tsc --noEmit",
     "deploy": "astro build && wrangler deploy --env-file ../../.env"
   },
   "dependencies": {
