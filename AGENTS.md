@@ -47,7 +47,6 @@ copies — edit here. Agent-neutral assets live in [`.agents/`](.agents)
 - `packages/agent-tools`: Canonical shared tool registry (MCP + dashboard agent).
 - `packages/mcp-client`: MCP client used by the dashboard agent.
 - `packages/cli`: RenkonOS CLI.
-- `packages/e2e`: End-to-end and smoke tests, plus the eval harness.
 
 Shared libs keep code at the package root (no `src/`). Exceptions that keep `src/` for tooling: `packages/ui`, `packages/cli`, and `apps/dashboard`.
 
@@ -114,7 +113,6 @@ Use `bun <file>`, `bun run <script>`, `bunx <pkg>` instead of `node`/`npm`/`npx`
 
 - **`packages/<pkg>/`** — unit specs colocated; integration/smoke/e2e/types under `packages/<pkg>/test/`.
 - **`apps/<app>/`** — unit specs colocated under `src/` (TanStack Router ignores `*.spec.ts` via `routeFileIgnorePattern`); non-unit under `apps/<app>/test/`.
-- **`packages/e2e/`** — cross-package smoke/e2e workflows; app-level `test/` covers single-app wiring (e.g. MCP transport smoke).
 
 **Root scripts:** `test:unit` (`*.spec.ts`), `test:integration` (`*.integration.test.ts`), `test:smoke`, `test:e2e`, `test:all`, `test:coverage`.
 
@@ -156,7 +154,7 @@ renaming files.
 ### MCP
 
 - **MCP servers**: canonical list is `.mcp.json` at the repo root.
-- When adding or changing a server, edit `.mcp.json` and copy the `mcpServers` entry into any tool config that doesn't read it natively. For the `renkonos` server, set `DATABASE_URL` and `RENKONOS_HOME` in the tool's config or env (do not commit secrets).
+- When adding or changing a server, edit `.mcp.json` and copy the `mcpServers` entry into any tool config that doesn't read it natively. For the `renkonos` server over stdio, use `renkonos mcp` (linked by `bun run service:install`): it reads the checkout's `.env`, so the tool config needs no `DATABASE_URL` or `RENKONOS_HOME`. `RENKONOS_HOME` is optional everywhere (default `~/.renkonos`).
 
 ## 8. Git & commit standards
 

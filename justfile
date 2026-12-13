@@ -118,10 +118,18 @@ build-sidecar name:
     esac
     ./scripts/dagger-sidecar-build.sh "$enum"
 
+# Refuses when compose moved Postgres to a new major (run `just db-upgrade`).
 # Required host-Vite dev stack: Postgres + host Bun migration; no app image.
 dev-up:
-    docker compose up -d --wait postgres
+    bun run scripts/pg-upgrade.ts guard
+    docker compose up -d --wait --quiet-pull postgres
     bun run packages/storage/scripts/migrate.ts
+
+# Stops the macOS services, dumps to ~/.renkonos/backups, restores, migrates,
+# restarts. The old volume stays for rollback. No-op when already current.
+# Move dev data to the Postgres major compose now pins (e.g. pg17 -> pg18).
+db-upgrade:
+    bun run scripts/pg-upgrade.ts upgrade
 
 # Explicit aliases for the lightweight local infrastructure loop.
 infra-up: dev-up

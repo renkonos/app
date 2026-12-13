@@ -22,7 +22,7 @@ import {
 import { SERVICES } from "./services";
 
 const SUMMARY =
-  "Self-hosted memory for AI agents: a knowledge graph and hybrid search (meaning, keywords and graph connections) on your own Postgres 17 + pgvector, served over MCP. Answers cite the passage they came from.";
+  "Self-hosted memory for AI agents: a knowledge graph and hybrid search (meaning, keywords, and graph connections) on your own Postgres 17 + pgvector, served over MCP. Answers cite the passage they came from.";
 
 const MCP_SPEC = "https://modelcontextprotocol.io";
 
@@ -39,7 +39,7 @@ const fence = (lang: string, body: string): readonly string[] => [
 
 const KEY_FACTS: readonly string[] = [
   ...STACK_FACTS.map((fact) => `- ${fact.label}: ${fact.body}`),
-  `- MCP: ${TOOL_COUNT} tools for memory, documents, the graph, workspaces, web and evals. Each tool's annotations say whether it writes, so hosts can ask before it does.`,
+  `- MCP: ${TOOL_COUNT} tools for memory, documents, the graph, workspaces, web, and evals. Each tool's annotations say whether it writes, so hosts can ask before it does.`,
   `- License: Open source under the Apache License 2.0 (${GITHUB_REPO_URL}). Self-hosted via Docker Compose.`,
 ];
 
@@ -54,7 +54,7 @@ export const LLMS_TXT = lines(
   "",
   `- [Docs](${link("/docs")}): installation, MCP integration, extension seams, and architecture`,
   `- [GitHub](${GITHUB_REPO_URL}): Apache-2.0 source repository, Compose files, and releases`,
-  `- [Install](${link("/install")}): run RenkonOS with Docker Compose, plus services and ports`,
+  `- [Install](${link("/install")}): run RenkonOS with Docker Compose or from source, plus services and ports`,
   `- [Full context for agents](${link("/llms-full.txt")}): a setup procedure to follow, MCP config for each client, every tool, services and ports`,
   "",
   "## Optional",
@@ -70,6 +70,10 @@ const installSection = (method: InstallMethod): readonly string[] => [
   ...fence("sh", method.command),
   "",
   method.note,
+  "",
+  "Verify:",
+  "",
+  ...fence("sh", method.verify),
   "",
 ];
 
