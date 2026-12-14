@@ -1,16 +1,26 @@
 import { join } from "node:path";
-import { errAsync, type ResultAsync } from "@onrails/result";
-import { logger, type Settings, tryAsync } from "@renkonos/core";
+import { errAsync, isErr, type ResultAsync } from "@onrails/result";
+import {
+  type BrowserBackend,
+  logger,
+  resolveBrowserBackend,
+  type Settings,
+  tryAsync,
+} from "@renkonos/core";
 import { renkonosHome } from "@renkonos/core/uploads";
 import { assertSafeUrl } from "@renkonos/web";
 import type { Browser } from "puppeteer-core";
+import { BeltSession } from "./belt-session";
 import { buildCdpEndpoint, CDP_MAX_RETRIES, CDP_RETRY_DELAY_MS } from "./cdp";
-import { BrowserSession } from "./session";
+import { PuppeteerSession } from "./puppeteer-session";
+import type { BrowserSession } from "./session";
 
 /**
- * Owns the one Chromium the instance drives — the sidecar's, reached over CDP
- * when `browser.cdpEndpoint` is set, or a locally launched one — plus the
- * sessions opened against it.
+ * Owns the sessions an instance drives, on one of two backends (#438):
+ *
+ * - `belt`: one `belt webdriver` process, so one Chromium, per session.
+ *   Nothing runs while no session is open.
+ * - `cdp`: browser contexts on the sidecar's shared Chromium, over CDP.
  *
  * Acquisition is lazy either way: an instance where nobody drives a browser
  * never pays for one, and an instance with no Chromium reachable reports the
@@ -26,12 +36,23 @@ export interface BrowserDriver {
   readonly screenshotRoot: string;
 }
 
+type BrowserConfig = Settings["browser"];
+
+/** A belt session is a whole Chromium, a cdp one a ~100MB context. */
+export const resolveMaxSessions = (
+  config: Pick<BrowserConfig, "maxSessions">,
+  backend: BrowserBackend,
+): number => config.maxSessions ?? (backend === "belt" ? 1 : 4);
+
 /** Screenshots outlive the session so the caller can Read the frame after. */
 const screenshotRootFor = (): string => join(renkonosHome(), "browser");
 
 /** Mutable state one driver owns; passed to the helpers below explicitly. */
 interface DriverState {
-  config: Settings["browser"];
+  config: BrowserConfig;
+  backend: BrowserBackend;
+  maxSessions: number;
+  denyPrivate: boolean;
   sessions: Map<string, BrowserSession>;
   screenshotRoot: string;
   browser?: Promise<Browser>;
@@ -69,35 +90,19 @@ const connect = async (state: DriverState): Promise<Browser> => {
   throw lastError;
 };
 
-/**
- * In-process Chromium, for a dev machine. `puppeteer-core` bundles no browser,
- * so this needs `browser.executablePath` (RENKONOS_BROWSER_EXECUTABLE) pointing
- * at a real one.
- */
-const launchLocal = async (state: DriverState): Promise<Browser> => {
-  const puppeteer = await import("puppeteer-core");
-  return puppeteer.launch({
-    headless: state.config.headless,
-    ...(state.config.executablePath
-      ? { executablePath: state.config.executablePath }
-      : {}),
-  });
-};
-
-/**
- * A configured `cdpEndpoint` wins: the app image ships no Chromium, and its
- * containers run as root, where Chromium refuses to sandbox at all — so
- * in-process launch is only ever the dev-machine path.
- */
-const launch = (state: DriverState): Promise<Browser> => {
+const sidecar = (state: DriverState): Promise<Browser> => {
   // Same reset-on-reject treatment the sandbox runtime uses: a failed
-  // acquisition (no Chromium installed, sidecar unreachable) must not wedge
-  // every later call with a replayed rejection.
+  // acquisition (sidecar unreachable) must not wedge every later call with a
+  // replayed rejection.
+  if (state.config.cdpEndpoint === undefined) {
+    return Promise.reject(
+      new Error(
+        "browser backend is cdp but RENKONOS_BROWSER_CDP_ENDPOINT is not set",
+      ),
+    );
+  }
   if (state.browser === undefined) {
-    const started =
-      state.config.cdpEndpoint === undefined
-        ? launchLocal(state)
-        : connect(state);
+    const started = connect(state);
     started.catch(() => {
       state.browser = undefined;
     });
@@ -106,25 +111,74 @@ const launch = (state: DriverState): Promise<Browser> => {
   return state.browser;
 };
 
-const evictIdle = async (state: DriverState): Promise<void> => {
+const openCdp = async (
+  state: DriverState,
+  name: string,
+): Promise<BrowserSession> => {
+  const browser = await sidecar(state);
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  return new PuppeteerSession(context, page, {
+    name,
+    navigationTimeoutMs: state.config.navigationTimeoutMs,
+    screenshotDir: join(state.screenshotRoot, name),
+  });
+};
+
+const openBelt = (state: DriverState, name: string): BrowserSession => {
+  const started = BeltSession.start({
+    name,
+    navigationTimeoutMs: state.config.navigationTimeoutMs,
+    screenshotDir: join(state.screenshotRoot, name),
+    command: [state.config.beltPath],
+    ...(state.config.executablePath
+      ? { browserPath: state.config.executablePath }
+      : {}),
+    headed: !state.config.headless,
+    denyPrivate: state.denyPrivate,
+    // Backstop only: if this process dies without closing the session, belt
+    // and its Chromium still exit on their own.
+    idleTimeoutMs: state.config.idleTimeoutMs,
+  });
+  if (isErr(started)) {
+    throw new Error(
+      `${started.error.message} — install belt, or set RENKONOS_BROWSER_BELT_PATH`,
+    );
+  }
+  return started.value;
+};
+
+const closeQuietly = async (session: BrowserSession): Promise<void> => {
+  await session.close().match(
+    () => undefined,
+    (error) =>
+      logger.warn(
+        { session: session.name, err: error.message },
+        "browser session close failed",
+      ),
+  );
+};
+
+/** Drops sessions left idle, and any whose page or process has died. */
+const evictStale = async (state: DriverState): Promise<void> => {
   const cutoff = Date.now() - state.config.idleTimeoutMs;
   for (const [name, session] of state.sessions) {
-    if (session.lastUsed < cutoff) {
+    if (session.exited || session.lastUsed < cutoff) {
       state.sessions.delete(name);
-      await session.close();
+      await closeQuietly(session);
     }
   }
 };
 
-/** Oldest-first eviction; the pool bounds warm contexts, not concurrency. */
+/** Oldest-first eviction; the pool bounds warm sessions, not concurrency. */
 const evictOverflow = async (state: DriverState): Promise<void> => {
-  while (state.sessions.size >= state.config.maxSessions) {
+  while (state.sessions.size >= state.maxSessions) {
     const oldest = [...state.sessions.entries()].sort(
       ([, a], [, b]) => a.lastUsed - b.lastUsed,
     )[0];
     if (!oldest) return;
     state.sessions.delete(oldest[0]);
-    await oldest[1].close();
+    await closeQuietly(oldest[1]);
   }
 };
 
@@ -132,43 +186,42 @@ const open = async (
   state: DriverState,
   name: string,
 ): Promise<BrowserSession> => {
-  await evictIdle(state);
+  await evictStale(state);
   const existing = state.sessions.get(name);
   if (existing) return existing;
 
   await evictOverflow(state);
-  const browser = await launch(state);
-  const context = await browser.createBrowserContext();
-  const page = await context.newPage();
-  const session = new BrowserSession(context, page, {
-    name,
-    navigationTimeoutMs: state.config.navigationTimeoutMs,
-    screenshotDir: join(state.screenshotRoot, name),
-  });
+  const session =
+    state.backend === "belt"
+      ? openBelt(state, name)
+      : await openCdp(state, name);
   state.sessions.set(name, session);
-  logger.info({ session: name }, "browser session opened");
+  logger.info(
+    { session: name, backend: state.backend },
+    "browser session opened",
+  );
   return session;
 };
 
 const shutdown = async (state: DriverState): Promise<void> => {
   for (const [name, session] of state.sessions) {
     state.sessions.delete(name);
-    await session.close();
+    await closeQuietly(session);
   }
-  const browser = await state.browser?.catch(() => undefined);
   // A sidecar's Chromium outlives us and serves the next process: disconnect
-  // rather than close it. A locally launched one is ours to stop.
-  if (browser) {
-    await (state.config.cdpEndpoint === undefined
-      ? browser.close()
-      : browser.disconnect());
-  }
+  // rather than close it.
+  const browser = await state.browser?.catch(() => undefined);
+  await browser?.disconnect();
   state.browser = undefined;
 };
 
 export function createBrowserDriver(settings: Settings): BrowserDriver {
+  const backend = resolveBrowserBackend(settings.browser);
   const state: DriverState = {
     config: settings.browser,
+    backend,
+    maxSessions: resolveMaxSessions(settings.browser, backend),
+    denyPrivate: !settings.web.allowPrivateFetch,
     sessions: new Map(),
     screenshotRoot: screenshotRootFor(),
   };
@@ -180,7 +233,8 @@ export function createBrowserDriver(settings: Settings): BrowserDriver {
         ? tryAsync(open(state, name))
         : errAsync(new Error("browser driving is disabled on this instance")),
     // The browser is a fetcher like any other: without this a generated
-    // program could walk the host's private network through the page.
+    // program could walk the host's private network through the page. belt's
+    // `--deny-private` also covers redirects and subresources.
     assertNavigable: (url) =>
       assertSafeUrl(url, {
         allowPrivateAddresses: settings.web.allowPrivateFetch,

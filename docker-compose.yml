@@ -38,8 +38,8 @@ x-renkonos-env: &renkonos-env
   RENKONOS_TAVILY_API_KEY: ${RENKONOS_TAVILY_API_KEY:-}
   RENKONOS_SEARXNG_URL: ${RENKONOS_SEARXNG_URL_CONTAINER:-${RENKONOS_SEARXNG_URL:-}}
   # Headless-browser sidecar behind `browser_run` (profile "browser" below).
-  # Unset → the driver launches Chromium in-process instead, which needs
-  # RENKONOS_BROWSER_EXECUTABLE since puppeteer-core bundles no browser.
+  # Unset → the `belt` backend, which needs belt-webdriver and a Chromium in
+  # the image (#438).
   RENKONOS_BROWSER_CDP_ENDPOINT: ${RENKONOS_BROWSER_CDP_ENDPOINT:-}
   RENKONOS_BROWSER_CDP_TOKEN: ${RENKONOS_BROWSER_CDP_TOKEN:-}
   RENKONOS_SEARCH_MAX_RESULTS: ${RENKONOS_SEARCH_MAX_RESULTS:-}

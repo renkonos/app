@@ -1,8 +1,8 @@
 export { type BrowserDriver, createBrowserDriver } from "./driver";
 export { type LocatorSpec, parseLocator, resolveLocator } from "./locator";
-export {
+export type {
   BrowserSession,
-  type BrowserSessionOptions,
-  type ConsoleLine,
-  type ScreenshotResult,
+  BrowserSessionOptions,
+  ConsoleLine,
+  ScreenshotResult,
 } from "./session";

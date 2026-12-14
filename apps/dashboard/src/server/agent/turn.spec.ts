@@ -514,6 +514,41 @@ describe("runAgentTurn: iteration, abort, and approval flows", () => {
   });
 });
 
+type StreamPart = { type: string };
+
+/**
+ * `smoothStream` waits 10ms after each displayed word before it pulls the next
+ * part, so a part held behind a word reaches the accumulator only after that.
+ * 10x margin; the old 20ms budget, counted from turn start, flaked on CI.
+ */
+const SMOOTH_SETTLE_MS = 100;
+
+/** Reads the turn's stream and aborts `settleMs` after `ready` matches a part. */
+const abortAfter = async (
+  stream: AsyncIterable<StreamPart>,
+  controller: AbortController,
+  ready: (part: StreamPart) => boolean,
+  settleMs = 0,
+): Promise<void> => {
+  try {
+    for await (const part of stream) {
+      if (ready(part) && !controller.signal.aborted) {
+        await Bun.sleep(settleMs);
+        controller.abort();
+      }
+    }
+  } catch {
+    // The abort errors the stream; that is the point.
+  }
+};
+
+/** Polls until `fn` has a call; the turn finalizes after the abort settles. */
+const waitForCall = async (fn: ReturnType<typeof mock>): Promise<void> => {
+  for (let i = 0; i < 200 && fn.mock.calls.length === 0; i++) {
+    await Bun.sleep(10);
+  }
+};
+
 describe("runAgentTurn: cancellation and stale resume", () => {
   // Regression guard for transform ordering: `smoothStream` must sit *after*
   // the accumulator. Smoothing first buffers the trailing partial word, so a
@@ -553,16 +588,19 @@ describe("runAgentTurn: cancellation and stale resume", () => {
       makeDeps(model, repo),
     );
 
-    // Not awaited: the source stream never closes, so consumption only ends
-    // via the abort — awaiting it first would deadlock the test.
-    void consumeStream({ stream: result.fullStream }).catch(() => undefined);
-    await Bun.sleep(20);
-    controller.abort();
-    await Bun.sleep(50);
+    // The source never closes, so reading ends only via the abort. Smoothing
+    // holds back "answer"; it reaches the accumulator after the first word.
+    await abortAfter(
+      result.fullStream,
+      controller,
+      (part) => part.type === "text-delta",
+      SMOOTH_SETTLE_MS,
+    );
 
     const finalize = repo.finalizeAssistant as unknown as ReturnType<
       typeof mock
     >;
+    await waitForCall(finalize);
     expect(finalize).toHaveBeenCalledTimes(1);
     const arg = finalize.mock.calls[0]?.[0] as {
       status: string;
@@ -609,14 +647,16 @@ describe("runAgentTurn: cancellation and stale resume", () => {
       makeDeps(model, repo),
     );
 
-    void consumeStream({ stream: result.fullStream }).catch(() => undefined);
-    await Bun.sleep(20);
-    controller.abort();
-    await Bun.sleep(50);
+    await abortAfter(
+      result.fullStream,
+      controller,
+      (part) => part.type === "tool-call",
+    );
 
     const finalize = repo.finalizeAssistant as unknown as ReturnType<
       typeof mock
     >;
+    await waitForCall(finalize);
     const arg = finalize.mock.calls[0]?.[0] as { toolCalls: unknown };
     // `null` here would erase the step from the transcript on reload — the
     // call did happen, and the user saw it.

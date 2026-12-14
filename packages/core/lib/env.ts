@@ -45,13 +45,13 @@ export type CoreEnv = {
   RENKONOS_SEARXNG_URL?: string;
   RENKONOS_SEARCH_MAX_RESULTS?: number;
   /**
-   * Headless-browser driver behind the `browser_run` tool. Chromium is
-   * launched in-process via Playwright on first use, so these only matter
-   * where a browser is actually reachable (dev machine, MCP host with the
-   * bundled Chromium installed). `_HEADED=1` shows the window while debugging;
-   * `_EXECUTABLE` points at a system Chromium when Playwright's own download
-   * is unavailable (containers).
+   * Headless-browser driver behind the `browser_run` tool. `_BACKEND` is
+   * `belt` (a `belt webdriver` process per session; `_BELT_PATH` overrides
+   * the executable) or `cdp` (the sidecar below). `_HEADED=1` shows the window
+   * while debugging; `_EXECUTABLE` is the Chromium binary belt launches.
    */
+  RENKONOS_BROWSER_BACKEND?: string;
+  RENKONOS_BROWSER_BELT_PATH?: string;
   RENKONOS_BROWSER_HEADED?: string;
   RENKONOS_BROWSER_EXECUTABLE?: string;
   /**
@@ -211,6 +211,8 @@ export function getEnv(): CoreEnv {
     RENKONOS_TAVILY_API_KEY: str(e.RENKONOS_TAVILY_API_KEY),
     RENKONOS_SEARXNG_URL: str(e.RENKONOS_SEARXNG_URL),
     RENKONOS_SEARCH_MAX_RESULTS: int(e.RENKONOS_SEARCH_MAX_RESULTS),
+    RENKONOS_BROWSER_BACKEND: str(e.RENKONOS_BROWSER_BACKEND),
+    RENKONOS_BROWSER_BELT_PATH: str(e.RENKONOS_BROWSER_BELT_PATH),
     RENKONOS_BROWSER_HEADED: e.RENKONOS_BROWSER_HEADED,
     RENKONOS_BROWSER_EXECUTABLE: e.RENKONOS_BROWSER_EXECUTABLE,
     RENKONOS_BROWSER_CDP_ENDPOINT: str(e.RENKONOS_BROWSER_CDP_ENDPOINT),

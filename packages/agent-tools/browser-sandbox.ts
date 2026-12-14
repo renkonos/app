@@ -1,4 +1,4 @@
-import { errAsync, okAsync, type ResultAsync } from "@onrails/result";
+import { errAsync, type ResultAsync } from "@onrails/result";
 import type { BrowserSession } from "@renkonos/browser";
 import { distillHtmlIsolated } from "@renkonos/web";
 import { z } from "zod";
@@ -186,7 +186,7 @@ const readCalls = (call: SessionCall): Record<string, HostCall> => ({
   browser_title: call(z.object({}), (_input, session) => session.title()),
   browser_console: call(
     z.object({ errorsOnly: z.boolean().optional() }),
-    (input, session) => okOf(session.console(input.errorsOnly ?? true)),
+    (input, session) => session.console(input.errorsOnly ?? true),
   ),
 });
 
@@ -287,6 +287,3 @@ const envelope = (result: ResultAsync<unknown, Error>): Promise<string> =>
     (value) => JSON.stringify({ ok: true, value: value ?? null }),
     (error) => JSON.stringify({ ok: false, error: error.message }),
   );
-
-/** Lifts a synchronous read (buffered console output) into the same chain. */
-const okOf = <T>(value: T): ResultAsync<T, Error> => okAsync(value);

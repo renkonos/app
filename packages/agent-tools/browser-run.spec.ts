@@ -37,7 +37,7 @@ const fakeDriver = (calls: Call[], navigable = true) => {
     },
     console: (errorsOnly?: boolean) => {
       calls.push({ command: "console", args: [errorsOnly] });
-      return [{ type: "error", text: "GET /api 500", count: 2 }];
+      return okAsync([{ type: "error", text: "GET /api 500", count: 2 }]);
     },
   } as unknown as BrowserSession;
 

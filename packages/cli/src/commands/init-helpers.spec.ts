@@ -14,6 +14,7 @@ import {
   isValidHostname,
   mergeSettingsJson,
   needsHostsEntry,
+  parseBrowserInstallPath,
   parseEnvContent,
   renderCaddyBlock,
   resolveDashboardUrl,
@@ -338,4 +339,17 @@ test("isComposePostgres only matches the loopback compose port", () => {
     false,
   );
   expect(isComposePostgres("not a url")).toBe(false);
+});
+
+describe("parseBrowserInstallPath", () => {
+  test.each([
+    [
+      "Downloading...\nchrome-headless-shell@159.0.8154.59 /home/a/.renkonos/browsers/chrome-headless-shell/linux-159/chrome-headless-shell\n",
+      "/home/a/.renkonos/browsers/chrome-headless-shell/linux-159/chrome-headless-shell",
+    ],
+    ["npm ERR! network\n", null],
+    ["", null],
+  ])("%j → %j", (output, expected) => {
+    expect(parseBrowserInstallPath(output)).toBe(expected);
+  });
 });

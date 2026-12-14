@@ -54,6 +54,11 @@ x-renkonos-env: &renkonos-env
   # Unset → `browser_run` reports the browser as unreachable, same as before.
   RENKONOS_BROWSER_CDP_ENDPOINT: ${RENKONOS_BROWSER_CDP_ENDPOINT:-}
   RENKONOS_BROWSER_CDP_TOKEN: ${RENKONOS_BROWSER_CDP_TOKEN:-}
+  # `belt` backend (#438): one belt webdriver and Chromium per session, in
+  # place of the sidecar. Empty → the sidecar while the endpoint above is set.
+  RENKONOS_BROWSER_BACKEND: ${RENKONOS_BROWSER_BACKEND:-}
+  RENKONOS_BROWSER_BELT_PATH: ${RENKONOS_BROWSER_BELT_PATH:-}
+  RENKONOS_BROWSER_EXECUTABLE: ${RENKONOS_BROWSER_EXECUTABLE:-}
   RENKONOS_SEARCH_PROVIDER: ${RENKONOS_SEARCH_PROVIDER:-}
   RENKONOS_SEARXNG_URL: ${RENKONOS_SEARXNG_URL:-}
   RENKONOS_BRAVE_API_KEY: ${RENKONOS_BRAVE_API_KEY:-}
