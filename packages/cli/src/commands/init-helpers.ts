@@ -455,3 +455,15 @@ export function resolveDashboardUrl(plan: InitPlan): string {
     ? `https://${plan.hostname}`
     : `http://localhost:${plan.dashboardPort}`;
 }
+
+/**
+ * Binary path from `@puppeteer/browsers install` output, whose result line is
+ * `<browser>@<buildId> <path>`. Null when no such line is printed.
+ */
+export function parseBrowserInstallPath(output: string): string | null {
+  const line = output
+    .trim()
+    .split("\n")
+    .findLast((l) => /^\S+@\S+ \//.test(l));
+  return line ? line.slice(line.indexOf(" ") + 1).trim() : null;
+}

@@ -202,7 +202,8 @@
         "@onrails/result": "catalog:",
         "@renkonos/core": "workspace:*",
         "@renkonos/web": "workspace:*",
-        "puppeteer-core": "^26.0.0"
+        "puppeteer-core": "^26.0.0",
+        "zod": "catalog:"
       },
       "name": "@renkonos/browser",
       "version": "0.1.0"

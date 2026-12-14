@@ -368,6 +368,16 @@ function envBrowserOverrides(
     ...(env.RENKONOS_BROWSER_HEADED !== undefined
       ? { headless: env.RENKONOS_BROWSER_HEADED !== "1" }
       : {}),
+    // Cast, not filtered: SettingsSchema rejects a typo at boot.
+    ...(env.RENKONOS_BROWSER_BACKEND
+      ? {
+          backend:
+            env.RENKONOS_BROWSER_BACKEND as Settings["browser"]["backend"],
+        }
+      : {}),
+    ...(env.RENKONOS_BROWSER_BELT_PATH
+      ? { beltPath: env.RENKONOS_BROWSER_BELT_PATH }
+      : {}),
     ...(env.RENKONOS_BROWSER_EXECUTABLE
       ? { executablePath: env.RENKONOS_BROWSER_EXECUTABLE }
       : {}),

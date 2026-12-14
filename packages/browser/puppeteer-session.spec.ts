@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { isErr, isOk } from "@onrails/result";
 import type { BrowserContext, Page } from "puppeteer-core";
-import { BrowserSession } from "./session";
+import { PuppeteerSession } from "./puppeteer-session";
+import type { ConsoleLine } from "./session";
 
 type Handler = (payload: unknown) => void;
 
@@ -53,7 +54,7 @@ const fakeContext = {
 
 const newSession = (options: FakePageOptions = {}) => {
   const { page, handlers } = fakePage(options);
-  const session = new BrowserSession(fakeContext, page, {
+  const session = new PuppeteerSession(fakeContext, page, {
     name: "test",
     navigationTimeoutMs: 1_000,
     screenshotDir: "/tmp/renkonos-browser-test",
@@ -65,35 +66,46 @@ const newSession = (options: FakePageOptions = {}) => {
   return { session, emitConsole, emitPageError };
 };
 
-describe("BrowserSession", () => {
-  test("collapses consecutive identical console lines", () => {
+const consoleOf = async (
+  session: PuppeteerSession,
+  onlyErrors?: boolean,
+): Promise<ConsoleLine[]> => {
+  const result = await session.console(onlyErrors);
+  if (!isOk(result)) throw result.error;
+  return result.value;
+};
+
+describe("PuppeteerSession", () => {
+  test("collapses consecutive identical console lines", async () => {
     const { session, emitConsole } = newSession();
     emitConsole("error", "boom");
     emitConsole("error", "boom");
     emitConsole("error", "boom");
 
-    expect(session.console()).toEqual([
+    expect(await consoleOf(session)).toEqual([
       { type: "error", text: "boom", count: 3 },
     ]);
   });
 
-  test("console() reports errors only unless asked for everything", () => {
+  test("console() reports errors only unless asked for everything", async () => {
     const { session, emitConsole } = newSession();
     emitConsole("log", "chatter");
     emitConsole("error", "boom");
 
-    expect(session.console().map((line) => line.text)).toEqual(["boom"]);
-    expect(session.console(false).map((line) => line.text)).toEqual([
+    expect((await consoleOf(session)).map((line) => line.text)).toEqual([
+      "boom",
+    ]);
+    expect((await consoleOf(session, false)).map((line) => line.text)).toEqual([
       "chatter",
       "boom",
     ]);
   });
 
-  test("an unhandled page error is recorded as a console error", () => {
+  test("an unhandled page error is recorded as a console error", async () => {
     const { session, emitPageError } = newSession();
     emitPageError("TypeError: x is not a function");
 
-    expect(session.console()).toEqual([
+    expect(await consoleOf(session)).toEqual([
       { type: "error", text: "TypeError: x is not a function", count: 1 },
     ]);
   });
@@ -130,7 +142,7 @@ describe("BrowserSession", () => {
         throw new Error("net::ERR_CONNECTION_REFUSED");
       },
     } as unknown as Page;
-    const session = new BrowserSession(fakeContext, failing, {
+    const session = new PuppeteerSession(fakeContext, failing, {
       name: "test",
       navigationTimeoutMs: 1_000,
       screenshotDir: "/tmp/renkonos-browser-test",
