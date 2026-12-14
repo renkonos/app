@@ -31,7 +31,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: install belt-fanout
         env:
-          BELT_VERSION: fanout-v0.8.2
+          BELT_VERSION: fanout-v0.11.0
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- fanout

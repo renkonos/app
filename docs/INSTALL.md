@@ -12,6 +12,7 @@ client. For day-to-day development, see the root [README](../README.md).
 | **Bun** | Source installs only | Version pinned in `.bun-version` |
 | **Docker Compose v2** | Recommended | Simplest production path |
 | **ingestion-worker** | Yes | Queued ingest jobs stall without it |
+| **belt webdriver 0.19+ and Chromium** | Optional | Only the `browser_run` tool needs them; see [Browser](#browser-browser_run) |
 
 Optional: cross-encoder rerank sidecar, GLiNER extraction sidecar, Splink
 resolution sidecar — see README Docker profiles.
@@ -147,6 +148,25 @@ bun run dashboard             # :4860
 bun run ingestion-worker      # processes queued jobs
 bun run mcp                   # stdio MCP (or TRANSPORT=sse for :4861)
 ```
+
+### Browser (`browser_run`)
+
+On a native install, `browser_run` drives a headless Chromium through
+[belt webdriver](https://github.com/alanrsoares/belt). Each session is one
+belt process with its own browser, and nothing runs while no session is open.
+`chrome-headless-shell` uses the least memory, about 240 MiB idle:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- belt webdriver
+bunx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.renkonos/browsers
+# Set the binary path that the install printed:
+echo "RENKONOS_BROWSER_EXECUTABLE=<path>" >> .env
+bun run doctor                # "Browser (belt)" launches it once
+```
+
+Without `RENKONOS_BROWSER_EXECUTABLE`, belt uses a Chromium or Chrome that it
+finds on the machine. Set `RENKONOS_BROWSER_CDP_ENDPOINT` to use the
+`browser` compose sidecar instead.
 
 ### macOS background services (`launchd`)
 
@@ -332,6 +352,9 @@ Without the link:
 | `RENKONOS_API_KEY` | MCP SSE/HTTP | Bearer token; or `RENKONOS_ALLOW_UNAUTH=1` locally |
 | `RENKONOS_WEB_EXTRACTOR_URL` | Docker | Sidecar URL (set automatically in compose) |
 | `WEB_EXTRACTOR_TOKEN` | Docker | Shared secret for web-extractor |
+| `RENKONOS_BROWSER_BACKEND` | Optional | `belt` or `cdp`; unset → `cdp` when `RENKONOS_BROWSER_CDP_ENDPOINT` is set, else `belt` |
+| `RENKONOS_BROWSER_BELT_PATH` | Optional | belt webdriver executable (default `belt-webdriver`) |
+| `RENKONOS_BROWSER_EXECUTABLE` | Optional | Chromium binary for belt (`--browser`) |
 | `RENKONOS_HOME` | Optional | Settings dir (default `~/.renkonos`) |
 | `RENKONOS_LOG_LEVEL` | Optional | `debug` / `info` / `warn` / `error` |
 

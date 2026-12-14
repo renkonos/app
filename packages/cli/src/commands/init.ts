@@ -3,7 +3,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import * as p from "@clack/prompts";
 import { isErr } from "@onrails/result";
-import type { LlmModel } from "@renkonos/core";
+import {
+  type BrowserBackend,
+  type LlmModel,
+  resolveBrowserBackend,
+} from "@renkonos/core";
 import {
   refreshOllamaCatalog,
   refreshOpenRouterCatalog,
@@ -33,6 +37,7 @@ import {
   mergeSettingsJson,
   needsHostsEntry,
   PLACEHOLDER_SECRETS,
+  parseBrowserInstallPath,
   parseEnvContent,
   type RunMode,
   renderCaddyBlock,
@@ -82,12 +87,16 @@ async function readJsonObjectIfExists(
   }
 }
 
-function resolveSettingsPath(env: Readonly<Record<string, string>>): string {
-  const home =
+function resolveHome(env: Readonly<Record<string, string>>): string {
+  return (
     env.RENKONOS_HOME ||
     process.env.RENKONOS_HOME ||
-    join(homedir(), ".renkonos");
-  return join(home, "settings.json");
+    join(homedir(), ".renkonos")
+  );
+}
+
+function resolveSettingsPath(env: Readonly<Record<string, string>>): string {
+  return join(resolveHome(env), "settings.json");
 }
 
 async function discoverModels(
@@ -795,6 +804,64 @@ async function applyRunMode(
   }
 }
 
+const BELT_INSTALL =
+  "curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- belt webdriver";
+
+const asBrowserBackend = (
+  value: string | undefined,
+): BrowserBackend | undefined =>
+  value === "belt" || value === "cdp" ? value : undefined;
+
+/**
+ * The `belt` backend of `browser_run` (#438): belt webdriver plus a Chromium.
+ * belt's installer is a remote script, so it stays a remaining step; the
+ * browser is installed on request. Returns the `.env` entries to add.
+ */
+async function applyBrowserSetup(
+  env: Readonly<Record<string, string>>,
+  steps: SetupSteps,
+): Promise<Record<string, string>> {
+  const backend = resolveBrowserBackend({
+    backend: asBrowserBackend(env.RENKONOS_BROWSER_BACKEND),
+    cdpEndpoint: env.RENKONOS_BROWSER_CDP_ENDPOINT || undefined,
+  });
+  if (backend === "cdp") return {};
+  if (!Bun.which(env.RENKONOS_BROWSER_BELT_PATH || "belt-webdriver")) {
+    steps.todo.push(`${BELT_INSTALL}   # for browser_run`);
+  }
+  if (env.RENKONOS_BROWSER_EXECUTABLE) return {};
+
+  const dir = join(resolveHome(env), "browsers");
+  const args = [
+    "@puppeteer/browsers",
+    "install",
+    "chrome-headless-shell@stable",
+    "--path",
+    dir,
+  ];
+  const command = `bunx ${args.join(" ")}`;
+  const installNow = await p.confirm({
+    message: "Install chrome-headless-shell for the browser_run tool now?",
+    initialValue: true,
+  });
+  if (isCancelled(installNow) || !installNow) {
+    steps.todo.push(`${command}   # then set RENKONOS_BROWSER_EXECUTABLE`);
+    return {};
+  }
+  const s = p.spinner();
+  s.start("Installing chrome-headless-shell");
+  const res = await exec([process.execPath, "x", ...args], { capture: true });
+  const path = res.ok ? parseBrowserInstallPath(res.stdout) : null;
+  if (!path) {
+    s.stop("chrome-headless-shell install failed");
+    p.log.error(res.stderr.trim() || res.stdout.trim());
+    steps.failed.push(command);
+    return {};
+  }
+  s.stop(`chrome-headless-shell installed: ${path}`);
+  return { RENKONOS_BROWSER_EXECUTABLE: path };
+}
+
 const indentAll = (list: readonly string[]): string[] =>
   list.map((step) => `  ${step}`);
 
@@ -879,7 +946,10 @@ export async function initCommand(): Promise<InitCommandResult> {
     return { ok: false, cancelled: true };
   }
 
-  const envUpdates = buildEnvUpdates(plan, existingEnv, randomHexSecret);
+  const envUpdates = {
+    ...buildEnvUpdates(plan, existingEnv, randomHexSecret),
+    ...(await applyBrowserSetup(existingEnv, steps)),
+  };
   await Bun.write(envPath, upsertEnvContent(existingEnvText, envUpdates));
   chmodSync(envPath, 0o600);
   p.log.success(`Updated ${envPath}`);

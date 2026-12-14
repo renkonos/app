@@ -10,6 +10,7 @@ import {
   vramPercent,
 } from "../packages/core/llm/ollama-vram";
 import {
+  resolveBrowserBackend,
   resolveOllamaHost,
   type Settings,
   usesOllama,
@@ -164,6 +165,9 @@ export const ENV_KEYS_READ_BY_CHECKS = [
   "POSTGRES_PORT",
   "RENKONOS_PORT",
   "RENKONOS_API_KEY",
+  "RENKONOS_BROWSER_BACKEND",
+  "RENKONOS_BROWSER_BELT_PATH",
+  "RENKONOS_BROWSER_EXECUTABLE",
   "RENKONOS_BROWSER_CDP_ENDPOINT",
   "RENKONOS_BROWSER_CDP_TOKEN",
   "RENKONOS_SERVICE_USER",
@@ -977,6 +981,73 @@ const checkApiKeySecurity = async (ctx: DoctorContext) =>
     });
   });
 
+const BELT_INSTALL =
+  "curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- belt webdriver";
+
+/** The REPL escapes, `wait-for-network-idle` and locator-less `type` the backend uses. */
+const MIN_BELT_VERSION = "0.19.0";
+
+const CHROME_HEADLESS_SHELL_INSTALL =
+  "bunx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.renkonos/browsers";
+
+/**
+ * The `belt` backend of `browser_run` (#438): belt webdriver on PATH and able
+ * to launch its Chromium. Only `browser_run` needs it, so a miss warns.
+ */
+const checkBelt = async (ctx: DoctorContext) =>
+  await runCheck("Browser (belt)", async () => {
+    const browser = ctx.settings?.browser;
+    if (!browser) {
+      return ok({ status: "skip", message: "settings did not load" });
+    }
+    if (!browser.enabled) {
+      return ok({ status: "skip", message: "browser_run is disabled" });
+    }
+    if (resolveBrowserBackend(browser) === "cdp") {
+      return ok({ status: "skip", message: "cdp backend (browser sidecar)" });
+    }
+    const belt = browser.beltPath;
+    if (Bun.which(belt) === null) {
+      return ok({
+        status: "warn",
+        message: `${belt} not found on PATH`,
+        hint: "browser_run drives Chromium through belt webdriver; nothing else needs it.",
+        fix: [BELT_INSTALL, CHROME_HEADLESS_SHELL_INSTALL],
+      });
+    }
+    const version = (await $`${belt} --version`.nothrow().text()).trim();
+    const semver = version.match(/\d+\.\d+\.\d+/)?.[0];
+    if (!semver || Bun.semver.order(semver, MIN_BELT_VERSION) < 0) {
+      return ok({
+        status: "warn",
+        message: `${version || belt} is older than ${MIN_BELT_VERSION}`,
+        hint: "browser_run sends REPL commands that older belt releases reject.",
+        fix: [BELT_INSTALL],
+      });
+    }
+    const executable = browser.executablePath;
+    const browserFlags = executable ? ["--browser", executable] : [];
+    // A real launch: the binary existing says nothing about whether it starts.
+    const probe = await $`${belt} ${browserFlags} ${"data:text/html,ok"} title`
+      .nothrow()
+      .quiet();
+    if (probe.exitCode !== 0) {
+      const detail = `${probe.stdout}${probe.stderr}`.trim().split("\n").at(-1);
+      return ok({
+        status: "warn",
+        message: `${version} cannot launch a browser${detail ? `: ${detail}` : ""}`,
+        hint: "Install chrome-headless-shell (the leanest Chromium) and point RENKONOS_BROWSER_EXECUTABLE at its binary.",
+        fix: [
+          CHROME_HEADLESS_SHELL_INSTALL,
+          `echo "RENKONOS_BROWSER_EXECUTABLE=<path printed above>" >> ${ctx.envFile}`,
+        ],
+      });
+    }
+    return ok({
+      message: `${version}, ${executable ?? "default browser"} launches`,
+    });
+  });
+
 /**
  * browserless treats an empty `TOKEN` as "authentication disabled". Compose only
  * warns when the variable behind it is unset, so a prod host can end up with an
@@ -984,11 +1055,12 @@ const checkApiKeySecurity = async (ctx: DoctorContext) =>
  * browser user for anything else on it. Compose cannot enforce this without
  * failing every command, so assert it here instead.
  */
-const checkBrowserSidecarAuth = async () =>
+const checkBrowserSidecarAuth = async (ctx: DoctorContext) =>
   await runCheck("Browser Sidecar Auth", async () => {
     const endpoint = process.env.RENKONOS_BROWSER_CDP_ENDPOINT;
-    if (!endpoint) {
-      return ok({ status: "skip", message: "no browser sidecar configured" });
+    // An explicit `belt` backend leaves a configured sidecar unused.
+    if (!endpoint || ctx.settings?.browser.backend === "belt") {
+      return ok({ status: "skip", message: "no browser sidecar in use" });
     }
     if (!process.env.RENKONOS_BROWSER_CDP_TOKEN) {
       return err({
@@ -1380,7 +1452,8 @@ export async function runDoctor(
   allOk = (await checkCaddy(ctx)) && allOk;
   allOk = (await checkFallbackMetrics(ctx)) && allOk;
   allOk = (await checkApiKeySecurity(ctx)) && allOk;
-  allOk = (await checkBrowserSidecarAuth()) && allOk;
+  allOk = (await checkBelt(ctx)) && allOk;
+  allOk = (await checkBrowserSidecarAuth(ctx)) && allOk;
   allOk = (await checkBunReachableByServices()) && allOk;
 
   if (!quiet) {

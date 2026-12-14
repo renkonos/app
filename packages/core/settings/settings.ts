@@ -517,15 +517,23 @@ export const SettingsSchema = z.object({
    * lazily on the first sandbox program that touches `browser.*`, so an
    * instance where no browser is installed pays nothing and reports a clear
    * launch error if a program asks for one.
+   *
+   * Two backends (#438): `belt` runs one `belt webdriver` process, so one
+   * Chromium, per session, and nothing while no session is open; `cdp`
+   * connects to the browserless sidecar. Unset → `cdp` when `cdpEndpoint` is
+   * set, else `belt`.
    */
   browser: z
     .object({
       /** Off → the tool is not registered at all on this instance. */
       enabled: z.boolean().default(true),
+      backend: z.enum(["belt", "cdp"]).optional(),
       headless: z.boolean().default(true),
+      /** `belt` backend: the belt webdriver executable. */
+      beltPath: z.string().min(1).default("belt-webdriver"),
       /**
-       * Chromium binary for the in-process (dev-machine) path. `puppeteer-core`
-       * bundles no browser, so local driving needs this set.
+       * `belt` backend: Chromium binary passed as `--browser`. Unset → belt
+       * finds an installed one. `chrome-headless-shell` uses the least memory.
        */
       executablePath: z.string().min(1).optional(),
       /**
@@ -539,11 +547,11 @@ export const SettingsSchema = z.object({
       /** Token the sidecar validates (browserless `TOKEN`), sent as `?token=`. */
       cdpToken: z.string().min(1).optional(),
       /**
-       * Concurrently open browser contexts. Each is a real Chromium context
-       * (~100MB RSS), and sandbox programs are serialized on their own lane
-       * anyway, so this only bounds sessions kept warm between calls.
+       * Sessions kept warm between calls. Sandbox programs are serialized on
+       * their own lane, so this bounds memory, not concurrency. Unset → 4 for
+       * `cdp` (a context is ~100MB) and 1 for `belt` (a whole Chromium each).
        */
-      maxSessions: z.number().int().positive().max(16).default(4),
+      maxSessions: z.number().int().positive().max(16).optional(),
       /** Close a session left untouched for this long. */
       idleTimeoutMs: z
         .number()
@@ -556,7 +564,7 @@ export const SettingsSchema = z.object({
     .default({
       enabled: true,
       headless: true,
-      maxSessions: 4,
+      beltPath: "belt-webdriver",
       idleTimeoutMs: 5 * 60_000,
       navigationTimeoutMs: 30_000,
     }),
@@ -643,6 +651,14 @@ export const toPublicSettings = (settings: Settings): PublicSettings => ({
 });
 
 /** Resolved Ollama base URL matching `OllamaProvider` (`inference.ollama.host ?? ollamaHost`). */
+export type BrowserBackend = "belt" | "cdp";
+
+/** Explicit choice wins; else a configured sidecar keeps today's installs on `cdp`. */
+export const resolveBrowserBackend = (
+  config: Pick<Settings["browser"], "backend" | "cdpEndpoint">,
+): BrowserBackend =>
+  config.backend ?? (config.cdpEndpoint === undefined ? "belt" : "cdp");
+
 export const resolveOllamaHost = (settings: Settings): string =>
   settings.inference.ollama?.host ?? settings.ollamaHost;
 
