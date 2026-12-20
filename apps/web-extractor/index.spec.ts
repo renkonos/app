@@ -54,7 +54,7 @@ const postExtract = (
 describe("web-extractor", () => {
   // Two full extractions, each spawning a Bun subprocess for the isolated
   // Readability pass (packages/web/html-isolated.ts). ~1.5s on an idle
-  // machine, but `bun run check` now runs six gates at once, and bun:test's
+  // machine, but `bun run qa` now runs six gates at once, and bun:test's
   // 5s default left only 3x headroom -- not enough once typecheck is
   // saturating the cores, which showed up as a timeout here rather than
   // anywhere the contention originated.

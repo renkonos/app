@@ -48,7 +48,7 @@ describe("WebFetcherService", () => {
   // distill() runs Readability in a spawned Bun subprocess
   // (html-isolated.ts), so the cost is process startup, not parsing. Same
   // reason as apps/web-extractor/index.spec.ts for not leaving this on the
-  // 5s default: `bun run check` runs this suite alongside typecheck.
+  // 5s default: `bun run qa` runs this suite alongside typecheck.
   test("distill transforms HTML to clean Markdown", async () => {
     const result = await service.distill(mockHtml, "https://example.com");
 

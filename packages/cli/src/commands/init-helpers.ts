@@ -1,6 +1,7 @@
 import { match } from "@onrails/pattern";
-import { okAsync } from "@onrails/result";
+import { err, ok, okAsync, type Result } from "@onrails/result";
 import {
+  DEFAULT_OPENROUTER_EXTRACTION_MODEL,
   EMBEDDING_DIMENSION,
   type LlmModel,
   LlmModelSchema,
@@ -86,6 +87,7 @@ const embeddingHint = (model: LlmModel): string | undefined => {
 export function toModelOptions(
   models: readonly LlmModel[],
   role: "completion" | "embedding",
+  recommended?: string,
 ): ModelOption[] {
   const matching = models.filter(
     (m) => m.enabled && (m.role === role || m.role === "both"),
@@ -103,12 +105,22 @@ export function toModelOptions(
     return diff !== 0 ? diff : a.modelId.localeCompare(b.modelId);
   });
 
-  return sorted.map((m) => ({
+  const options = sorted.map((m) => ({
     value: m.modelId,
     label: m.modelId,
     hint: role === "completion" ? completionHint(m) : embeddingHint(m),
   }));
+  // Enter takes the first option, so a known-good pick goes on top.
+  const pick = options.find((opt) => opt.value === recommended);
+  if (!pick) return options;
+  return [
+    { ...pick, hint: ["recommended", pick.hint].filter(Boolean).join(" · ") },
+    ...options.filter((opt) => opt !== pick),
+  ];
 }
+
+/** 1024-dim text embeddings; the same model as the Ollama default `bge-m3`. */
+export const RECOMMENDED_OPENROUTER_EMBEDDING_MODEL = "baai/bge-m3";
 
 /** `.env` secret values that mean "not set yet" — the wizard replaces them. */
 export const PLACEHOLDER_SECRETS: ReadonlySet<string> = new Set([
@@ -261,11 +273,103 @@ const mergeCsv = (list: string | undefined, entry: string): string =>
     ]),
   ).join(",");
 
+/** The value, unless it is unset or a placeholder. */
+const realSecret = (value: string | undefined): string | undefined =>
+  value && !PLACEHOLDER_SECRETS.has(value) ? value : undefined;
+
+/** `renkonos init --yes` answers; unset ones fall back to env, then defaults. */
+export type InitFlags = {
+  inference?: string;
+  completionModel?: string;
+  extractionModel?: string;
+  embeddingModel?: string;
+  ollamaHost?: string;
+  run?: string;
+  /** `--no-db` sets false: skip starting Postgres and migrating. */
+  db?: boolean;
+};
+
+const INFERENCE_MODES: readonly InferenceSetupMode[] = [
+  "openrouter",
+  "hybrid",
+  "ollama",
+];
+const RUN_MODES: readonly RunMode[] = ["services", "dev"];
+
+const oneOf = <T extends string>(
+  values: readonly T[],
+  value: string,
+): value is T => values.some((v) => v === value);
+
+/**
+ * The non-interactive twin of the wizard's prompts. `env` is the process env
+ * (shell over `.env`); the OpenRouter key comes only from there, never a flag,
+ * so it stays out of shell history. Local HTTPS needs sudo prompts, so this
+ * path always plans plain http.
+ */
+export function planFromFlags(
+  flags: InitFlags,
+  existing: Readonly<Record<string, string>>,
+  env: Readonly<Record<string, string | undefined>>,
+): Result<InitPlan, string> {
+  const key = realSecret(env.RENKONOS_OPENROUTER_API_KEY);
+  const inference = flags.inference ?? (key ? "openrouter" : "ollama");
+  if (!oneOf(INFERENCE_MODES, inference)) {
+    return err(`--inference must be one of: ${INFERENCE_MODES.join(", ")}`);
+  }
+  const run = flags.run ?? "services";
+  if (!oneOf(RUN_MODES, run)) {
+    return err(`--run must be one of: ${RUN_MODES.join(", ")}`);
+  }
+  const usesOpenRouter = inference !== "ollama";
+  if (usesOpenRouter && !key) {
+    return err(
+      "Export RENKONOS_OPENROUTER_API_KEY (or set it in .env) for --inference openrouter|hybrid",
+    );
+  }
+  const usesOllama = inference !== "openrouter";
+  return ok({
+    inferenceMode: inference,
+    ...(usesOpenRouter
+      ? {
+          openrouterApiKey:
+            key !== existing.RENKONOS_OPENROUTER_API_KEY ? key : undefined,
+          openrouterCompletionModel: flags.completionModel,
+          openrouterExtractionModel:
+            flags.extractionModel ?? DEFAULT_OPENROUTER_EXTRACTION_MODEL,
+          openrouterEmbeddingModel:
+            inference === "openrouter"
+              ? (flags.embeddingModel ?? RECOMMENDED_OPENROUTER_EMBEDDING_MODEL)
+              : undefined,
+        }
+      : {}),
+    ...(usesOllama
+      ? {
+          ollamaHost:
+            flags.ollamaHost ??
+            (existing.RENKONOS_OLLAMA_HOST || DEFAULT_OLLAMA_HOST),
+          // Unset falls back to the provider default (bge-m3:latest).
+          ollamaEmbeddingModel: flags.embeddingModel,
+          ollamaCompletionModel:
+            inference === "ollama" ? flags.completionModel : undefined,
+        }
+      : {}),
+    databaseUrl: existing.DATABASE_URL || DEFAULT_DATABASE_URL,
+    httpsMode: "none",
+    dashboardPort: DEFAULT_DASHBOARD_PORT,
+    mcpPort: DEFAULT_MCP_PORT,
+    exposeMcpHttps: false,
+    startDb: flags.db !== false,
+    runMode: run,
+  });
+}
+
 /** Builds the `.env` key-value updates for a given {@link InitPlan}. */
 export function buildEnvUpdates(
   plan: InitPlan,
   existing: Readonly<Record<string, string>>,
   randomSecret: () => string,
+  shell: Readonly<Record<string, string | undefined>> = {},
 ): Record<string, string> {
   const updates: Record<string, string> = {
     DATABASE_URL: plan.databaseUrl,
@@ -278,7 +382,9 @@ export function buildEnvUpdates(
 
   const existingApiKey = existing.RENKONOS_API_KEY ?? "";
   if (PLACEHOLDER_SECRETS.has(existingApiKey)) {
-    updates.RENKONOS_API_KEY = randomSecret();
+    // MCP clients may already send a key the shell exports; keep it working.
+    updates.RENKONOS_API_KEY =
+      realSecret(shell.RENKONOS_API_KEY) ?? randomSecret();
   }
 
   match(plan.inferenceMode)
@@ -409,6 +515,13 @@ export function mergeSettingsJson(
   };
 }
 
+/** The Caddyfile without the `renkonos-init` block, or null when it has none. */
+export function removeCaddyBlock(existing: string): string | null {
+  if (!existing.includes(CADDY_BLOCK_START)) return null;
+  const rest = upsertCaddyfile(existing, "");
+  return rest.trim().length > 0 ? rest : "";
+}
+
 /** Renders the marked Caddyfile block for RenkonOS local HTTPS. */
 export function renderCaddyBlock(plan: InitPlan): string {
   const host = plan.hostname?.trim();
@@ -467,3 +580,15 @@ export function parseBrowserInstallPath(output: string): string | null {
     .findLast((l) => /^\S+@\S+ \//.test(l));
   return line ? line.slice(line.indexOf(" ") + 1).trim() : null;
 }
+
+/** Where `bun link` puts global commands: `$BUN_INSTALL/bin`, default `~/.bun/bin`. */
+export const bunGlobalBin = (
+  bunInstall: string | undefined,
+  home: string,
+): string => `${bunInstall || `${home}/.bun`}/bin`;
+
+/** Whether `dir` is an entry of a `PATH` value (trailing slashes ignored). */
+export const isOnPath = (pathVar: string | undefined, dir: string): boolean =>
+  (pathVar ?? "")
+    .split(":")
+    .some((entry) => entry.replace(/\/+$/, "") === dir.replace(/\/+$/, ""));

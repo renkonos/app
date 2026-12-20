@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isOk, okAsync } from "@onrails/result";
+import { errAsync, isOk, okAsync } from "@onrails/result";
 import { SettingsSchema } from "@renkonos/core";
 import { executeMemoryRemember } from "./memory-remember";
 import type { AgentToolServices, ToolCtx } from "./types";
@@ -82,6 +82,29 @@ describe("executeMemoryRemember", () => {
       type: "memory",
       chunksTotal: 3,
       chunksExtracted: 3,
+    });
+  });
+
+  it("keeps the stored memory when graph extraction fails", async () => {
+    const services: AgentToolServices = {
+      ...makeServices(),
+      extractionService: {
+        extractFromArtifact: () =>
+          errAsync(new Error("1 extraction(s) failed; first: no credits")),
+      } as unknown as AgentToolServices["extractionService"],
+    };
+    const result = await executeMemoryRemember(
+      { text: "Ada Lovelace wrote the first algorithm" },
+      services,
+      { workspaceId: TEST_WORKSPACE_ID } satisfies ToolCtx,
+    );
+
+    expect(isOk(result)).toBe(true);
+    if (!isOk(result)) return;
+    expect(result.value).toMatchObject({
+      artifactId: ARTIFACT_ID,
+      chunksExtracted: 0,
+      extractionError: "1 extraction(s) failed; first: no credits",
     });
   });
 

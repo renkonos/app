@@ -4,17 +4,19 @@
  *
  *   macOS  launchd LaunchAgents (dashboard, worker, mcp) under
  *          ~/Library/LaunchAgents; env comes from the repo `.env`.
- *   Linux  systemd --user units (dashboard, mcp-server, web-extractor,
- *          ingestion-worker) for the prod host; env is `.env.prod` translated
- *          from docker hostnames to the loopback ports compose publishes
- *          (scripts/lib/native-env.ts). Needs `loginctl enable-linger`.
+ *   Linux  systemd --user units. On the prod host (`.env.prod` present):
+ *          dashboard, mcp-server, web-extractor, ingestion-worker, with
+ *          `.env.prod` translated from docker hostnames to the loopback ports
+ *          compose publishes (scripts/lib/native-env.ts). Elsewhere: the macOS
+ *          set on loopback, reading the repo `.env`. Needs
+ *          `loginctl enable-linger` to start at boot.
  *
  * Usage:
  *   bun run scripts/service.ts install [--no-build] [svc...]
  *   bun run scripts/service.ts restart [svc...]
  *   bun run scripts/service.ts deploy        # build dashboard, restart it
- *   bun run scripts/service.ts sync [--dry-run]  # only what changed (macOS)
- *   bun run scripts/service.ts update [--dry-run] # git pull --ff-only, then sync (macOS)
+ *   bun run scripts/service.ts sync [--dry-run]  # only what changed (Linux: everything)
+ *   bun run scripts/service.ts update [--dry-run] # git pull --ff-only, then sync
  *   bun run scripts/service.ts stop|start [svc...] # keep the install, toggle it
  *   bun run scripts/service.ts uninstall
  *   bun run scripts/service.ts status
@@ -34,10 +36,12 @@ import { match } from "@onrails/pattern";
 import {
   $,
   err,
+  errAsync,
   match as foldResult,
   fromResult,
   map,
   ok,
+  okAsync,
   type Result,
   type ResultAsync,
   tryAsync,
@@ -269,11 +273,29 @@ const install = (skipBuild: boolean): void => {
   linkCli();
 };
 
+const BUN_GLOBAL_BIN = join(
+  process.env.BUN_INSTALL || join(HOME, ".bun"),
+  "bin",
+);
+
 /** Puts `renkonos` on PATH (~/.bun/bin) for this checkout; best effort. */
 const linkCli = (): void =>
   foldResult(
     capture([BUN_BIN, "link", "--cwd", join(REPO, "packages/cli")]),
-    () => console.log("linked the renkonos CLI (~/.bun/bin/renkonos)"),
+    () => {
+      console.log(
+        `linked the renkonos CLI (${join(BUN_GLOBAL_BIN, "renkonos")})`,
+      );
+      // bun link succeeds even when its bin dir is off PATH (distro/Homebrew Bun).
+      const onPath = (process.env.PATH ?? "")
+        .split(":")
+        .includes(BUN_GLOBAL_BIN);
+      if (!onPath) {
+        console.warn(
+          `${BUN_GLOBAL_BIN} is not on PATH; add to your shell profile: export PATH="${BUN_GLOBAL_BIN}:$PATH"`,
+        );
+      }
+    },
     (error) =>
       console.warn(`could not link the renkonos CLI: ${error.message}`),
   );
@@ -613,6 +635,10 @@ export type LinuxServiceSpec = {
   readonly env: Readonly<Record<string, string>>;
   /** Keys copied from `.env.prod` for this service only (server-side secrets). */
   readonly extraProdKeys?: readonly string[];
+  /** Unit env without `.env.prod` (a local install); absent = prod host only. */
+  readonly localEnv?: Readonly<Record<string, string>>;
+  /** Any HTTP answer here means the local service is up (auth redirects count). */
+  readonly localHealthUrl?: string;
 };
 
 const PROD_CHECKOUT = "/opt/renkonos";
@@ -632,6 +658,8 @@ export const LINUX_SERVICES: readonly LinuxServiceSpec[] = [
       RENKONOS_DOCKER_COMPOSE_FILE: "iac/docker-compose.prod-gpu.yml",
       COMPOSE_ENV_FILES: ".env.prod",
     },
+    localEnv: { PORT: "4860", HOST: "127.0.0.1" },
+    localHealthUrl: "http://127.0.0.1:4860/",
   },
   {
     name: "mcp-server",
@@ -640,6 +668,12 @@ export const LINUX_SERVICES: readonly LinuxServiceSpec[] = [
     cpus: 4,
     memory: "4G",
     env: { TRANSPORT: "sse", MCP_BIND_HOST: "0.0.0.0", RENKONOS_PORT: "4861" },
+    localEnv: {
+      TRANSPORT: "sse",
+      MCP_BIND_HOST: "127.0.0.1",
+      RENKONOS_PORT: "4861",
+    },
+    localHealthUrl: "http://127.0.0.1:4861/mcp",
   },
   {
     name: "web-extractor",
@@ -657,6 +691,7 @@ export const LINUX_SERVICES: readonly LinuxServiceSpec[] = [
     cpus: 16,
     memory: "16G",
     env: {},
+    localEnv: {},
   },
 ];
 
@@ -670,13 +705,34 @@ export const NATIVE_HOME = join(XDG_DATA, "renkonos");
 const systemctl = (...args: readonly string[]): Result<void, Error> =>
   runCmd(["systemctl", "--user", ...args]);
 
+const PROD_ENV_FILE = join(REPO, ".env.prod");
+
+/** `.env.prod` text that opts this host into native prod (as prod-deploy.sh reads it). */
+export const pinsNativeRuntime = (envProd: string): boolean =>
+  /^\s*(?:export\s+)?RENKONOS_RUNTIME=(["']?)native\1\s*$/m.test(envProd);
+
+/**
+ * The prod host pins `RENKONOS_RUNTIME=native` in `.env.prod`. Anywhere else,
+ * including a dev checkout that keeps a `.env.prod` for deploys, the units
+ * read the checkout's `.env`.
+ */
+const isProdHost = (): boolean =>
+  existsSync(PROD_ENV_FILE) &&
+  pinsNativeRuntime(readFileSync(PROD_ENV_FILE, "utf8"));
+
+/** The services a host runs; a local install skips the prod-only ones. */
+export const linuxServicesFor = (
+  prodHost: boolean,
+): readonly LinuxServiceSpec[] =>
+  prodHost ? LINUX_SERVICES : LINUX_SERVICES.filter((s) => s.localEnv);
+
 const selectLinux = (
   names: readonly string[],
 ): Result<readonly LinuxServiceSpec[], Error> =>
-  selectByName(LINUX_SERVICES, names);
+  selectByName(linuxServicesFor(isProdHost()), names);
 
 const readProdEnv = (): ResultAsync<Record<string, string>, Error> =>
-  tryAsync(parseEnv(join(REPO, ".env.prod")));
+  tryAsync(parseEnv(PROD_ENV_FILE));
 
 /** Short HEAD sha, as the Dagger build passes it; "unknown" outside git. */
 const gitSha = (): string => {
@@ -697,19 +753,41 @@ const nativeEnvOf = (
     GIT_SHA: gitSha(),
   }));
 
-/** Env file (secrets, 0600) + unit file for one service. */
+type Env = Readonly<Record<string, string>>;
+
+/** What one unit gets: its env file (secrets, 0600) and its inline env. */
+export type LinuxServiceEnv = { readonly file: Env; readonly unit: Env };
+export type LinuxEnvPlan = (spec: LinuxServiceSpec) => LinuxServiceEnv;
+
+const prodEnvPlan = (prod: Env): Result<LinuxEnvPlan, Error> =>
+  map(nativeEnvOf(prod), (base) => (spec: LinuxServiceSpec) => ({
+    file: {
+      ...base,
+      ...Object.fromEntries(
+        (spec.extraProdKeys ?? []).map((key) => [key, prod[key] ?? ""]),
+      ),
+    },
+    unit: spec.env,
+  }));
+
+/** Bun loads `.env` from the unit's WorkingDirectory, as under launchd. */
+export const localEnvPlan: LinuxEnvPlan = (spec) => ({
+  file: { NODE_ENV: "production" },
+  unit: spec.localEnv ?? {},
+});
+
+const readEnvPlan = (): ResultAsync<LinuxEnvPlan, Error> =>
+  isProdHost()
+    ? readProdEnv().andThen((prod) => fromResult(prodEnvPlan(prod)))
+    : okAsync(localEnvPlan);
+
+/** Env file + unit file for one service. */
 const writeLinuxService = (
   spec: LinuxServiceSpec,
-  base: Readonly<Record<string, string>>,
-  prod: Readonly<Record<string, string>>,
+  env: LinuxServiceEnv,
 ): void => {
-  const extras = Object.fromEntries(
-    (spec.extraProdKeys ?? []).map((key) => [key, prod[key] ?? ""]),
-  );
   const envFile = join(ENV_DIR, `${spec.name}.env`);
-  writeFileSync(envFile, renderEnvFile({ ...base, ...extras }), {
-    mode: 0o600,
-  });
+  writeFileSync(envFile, renderEnvFile(env.file), { mode: 0o600 });
   chmodSync(envFile, 0o600);
   writeFileSync(
     join(UNIT_DIR, unitName(spec.name)),
@@ -719,7 +797,7 @@ const writeLinuxService = (
       args: [BUN_BIN, "run", spec.script],
       workingDir: REPO,
       envFile,
-      env: spec.env,
+      env: env.unit,
       cpus: spec.cpus,
       memory: spec.memory,
     }),
@@ -730,11 +808,10 @@ const installLinux = (
   skipBuild: boolean,
   names: readonly string[],
 ): ResultAsync<void, Error> =>
-  readProdEnv().andThen((prod) =>
+  readEnvPlan().andThen((envFor) =>
     fromResult(
       tryGen(() => {
         const services = $(selectLinux(names));
-        const base = $(nativeEnvOf(prod));
         if (!skipBuild && services.some((s) => s.name === "dashboard")) {
           $(buildDashboard());
         }
@@ -744,7 +821,7 @@ const installLinux = (
               mkdirSync(dir, { recursive: true });
             }
             chmodSync(ENV_DIR, 0o700);
-            for (const spec of services) writeLinuxService(spec, base, prod);
+            for (const spec of services) writeLinuxService(spec, envFor(spec));
           }),
         );
         const units = services.map((s) => unitName(s.name));
@@ -752,6 +829,7 @@ const installLinux = (
         $(systemctl("enable", ...units));
         $(systemctl("restart", ...units));
         for (const unit of units) console.log(`started ${unit}`);
+        linkCli();
         return ok(undefined);
       }),
     ),
@@ -771,18 +849,95 @@ const deployLinux = (): Result<void, Error> =>
     return restartLinux(["dashboard"]);
   });
 
-/** Runs the DB migration against the host-published postgres. */
+const MIGRATE_CMD = [BUN_BIN, "run", "packages/storage/scripts/migrate.ts"];
+
+/** Migrates the host-published postgres (prod) or `.env`'s DATABASE_URL. */
 const migrateLinux = (): ResultAsync<void, Error> =>
+  isProdHost() ? migrateProd() : fromResult(runCmd(MIGRATE_CMD));
+
+const migrateProd = (): ResultAsync<void, Error> =>
   readProdEnv().andThen((prod) =>
-    fromResult(
-      tryGen(() =>
-        runCmd(
-          [BUN_BIN, "run", "packages/storage/scripts/migrate.ts"],
-          $(nativeEnvOf(prod)),
-        ),
-      ),
-    ),
+    fromResult(tryGen(() => runCmd(MIGRATE_CMD, $(nativeEnvOf(prod))))),
   );
+
+const unitActive = (spec: LinuxServiceSpec): boolean =>
+  Bun.spawnSync([
+    "systemctl",
+    "--user",
+    "is-active",
+    "--quiet",
+    unitName(spec.name),
+  ]).exitCode === 0;
+
+const linuxHealthy = async (spec: LinuxServiceSpec): Promise<boolean> =>
+  unitActive(spec) &&
+  (spec.localHealthUrl ? answers(spec.localHealthUrl) : true);
+
+/** Polls each local service until it answers; Err names the ones that never did. */
+const waitHealthyLinux = (
+  specs: readonly LinuxServiceSpec[],
+): ResultAsync<void, Error> =>
+  tryAsync(async () => {
+    const deadline = Date.now() + HEALTH_TIMEOUT_MS;
+    let pending = specs;
+    while (pending.length > 0 && Date.now() < deadline) {
+      const checks = await Promise.all(pending.map(linuxHealthy));
+      pending = pending.filter((_, i) => !checks[i]);
+      if (pending.length > 0) await Bun.sleep(1000);
+    }
+    if (pending.length > 0) {
+      const down = pending.map((s) => s.name);
+      throw new Error(
+        `not healthy after ${HEALTH_TIMEOUT_MS / 1000}s: ${down.join(", ")} ` +
+          "(logs: journalctl --user -u renkonos-<name>)",
+      );
+    }
+    console.log(`healthy: ${specs.map((s) => s.name).join(", ")}`);
+  });
+
+/**
+ * A local Linux install has no deployed-ref tracking yet, so every sync
+ * deploys everything. shortcut: full deploy, port planSync if it gets slow.
+ */
+const syncLinux = (dryRun: boolean): ResultAsync<void, Error> => {
+  if (isProdHost()) {
+    return errAsync(
+      new Error("prod host: deploy with ./scripts/prod-deploy.sh deploy"),
+    );
+  }
+  const specs = linuxServicesFor(false);
+  const plan = {
+    install: true,
+    migrate: true,
+    build: true,
+    restart: specs.map((s) => s.name),
+  };
+  console.log(`sync: ${describePlan(plan)}`);
+  if (dryRun) return okAsync(undefined);
+  return fromResult(
+    tryGen(() => {
+      $(trySync(guardPostgres));
+      return runCmd([BUN_BIN, "install"]);
+    }),
+  )
+    .andThen(migrateLinux)
+    .andThen(() =>
+      fromResult(
+        tryGen(() => {
+          $(buildDashboard());
+          return restartLinux([]);
+        }),
+      ),
+    )
+    .andThen(() => waitHealthyLinux(specs));
+};
+
+/** Same as macOS: fast-forward, then sync. */
+const updateLinux = (dryRun: boolean): ResultAsync<void, Error> =>
+  (dryRun || isProdHost()
+    ? okAsync(undefined)
+    : fromResult(runCmd(["git", "pull", "--ff-only"]))
+  ).andThen(() => syncLinux(dryRun));
 
 const uninstallLinux = (): void => {
   const units = LINUX_SERVICES.map((s) => unitName(s.name));
@@ -796,7 +951,7 @@ const uninstallLinux = (): void => {
 };
 
 const statusLinux = (): void => {
-  for (const spec of LINUX_SERVICES) {
+  for (const spec of linuxServicesFor(isProdHost())) {
     const unit = unitName(spec.name);
     const res = Bun.spawnSync(["systemctl", "--user", "is-active", unit]);
     console.log(`${unit}: ${res.stdout.toString().trim() || "unknown"}`);
@@ -857,6 +1012,7 @@ const parseArgs = (argv: readonly string[]): CliArgs => {
 const runLinux = ({
   command,
   skipBuild,
+  dryRun,
   names,
 }: CliArgs): ResultAsync<void, Error> =>
   match(command)
@@ -864,8 +1020,8 @@ const runLinux = ({
     .with("install", () => installLinux(skipBuild, names))
     .with("restart", () => fromResult(restartLinux(names)))
     .with("deploy", () => fromResult(deployLinux()))
-    .with("sync", () => usage())
-    .with("update", () => usage())
+    .with("sync", () => syncLinux(dryRun))
+    .with("update", () => updateLinux(dryRun))
     .with("stop", () =>
       fromResult(
         selectLinux(names).andThen((s) =>

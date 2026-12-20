@@ -36,6 +36,8 @@ describe("performExtraction", () => {
     );
     expect(opts?.think).toBe(false);
     expect(opts?.temperature).toBe(0);
+    // Capped so OpenRouter does not reserve the model's full output budget.
+    expect(opts?.maxTokens).toBe(8192);
     expect(opts?.responseFormat).toBeDefined();
     // No tools slot — tool-incapable models (deepseek-r1) reject the request.
     expect(opts?.tools).toBeUndefined();

@@ -10,7 +10,7 @@ export async function bunVersion(source: Directory): Promise<string> {
   const version = raw.trim();
   if (!version) {
     throw new Error(
-      ".bun-version is empty — expected a Bun version string (e.g. 1.4.0)",
+      ".bun-version is empty — expected a Bun version string (e.g. 1.5.0)",
     );
   }
   return version;

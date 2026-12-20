@@ -5,7 +5,7 @@
  * The skills are agent-facing docs whose whole value is pointing at the right
  * file. Nothing links them to the code they describe, so a rename silently
  * rots them — a whole "Key files" section can miss every path without a single
- * failing test. This pins them to reality at `bun run check` time.
+ * failing test. This pins them to reality at `bun run qa` time.
  *
  * Checked, per skill:
  *   - workspace-relative paths (`packages/…`, `apps/…`, `scripts/…`, …), globs

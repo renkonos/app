@@ -17,14 +17,14 @@ Resolution happens in
 2. **Model id** — first match wins:
    - `settings.agent.completionModel` (explicit agent override; recommended).
    - `settings.inference.<provider>.completionModel`.
-   - Hardcoded provider default.
+   - The `llm_models` catalog default for the provider.
+   - None: chat fails with `no_completion_model`.
 
-Hardcoded defaults today:
-
-| Provider     | Default model            |
-| ------------ | ------------------------ |
-| `ollama`     | `qwen2.5:7b`             |
-| `openrouter` | `openai/gpt-4o-mini`     |
+There is no hardcoded model id. On first boot with an empty catalog,
+`seedLlmCatalogIfEmpty` (`packages/inference/catalog-bootstrap.ts`) discovers
+the provider's models and marks the first tool-calling model, sorted by model
+id, as the default. That pick depends on what happens to be installed, so pin
+`agent.completionModel` in `settings.json`.
 
 If the resolved model id appears in `KNOWN_BAD_TOOL_CALLING_MODELS`, the agent
 logs a `warn` at boot time and continues. We never fail boot — there may be a

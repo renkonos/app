@@ -86,15 +86,15 @@ describe("tls-cert", () => {
   it.each([
     {
       label: "lan hostname crt",
-      host: "ai.local",
+      host: "renkonos.local",
       ext: "crt" as const,
-      expected: "ai.local-ca.crt",
+      expected: "renkonos.local-ca.crt",
     },
     {
       label: "lan hostname mobileconfig",
-      host: "AI.Local",
+      host: "Renkonos.Local",
       ext: "mobileconfig" as const,
-      expected: "ai.local-ca.mobileconfig",
+      expected: "renkonos.local-ca.mobileconfig",
     },
     {
       label: "unsafe chars stripped",
@@ -119,20 +119,20 @@ describe("tls-cert", () => {
     const first = buildAppleMobileConfig({
       derBase64: parsed.value.derBase64,
       fingerprintSha256: parsed.value.fingerprintSha256,
-      host: "ai.local",
+      host: "renkonos.local",
       displayName: "Caddy & <Local> CA",
     });
     const second = buildAppleMobileConfig({
       derBase64: parsed.value.derBase64,
       fingerprintSha256: parsed.value.fingerprintSha256,
-      host: "ai.local",
+      host: "renkonos.local",
       displayName: "Caddy & <Local> CA",
     });
 
     expect(first).toBe(second);
     expect(first).toContain("<string>com.apple.security.root</string>");
     expect(first).toContain("<string>Caddy &amp; &lt;Local&gt; CA</string>");
-    expect(first).toContain("<string>ai.local-ca.crt</string>");
+    expect(first).toContain("<string>renkonos.local-ca.crt</string>");
     expect(first).toContain(parsed.value.derBase64.slice(0, 32));
   });
 });

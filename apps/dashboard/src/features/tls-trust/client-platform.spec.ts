@@ -58,19 +58,19 @@ describe("client-platform", () => {
   });
 
   it("builds plain-HTTP onboarding URLs and HTTPS target from origin", () => {
-    const urls = buildTrustUrls("https://ai.local");
+    const urls = buildTrustUrls("https://renkonos.local");
     expect(urls).toEqual({
-      host: "ai.local",
-      httpTrustUrl: "http://ai.local/trust",
-      httpCrtUrl: "http://ai.local/api/tls/ca.crt",
-      httpMobileconfigUrl: "http://ai.local/api/tls/ca.mobileconfig",
-      httpsHomeUrl: "https://ai.local/",
+      host: "renkonos.local",
+      httpTrustUrl: "http://renkonos.local/trust",
+      httpCrtUrl: "http://renkonos.local/api/tls/ca.crt",
+      httpMobileconfigUrl: "http://renkonos.local/api/tls/ca.mobileconfig",
+      httpsHomeUrl: "https://renkonos.local/",
     });
   });
 
   it("builds OS install commands pointing at the HTTP cert endpoint", () => {
-    const cmds = buildInstallCommands(buildTrustUrls("https://ai.local"));
-    expect(cmds.macos).toContain("http://ai.local/api/tls/ca.crt");
+    const cmds = buildInstallCommands(buildTrustUrls("https://renkonos.local"));
+    expect(cmds.macos).toContain("http://renkonos.local/api/tls/ca.crt");
     expect(cmds.macos).toContain("security add-trusted-cert");
     expect(cmds.windows).toContain("certutil -addstore");
     expect(cmds.linuxFedora).toContain("update-ca-trust");

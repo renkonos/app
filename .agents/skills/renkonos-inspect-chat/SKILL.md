@@ -21,7 +21,7 @@ bun cli inspect-chat <conversationId | dashboard chat URL> [flags]
 ```
 
 Accepts either a bare conversation UUID or a full URL like
-`http://ai.local:4860/w/<workspaceId>/chat?conversation=<id>` — paste the URL
+`https://renkonos.local/w/<workspaceId>/chat?conversation=<id>` — paste the URL
 straight from the user, no need to extract the id by hand.
 
 Flags:
@@ -49,7 +49,7 @@ that (deploy dir, compose file, `--env-file`) so it's one line:
 ```
 
 It ssh's to `Host renkonos` (override with `RENKONOS_PROD_HOST`), so
-`~/.ssh/config` needs that entry pointed at the box — `ai.local` resolves via
+`~/.ssh/config` needs that entry pointed at the box — `renkonos.local` resolves via
 mDNS/avahi, the LAN IP works too. Nothing about the script itself changes,
 only where it runs.
 

@@ -1,8 +1,9 @@
 {
   "targets": {
-    "check": {
+    "qa": {
       "root": [
         "lint",
+        "typecheck:root",
         "check:skills",
         "check:server-fns",
         "themes:a11y",
@@ -10,9 +11,10 @@
       ],
       "package": "typecheck"
     },
-    "check:full": {
+    "qa:full": {
       "root": [
         "lint",
+        "typecheck:root",
         "check:skills",
         "check:server-fns",
         "themes:a11y",

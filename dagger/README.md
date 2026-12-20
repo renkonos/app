@@ -225,7 +225,7 @@ Runtime secrets (postgres password, API keys) are managed separately:
 - `.env.prod` file in systemd service (mode 600, owner-only read)
 - Passed to containers via `EnvironmentFile=` (not baked into image)
 
-See `docs/PROD_DEPLOYMENT.md` § 6.2 for details.
+See `docs/PROD_DEPLOYMENT.md` § 5.2 for details.
 
 ---
 

@@ -94,6 +94,6 @@
     "test": "bun test src",
     "test:unit": "bun test src",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   }
 }

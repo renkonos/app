@@ -395,6 +395,15 @@ export const WIZARD_RUN: readonly WizardEntry[] = [
     prompt: "How do you want to run RenkonOS?",
     answer: "Always-on background services (macOS LaunchAgents)",
   },
+  {
+    kind: "ask",
+    prompt: "Install chrome-headless-shell for the browser_run tool now?",
+    answer: "Yes",
+  },
+  {
+    kind: "task",
+    text: "chrome-headless-shell installed: ~/.renkonos/browsers/chrome-headless-shell",
+  },
   { kind: "task", text: "Postgres running & migrated" },
   { kind: "log", text: "Background services installed and running" },
 ];
@@ -421,6 +430,16 @@ export const DOCTOR_RUN: readonly DoctorCheck[] = [
   { status: "pass", name: "ffmpeg", message: "8.1.1" },
   { status: "pass", name: "Environment Config", message: ".env" },
   {
+    status: "pass",
+    name: "Shell Env Overrides",
+    message: "none (shell agrees with .env)",
+  },
+  {
+    status: "pass",
+    name: "Dependencies",
+    message: "node_modules matches every package.json",
+  },
+  {
     status: "fail",
     name: "Postgres Connection",
     message: "Nothing is listening at localhost:5433/postgres",
@@ -435,9 +454,16 @@ export const DOCTOR_RUN: readonly DoctorCheck[] = [
     fix: "ollama pull bge-m3:latest",
   },
   { status: "pass", name: "MCP API Key", message: "set" },
+  {
+    status: "pass",
+    name: "Browser (belt)",
+    message: "belt-webdriver 0.19.0, default browser launches",
+  },
 ];
 
 export const DOCTOR_SKIPPED: readonly string[] = [
+  "Background Services",
+  "Caddy HTTPS",
   "Fallback Metrics",
   ".env.prod Permissions",
   "Browser Sidecar Auth",

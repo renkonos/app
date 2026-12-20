@@ -112,9 +112,6 @@ net.core.wmem_max = 134217728
 net.ipv4.tcp_rmem = 4096 87380 134217728
 net.ipv4.tcp_wmem = 4096 65536 134217728
 
-# IOMMU (if using vt-d/AMD-Vi for passthrough GPU, usually not needed for direct bind)
-iommu.passthrough=1
-
 # Hugepages (optional, for large ML models)
 vm.nr_hugepages = 1024
 EOF
@@ -279,9 +276,6 @@ The `renkonos-health.timer` runs the one-shot `renkonos-health.service` every mi
 ```bash
 # Watch health checks
 sudo journalctl -u renkonos-health -f
-
-# Prometheus metrics (optional, add to docker-compose):
-# docker run -d -p 9090:9090 --name prometheus ...
 ```
 
 ### 3.2 Scheduled Backups
@@ -323,20 +317,25 @@ just prod-prune
 
 ### 3.4 Self-Hosted CI Runner (optional)
 
-`iac/systemd/renkonos-runner.service` + `scripts/runner.sh` run a containerised GitHub Actions runner that serves only the image-build jobs, so Dagger's layer cache survives between CI runs instead of rebuilding the torch sidecars from scratch every time. It is **not** part of the stack — nothing here depends on it, and CI stays on GitHub-hosted runners until the repo variable `RENKONOS_BUILD_RUNNER` is set. It does mount the docker socket, which makes it root-equivalent on this box; read `docs/SELF_HOSTED_RUNNER.md` before adopting it, and size `RENKONOS_RUNNER_MEMORY`/`RENKONOS_RUNNER_CPUS` to fit inside the headroom `renkonos.service` leaves. `renkonos-health.service` pages if the unit is enabled but the container isn't running.
+A containerised GitHub Actions runner for the image-build jobs. It is not part
+of the stack and mounts the docker socket. See
+[`SELF_HOSTED_RUNNER.md`](SELF_HOSTED_RUNNER.md) before adopting it.
 
 ### 3.5 Updates & Deployments
 
 ```bash
-# Rebuild the image from the current checkout
-/opt/renkonos/scripts/prod-deploy.sh build
-
-# Restart the stack on the new image (downtime ~30s)
-/opt/renkonos/scripts/prod-deploy.sh up
-
-# Check deployment status
-/opt/renkonos/scripts/prod-deploy.sh status
+cd /opt/renkonos
+git fetch origin && git merge --ff-only origin/main
+PROD_COMPOSE_FILE=iac/docker-compose.prod-gpu.yml ./scripts/prod-deploy.sh deploy [svc...]
+./scripts/prod-deploy.sh status
 ```
+
+`deploy` branches on `RENKONOS_RUNTIME` in `.env.prod`. With `docker` (the
+default), it builds the app image and recreates the app containers. With
+`native`, it runs `bun install`, the dashboard build, the migrations and a
+`systemd --user` restart; see
+[`INSTALL.md`](INSTALL.md#linux-prod-host-native-bun-services-systemd---user).
+Postgres, Ollama and the sidecars are not restarted.
 
 ### 3.6 Local push-button deployment
 
@@ -347,7 +346,7 @@ the local check gate and the host's own Dagger cache:
 just prod-deploy-remote
 ```
 
-The default host is `ai.local`; override it with
+The default host is `renkonos.local`; override it with
 `RENKONOS_PROD_HOST=<ssh-host>`. A service can be scoped when only the
 dashboard changed:
 
@@ -394,31 +393,17 @@ OLLAMA_KEEP_ALIVE=-1
 
 ### 4.2 Database Tuning
 
-Current `postgres` settings in `iac/docker-compose.prod.yml`:
+Current `postgres` settings in `iac/docker-compose.prod-gpu.yml`:
 - `shared_buffers=24GB` (25% of 96GB RAM)
 - `effective_cache_size=72GB` (75% of total)
-- `work_mem=96MB` (96GB / 1024 cores)
+- `work_mem=96MB`
 - `max_parallel_workers=16`
 
 Adjust if:
 - Slow queries: increase `work_mem` → `256MB`
 - Memory pressure: reduce `shared_buffers` → `16GB`
 
-### 4.3 CPU Pinning (Optional)
-
-For deterministic performance, pin services to CPU cores:
-
-```yaml
-# In iac/docker-compose.prod.yml
-services:
-  ollama:
-    cpuset: "0-15"  # Pins to cores 0-15
-  
-  extraction-sidecar:
-    cpuset: "16-35" # Pins to cores 16-35
-```
-
-### 4.4 Extraction Sidecar Readiness and Memory
+### 4.3 Extraction Sidecar Readiness and Memory
 
 The GLiNER + GLiREL extraction sidecar peaks around 4 GB while loading its
 models. The GPU Compose profile limits it to 8 GB and reserves 4 GB; retain
@@ -437,7 +422,7 @@ The first readiness request loads both models; subsequent extraction requests
 should be measured only after it succeeds. Inside Compose, the application URL
 is `http://extraction-sidecar:80`; `localhost:8086` is the host-published URL.
 
-### 4.5 GPU Utilization Monitoring
+### 4.4 GPU Utilization Monitoring
 
 ```bash
 # Real-time GPU memory + utilization
@@ -449,33 +434,9 @@ docker compose -f iac/docker-compose.prod-gpu.yml logs ollama | grep -i "gpu\|me
 
 ---
 
-## 5. Scaling Considerations
+## 5. Security Hardening
 
-### Single-Host Ceiling
-- **Concurrent users:** ~100 (bound by dashboard + inference latency)
-- **Ingestion throughput:** ~10k docs/hour (limited by extraction sidecar + GPU inference)
-- **QPS:** ~50 search queries/sec
-
-### When to Scale
-- Multi-node: Use Kubernetes (helm chart recommended)
-- High availability: Docker Swarm or K8s with replicas + load balancer
-- Dedicated GPU: Move Ollama to separate machine
-
-### Helm Chart (Future)
-```bash
-# Quick K8s deployment (when ready)
-helm repo add renkonos https://charts.renkonos.io
-helm install renkonos renkonos/renkonos \
-  --set ingress.enabled=true \
-  --set gpu.enabled=true \
-  --set postgres.persistence.size=100Gi
-```
-
----
-
-## 6. Security Hardening
-
-### 6.1 Firewall
+### 5.1 Firewall
 
 ```bash
 # Allow only necessary ports
@@ -490,42 +451,75 @@ sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address
 sudo firewall-cmd --reload
 ```
 
-### 6.2 Secrets Management
+### 5.2 Secrets Management
 
-```bash
-# Never commit .env.prod to git
-echo ".env.prod" >> .gitignore
+Runtime secrets (Postgres password, API keys) live only in
+`/opt/renkonos/.env.prod`, which git ignores. It must be mode 600 or 400 and
+owned by the deploying user: `prod-deploy.sh` refuses to run otherwise. Nothing
+bakes secrets into an image. Containers get them through `--env-file`, and
+native units through mode-600 files in `~/.config/renkonos/`.
 
-# Use HashiCorp Vault or 1Password for secrets
-# Example: 1Password CLI
-eval $(op signin)
-op run -- systemctl restart renkonos
+### 5.3 LAN HTTPS with Caddy (`tls internal`)
 
-# Or use Docker Secrets (Swarm mode)
-```
+The GPU host serves the dashboard on the LAN through a host Caddy, not
+through compose. Its config is host state, not part of the repo:
 
-### 6.3 TLS/SSL
+- **Unit:** `caddy-openwebui.service` runs `/etc/caddy/Caddyfile`. The stock
+  `caddy.service` is disabled, so `systemctl reload caddy` fails with
+  "not active". Reload the unit that runs:
 
-```bash
-# Add to iac/docker-compose.prod.yml for dashboard:
-services:
-  dashboard:
-    environment:
-      HTTPS_CERT: /run/secrets/cert.pem
-      HTTPS_KEY: /run/secrets/key.pem
-    # Use Let's Encrypt + certbot for auto-renewal
-```
+  ```bash
+  sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  sudo systemctl reload caddy-openwebui.service
+  ```
 
-### 6.4 API Rate Limiting
+- **Sites:** the `https://renkonos.local` site block proxies to the
+  dashboard on `127.0.0.1:4860`. The `http://renkonos.local` block proxies
+  only `/trust`, `/api/tls/*` and their assets, and redirects the rest to
+  HTTPS. A healthy host answers `307` (to `/login`) on `/`.
+- **Dashboard drop-in:** `~/.config/systemd/user/renkonos-dashboard.service.d/https.conf`
+  binds the dashboard to `127.0.0.1`, sets `RENKONOS_SECURE_COOKIES=1`, and
+  points `RENKONOS_TLS_CA_CERT_PATH` at Caddy's root CA, copied to
+  `/etc/pki/ca-trust/source/anchors/caddy-local-root.crt`.
+- **`renkonos.local` alias:** avahi publishes only `<hostname>.local`.
+  `renkonos-mdns.service` (a system unit) publishes the alias to the host's
+  current IPv4 address, which it looks up when it starts. After a DHCP
+  change, run `sudo systemctl restart renkonos-mdns.service`. Check the alias
+  with `avahi-resolve -4 -n renkonos.local`.
 
-```bash
-# Consider Nginx reverse proxy for dashboard (limit by IP)
-# docker run -d -p 80:80 -p 443:443 -v /etc/nginx/conf.d:/etc/nginx/conf.d nginx
-```
+  ```ini
+  # /etc/systemd/system/renkonos-mdns.service
+  [Unit]
+  Description=Publish renkonos.local over mDNS
+  After=avahi-daemon.service network-online.target
+  Requires=avahi-daemon.service
+  Wants=network-online.target
+
+  [Service]
+  ExecStart=/bin/sh -c 'exec /usr/bin/avahi-publish -a -R renkonos.local "$(/usr/bin/avahi-resolve -4 -n "$(hostname).local" | cut -f2)"'
+  Restart=on-failure
+  RestartSec=5
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+
+  To add another name, publish it the same way and add it to both site
+  blocks in the Caddyfile (for example `renkonos.lan` behind local DNS).
+
+**Trusting the certificates.** Caddy issues each name a short-lived
+certificate from its local CA and renews it. A device trusts every name once it
+trusts the CA root. On the device, open `http://renkonos.local/trust`: the
+dashboard serves the root (`/api/tls/ca.crt`, plus a `.mobileconfig` for
+Apple devices) with steps for each platform and a QR code. Firefox keeps its
+own store, so import the root there too.
+
+Check from a client with `curl -sS -o /dev/null -w '%{http_code}\n'
+https://renkonos.local/` (no `-k`). Expect `307`.
 
 ---
 
-## 7. Troubleshooting
+## 6. Troubleshooting
 
 ### Service Won't Start
 ```bash
@@ -578,9 +572,7 @@ curl -X POST http://localhost:11434/api/generate -d '{"model":"mistral:7b-instru
 
 ---
 
-## 8. Monitoring & Alerting (Optional)
-
-### Failure Alerting (webhook)
+## 7. Failure Alerting
 
 `renkonos.service`, `renkonos-health.service`, `renkonos-backup.service`, and `renkonos-restore-check.service` all page on failure via `scripts/notify.sh`. To enable it, set in `.env.prod`:
 
@@ -593,39 +585,9 @@ Any endpoint that accepts a plain POST body works — ntfy is just the zero-setu
 
 `iac/systemd/renkonos-alert@.service` is a template unit (the `@`) instantiated on demand by each service's `OnFailure=renkonos-alert@%n.service` — it needs no `systemctl enable` of its own.
 
-### Prometheus + Grafana
-
-```bash
-# Add to iac/docker-compose.prod.yml
-prometheus:
-  image: prom/prometheus:latest
-  ports:
-    - "9090:9090"
-  volumes:
-    - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
-    - renkonos-prometheus:/prometheus
-
-grafana:
-  image: grafana/grafana:latest
-  ports:
-    - "3000:3000"
-  environment:
-    GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
-  volumes:
-    - renkonos-grafana:/var/lib/grafana
-```
-
-### Node Exporter (System Metrics)
-
-```bash
-sudo dnf install -y node_exporter
-sudo systemctl enable --now node_exporter
-# Scrape from :9100/metrics in Prometheus
-```
-
 ---
 
-## 9. Quick Reference
+## 8. Quick Reference
 
 | Task | Command |
 |------|---------|
@@ -635,20 +597,10 @@ sudo systemctl enable --now node_exporter
 | Logs | `sudo journalctl -u renkonos -f` |
 | Status | `sudo systemctl status renkonos` |
 | Health Check | `/opt/renkonos/scripts/health-check.sh` |
-| Deploy | `/opt/renkonos/scripts/prod-deploy.sh build && /opt/renkonos/scripts/prod-deploy.sh up` |
+| Deploy | `PROD_COMPOSE_FILE=iac/docker-compose.prod-gpu.yml /opt/renkonos/scripts/prod-deploy.sh deploy` |
 | Backup | `just prod-backup` |
 | Restore drill | `just prod-restore-check` |
 | Prune disk | `just prod-prune` |
 | Rollback | `pg_restore` a dump (see Emergency Rollback) |
 | GPU Stats | `nvidia-smi dmon -s puco` |
 | Container Logs | `docker compose -f /opt/renkonos/iac/docker-compose.prod-gpu.yml logs <svc>` |
-
----
-
-## Support & Further Reading
-
-- RenkonOS Issues: https://github.com/renkonos/renkonos/issues
-- Docker Compose: https://docs.docker.com/compose/
-- NVIDIA Container Runtime: https://github.com/NVIDIA/nvidia-container-runtime
-- PostgreSQL Tuning: https://wiki.postgresql.org/wiki/Performance_Optimization
-- Ollama: https://github.com/ollama/ollama

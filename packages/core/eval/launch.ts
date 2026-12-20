@@ -42,7 +42,8 @@ export type LongMemEvalArm = z.infer<typeof LongMemEvalArmSchema>;
 
 export const LONGMEMEVAL_ARMS = LongMemEvalArmSchema.options;
 
-const DEFAULT_OPENROUTER_EXTRACTION_MODEL = "google/gemma-4-26b-a4b-it";
+/** Cheap, fast extraction model: the eval default and the wizard's recommendation. */
+export const DEFAULT_OPENROUTER_EXTRACTION_MODEL = "google/gemma-4-26b-a4b-it";
 
 /**
  * When the dashboard/CLI spawns an eval, it sets this to the runner id so

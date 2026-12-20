@@ -12,7 +12,7 @@
     "start": "bun index.ts",
     "test": "bun test",
     "test:unit": "bun test --path-ignore-patterns='**/*.integration.test.ts' --path-ignore-patterns='**/*.smoke.test.ts' --path-ignore-patterns='**/*.e2e.test.ts'",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@modelcontextprotocol/hono": "catalog:",

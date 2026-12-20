@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "bun index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@renkonos/core": "workspace:*",

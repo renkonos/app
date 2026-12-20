@@ -37,3 +37,51 @@ vulnerabilities:
       golang.org/x/net@v0.60.0 (fix is in 0.62.0). Remove once a newer
       docker/compose release ships x/net >= 0.62.0 and dagger/src/index.ts is
       bumped.
+
+  # Go stdlib 1.27.4 (fixed in 1.27.5) and golang.org/x/net 0.60.0 (97044 and
+  # 97047 fixed in 0.64.0). Docker Compose v5.8.1 is the latest upstream release
+  # and still builds with both. The Docker CLI pin moved to 29.10.2 (go1.27.5)
+  # instead. Remove these once a docker/compose release ships go >= 1.27.5 and
+  # x/net >= 0.64.0 and dagger/src/index.ts is bumped.
+  - id: CVE-2026-97044
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) builds with Go stdlib
+      1.27.4 and x/net 0.60.0. No fixed compose release exists yet.
+  - id: CVE-2026-97047
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) builds with Go stdlib
+      1.27.4 and x/net 0.60.0. No fixed compose release exists yet.
+  - id: CVE-2026-97048
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) builds with Go stdlib
+      1.27.4 and x/net 0.60.0. No fixed compose release exists yet.
+  - id: CVE-2026-97049
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) builds with Go stdlib
+      1.27.4 and x/net 0.60.0. No fixed compose release exists yet.
+  - id: CVE-2026-97050
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) builds with Go stdlib
+      1.27.4 and x/net 0.60.0. No fixed compose release exists yet.
+  - id: CVE-2026-97053
+    paths:
+      - usr/local/lib/docker/cli-plugins/docker-compose
+    expired_at: 2027-01-31
+    statement: >-
+      Docker Compose v5.8.1 (latest upstream release) builds with Go stdlib
+      1.27.4 and x/net 0.60.0. No fixed compose release exists yet.

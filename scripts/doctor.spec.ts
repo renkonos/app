@@ -13,6 +13,7 @@ import {
   diagnoseDocker,
   diagnosePostgres,
   findMissingDependencies,
+  isPlaceholderApiKey,
   ollamaStartFix,
   type PostgresProbe,
   pendingMigrations,
@@ -281,5 +282,16 @@ describe("findMissingDependencies", () => {
     );
 
     expect(await findMissingDependencies(root)).toEqual(["gone (web)"]);
+  });
+});
+
+describe("isPlaceholderApiKey", () => {
+  test.each([
+    ["change-me", true],
+    ["change-me-api-key", true],
+    ["your-api-key-here-min-32-chars", true],
+    ["3f9c2a7e1b", false],
+  ])("%s → %p", (key, expected) => {
+    expect(isPlaceholderApiKey(key)).toBe(expected);
   });
 });

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { SettingsSchema } from "@renkonos/core";
-import { resetMcpClientRegistry } from "@renkonos/mcp-client";
 
 type FakeToolDef = {
   name: string;
@@ -49,6 +48,9 @@ mock.module("@modelcontextprotocol/client", () => ({
 }));
 
 const { bindMcpTools } = await import("./mcp-tools");
+// Imported after the mock: Bun may re-evaluate `@renkonos/mcp-client` once
+// `Client` is re-mocked, and a static import would reset a stale registry.
+const { resetMcpClientRegistry } = await import("@renkonos/mcp-client");
 
 const config = {
   transport: "stdio" as const,

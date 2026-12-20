@@ -33,9 +33,9 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -55,11 +55,11 @@ jobs:
   # Emits a matrix include list, so the legs that do run keep their existing
   # names and the skipped ones simply don't appear.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     outputs:
       targets: ${{ steps.filter.outputs.targets }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           # Full history: the PR diff below is three-dot, so it needs the merge
           # base with the target branch to exist locally.
@@ -132,7 +132,7 @@ jobs:
     # box is online. These four are the jobs it exists for — a persistent Dagger
     # engine keeps the torch layers between runs, which a hosted runner cannot.
     # See docs/SELF_HOSTED_RUNNER.md.
-    runs-on: ${{ vars.RENKONOS_BUILD_RUNNER && fromJSON(vars.RENKONOS_BUILD_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RENKONOS_BUILD_RUNNER && fromJSON(vars.RENKONOS_BUILD_RUNNER) || 'blacksmith-2vcpu-ubuntu-2604' }}
     strategy:
       # One leg dying shouldn't cancel the rest — a cancelled sibling tells
       # you nothing and costs a full re-run to find out.
