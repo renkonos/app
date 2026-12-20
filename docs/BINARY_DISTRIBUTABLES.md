@@ -63,6 +63,12 @@ Cross-compilation uses `--target`, e.g. `--target=bun-linux-x64`,
   binaries still spawn interpreted `bun extract-cli.ts` children for isolated
   parsing, so PDF ingestion works when Bun + repo/snapshot files are present on
   `PATH`. Fully self-contained compiled PDF extraction needs bundling the worker.
+- **Native addons need every platform installed.** `build-binaries.ts`
+  cross-compiles all targets on one host, and a binary embeds only the native
+  packages that are installed. Install with `bun install --os='*' --cpu='*'`
+  first. The script refuses to build if anydoc's package for a target is
+  missing. v0.2.0 shipped without them, and three of its four builds crashed
+  on boot.
 - **`@napi-rs/canvas` warning.** jsdom logs a harmless "cannot load
   @napi-rs/canvas" on startup; it degrades gracefully (no `<canvas>` support).
 - **migrate + dashboard** need a non-binary distribution (SQL tarball / embed,

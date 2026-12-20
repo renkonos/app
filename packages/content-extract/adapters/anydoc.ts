@@ -1,10 +1,5 @@
-import {
-  type Format,
-  formatFromBytes,
-  formatFromPath,
-  toMarkdownBytes,
-} from "@firecrawl/anydoc";
-import { fromPromise } from "@onrails/result";
+import type { Format } from "@firecrawl/anydoc";
+import { errAsync, fromPromise, isOk, trySync } from "@onrails/result";
 import {
   ExtractError,
   type ExtractInput,
@@ -36,14 +31,37 @@ const SUPPORTED: ReadonlySet<string> = new Set([
   "epub",
 ]);
 
+type Anydoc = typeof import("@firecrawl/anydoc");
+
+let anydoc: Anydoc | null | undefined;
+
+/**
+ * Loads anydoc on first use, not at import. It is a native addon: a binary
+ * built without this platform's binding would otherwise crash on boot. When
+ * the binding is missing, this adapter declines every file instead.
+ */
+function loadAnydoc(): Anydoc | null {
+  if (anydoc !== undefined) return anydoc;
+  const loaded = trySync((): Anydoc => require("@firecrawl/anydoc"));
+  if (!isOk(loaded)) {
+    console.warn(
+      `anydoc unavailable, office formats disabled: ${loaded.error.message}`,
+    );
+  }
+  anydoc = isOk(loaded) ? loaded.value : null;
+  return anydoc;
+}
+
 /**
  * Bytes first (anydoc sniffs OLE stream names / ZIP mimetypes, so a mislabelled
  * upload still converts), extension second for the signature-less formats.
  */
 export function detectAnydocFormat(input: ExtractInput): Format | null {
-  const sniffed = formatFromBytes(input.bytes);
+  const lib = loadAnydoc();
+  if (!lib) return null;
+  const sniffed = lib.formatFromBytes(input.bytes);
   if (sniffed && SUPPORTED.has(sniffed)) return sniffed;
-  const byName = formatFromPath(input.filename);
+  const byName = lib.formatFromPath(input.filename);
   return byName && SUPPORTED.has(byName) ? byName : null;
 }
 
@@ -65,9 +83,18 @@ function toExtractError(cause: unknown, filename: string): ExtractError {
 export const anydocAdapter: ExtractorAdapter = {
   id: "anydoc",
   canHandle: (input) => detectAnydocFormat(input) !== null,
-  extract: (input) =>
-    fromPromise(
-      toMarkdownBytes(input.bytes, detectAnydocFormat(input)),
+  extract: (input) => {
+    const lib = loadAnydoc();
+    if (!lib) {
+      return errAsync(
+        new ExtractError(
+          "unsupported_format",
+          `anydoc is unavailable on this platform, so ${input.filename} cannot be converted`,
+        ),
+      );
+    }
+    return fromPromise(
+      lib.toMarkdownBytes(input.bytes, detectAnydocFormat(input)),
       (cause) => toExtractError(cause, input.filename),
     ).andThen((markdown) =>
       finalize(
@@ -75,5 +102,6 @@ export const anydocAdapter: ExtractorAdapter = {
         "markdown",
         `${input.filename} converted to empty Markdown (it may contain only images — OCR is not supported)`,
       ),
-    ),
+    );
+  },
 };

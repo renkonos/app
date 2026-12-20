@@ -48,14 +48,27 @@ jobs:
         if: steps.version.outputs.new == 'true'
         with:
           bun-version-file: .bun-version
+      # Every platform's optional native packages, not just this runner's:
+      # build-binaries cross-compiles, and a binary embeds only what is installed.
       - if: steps.version.outputs.new == 'true'
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --os='*' --cpu='*'
       # Public users have no belt-fanout, so gate on the sequential chain.
       - if: steps.version.outputs.new == 'true'
         run: bun run qa:sequential
       - name: Build release binaries
         if: steps.version.outputs.new == 'true'
         run: bun run scripts/build-binaries.ts
+      # Boot the binary this runner can execute. Still up after 5s (timeout's
+      # exit 124) means it got past module load, where v0.2.0 crashed.
+      - name: Smoke-run the linux-x64 binary
+        if: steps.version.outputs.new == 'true'
+        env:
+          WEB_EXTRACTOR_TOKEN: smoke
+          PORT: "4899"
+        run: |
+          code=0
+          timeout 5 dist/binaries/linux-x64/renkonos-web-extractor || code=$?
+          [ "$code" -eq 124 ] || { echo "binary exited early ($code)"; exit 1; }
       - name: Package binaries
         if: steps.version.outputs.new == 'true'
         run: |
