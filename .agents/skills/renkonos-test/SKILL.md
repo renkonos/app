@@ -72,7 +72,7 @@ and the check-run annotations alike. Two things get you there:
 
 Tier defaults to `unit`, so bare `bun cli test` is the routine case.
 
-`bun run check` = lint + typecheck + `check:skills` + `themes:a11y` +
+`bun run qa` = lint + typecheck + `check:skills` + `themes:a11y` +
 `test:unit` (the pre-commit gate, no Postgres/Ollama/Tilt) — still the thing
 to run before a commit, since the CLI covers tests only. Pre-push also runs
 `themes:a11y` alone. `bun cli test all` runs the four
@@ -137,14 +137,14 @@ performance results separate.
 ## Choosing the tier
 
 1. **What did the change touch?**
-   - Pure logic / helpers / Zod schemas / types → **unit** (`bun run check`).
+   - Pure logic / helpers / Zod schemas / types → **unit** (`bun run qa`).
    - Repositories, Drizzle queries, migrations, anything hitting the DB → **integration**.
    - Embedding / extraction / inference against a live model → **smoke**.
    - Cross-package flows, MCP transport, graph end-to-end → **e2e**.
    - Dashboard routing, layout, scroll/sidebar behaviour → **browser**.
 2. **Broaden when behavior is shared.** A change to `packages/core`, `packages/storage`
    schema, or search fusion affects downstream — run the next tier up too.
-3. Default for a routine edit: `bun run check`. Escalate deliberately.
+3. Default for a routine edit: `bun run qa`. Escalate deliberately.
 
 ## Verify deps before dep-bound tiers
 

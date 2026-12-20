@@ -56,11 +56,11 @@ Use `bun` for all package management and scripts.
 
 - **Doctor**: `bun run doctor` — check environment health (Docker, Postgres, Ollama)
 - **Install**: `bun install` (uses published `@onrails/*` from npm)
-- **Check**: `bun run check` — lint + per-package typecheck + `check:skills` + `check:server-fns` + `themes:a11y` + `test:unit` (no Postgres/Ollama/Tilt). Runs every gate concurrently via `belt-fanout` (configured in `fanout.json`); add `--compact` for one-line output, `--filter <glob>` to scope to packages, `--since <ref>` for changed packages, `--bail` to stop at the first failure, `--jobs <n>` to change the concurrency cap (defaults to core count). A task that passed before with the same inputs is skipped (`cached <task>`); inputs are its command plus the git-visible files of its package, its workspace deps and the root. Gitignored files (`.env`) and tool versions not pinned in a root file are not inputs, so add `--force` to run every task after changing those. `bun run check:sequential` is the old `&&` chain, for when `belt-fanout` is unavailable or interleaved output gets in the way.
+- **QA**: `bun run qa` — lint + per-package and root typecheck + `check:skills` + `check:server-fns` + `themes:a11y` + `test:unit` (no Postgres/Ollama/Tilt). Runs every gate concurrently via `belt-fanout` (configured in `fanout.json`); add `--compact` for one-line output, `--filter <glob>` to scope to packages, `--since <ref>` for changed packages, `--bail` to stop at the first failure, `--jobs <n>` to change the concurrency cap (defaults to core count). A task that passed before with the same inputs is skipped (`cached <task>`); inputs are its command plus the git-visible files of its package, its workspace deps and the root. Gitignored files (`.env`) and tool versions not pinned in a root file are not inputs, so add `--force` to run every task after changing those. `bun run qa:sequential` is the old `&&` chain, for when `belt-fanout` is unavailable or interleaved output gets in the way.
 - **Tests**: `bun run test` / `test:unit` (`*.spec.ts` only), `bun run test:integration` (DB integration, no Ollama; needs Postgres), `bun run test:smoke` (Ollama smoke; slow), `bun run test:e2e` (graph MCP E2E + eval), `bun run test:all`, `bun run test:coverage`
 - **Lint**: `bun run lint` (Biome)
 - **Format**: `bun run format`
-- **Typecheck**: `bun run typecheck` (per-workspace)
+- **Typecheck**: `bun run typecheck` (per-workspace `bun check`, Bun 1.5 native type checker with tsc-identical errors). `bun run typecheck:root` (plain `bun check` at the root) covers `scripts/` and root `*.ts`. The gate is named `qa` so that root `bun check` runs the type checker, not the gate.
 - **MCP server**: `bun run mcp`
 - **Dashboard**: `just dashboard` (host Vite) or from `apps/dashboard`, `bun run dev` / `build` / `generate`
 
@@ -148,7 +148,7 @@ the `SKILL.md` file directly when its trigger matches.
 | [`renkonos-inspect-chat`](.agents/skills/renkonos-inspect-chat/SKILL.md) | Debugging a dashboard conversation from Postgres |
 
 Skills cite repo paths and root scripts; `bun run check:skills` (part of
-`bun run check`) fails if any citation stops resolving. Keep them accurate when
+`bun run qa`) fails if any citation stops resolving. Keep them accurate when
 renaming files.
 
 ### MCP
@@ -160,3 +160,4 @@ renaming files.
 
 - **Conventional commits**: Use conventional commit messages (e.g. `feat: add artifact search`, `fix: resolve ingestion race`).
 - **Scope**: Optional but encouraged (e.g. `feat(storage): ...`, `fix(mcp): ...`).
+- **Releases**: release-please keeps a release PR open on `main`. Commit types set the version and the public `CHANGELOG.md`: `feat` (minor), `fix`/`perf` (patch), `!` or `BREAKING CHANGE` (minor while below 1.0). Other types stay out of the changelog. Never edit `version` or `CHANGELOG.md` by hand. Merging the release PR starts the `renkonos/app` sync, and the release publishes there after that sync merges.

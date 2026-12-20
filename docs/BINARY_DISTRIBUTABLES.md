@@ -75,4 +75,8 @@ backend apps for linux+darwin × x64+arm64 with the flags above, then attach
 the binaries to the GitHub Release. Keep `dashboard`/`migrate` on the
 container path.
 
-**Status:** wired in `.github/workflows/release.yml` (`bun run build:binaries`).
+**Status:** wired in `.github/workflows/release.yml`. It runs on pushes to
+`main` in `renkonos/app`: when the `package.json` version has no `v<version>`
+tag yet, it builds the binaries and publishes a GitHub Release with the matching
+`CHANGELOG.md` section. release-please sets the version from conventional
+commits (`feat` → minor, `fix` → patch while below 1.0).

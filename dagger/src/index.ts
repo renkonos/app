@@ -75,7 +75,7 @@ const BUILD_ONLY_STORE_GLOBS = [
 // controls (docker-compose.prod*.yml). Version-pinned only, like the runner
 // image's docker CLI download (dagger/src/runner.ts) — no per-asset digest
 // published for either.
-const DOCKER_CLI_VERSION = "29.10.1";
+const DOCKER_CLI_VERSION = "29.10.2";
 const DOCKER_COMPOSE_VERSION = "5.8.1";
 
 @object()

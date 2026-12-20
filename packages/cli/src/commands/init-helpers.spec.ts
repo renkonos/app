@@ -3,6 +3,7 @@ import { isOk } from "@onrails/result";
 import { LlmModelSchema } from "@renkonos/core";
 import {
   buildEnvUpdates,
+  bunGlobalBin,
   createMemoryCatalogSink,
   DEFAULT_DASHBOARD_PORT,
   DEFAULT_DATABASE_URL,
@@ -11,11 +12,14 @@ import {
   type InitPlan,
   isComposePostgres,
   isDotLocalHostname,
+  isOnPath,
   isValidHostname,
   mergeSettingsJson,
   needsHostsEntry,
   parseBrowserInstallPath,
   parseEnvContent,
+  planFromFlags,
+  removeCaddyBlock,
   renderCaddyBlock,
   resolveDashboardUrl,
   toModelOptions,
@@ -128,6 +132,27 @@ describe("env helpers", () => {
     expect(updates.RENKONOS_OPENROUTER_API_KEY).toBe("sk-or-test-key");
     expect(updates.RENKONOS_SECURE_COOKIES).toBe("1");
     expect(updates.RENKONOS_ALLOWED_HOSTS).toBe("existing.lan,renkonos.local");
+  });
+
+  test("buildEnvUpdates reuses a RENKONOS_API_KEY the shell exports", () => {
+    const shell = { RENKONOS_API_KEY: "shell-key" };
+    expect(
+      buildEnvUpdates(basePlan(), {}, () => "new", shell).RENKONOS_API_KEY,
+    ).toBe("shell-key");
+    // A real key in .env wins; a placeholder in the shell is ignored.
+    expect(
+      buildEnvUpdates(
+        basePlan(),
+        { RENKONOS_API_KEY: "file-key" },
+        () => "new",
+        shell,
+      ).RENKONOS_API_KEY,
+    ).toBeUndefined();
+    expect(
+      buildEnvUpdates(basePlan(), {}, () => "new", {
+        RENKONOS_API_KEY: "change-me",
+      }).RENKONOS_API_KEY,
+    ).toBe("new");
   });
 
   test("buildEnvUpdates allows the MCP HTTPS host and keeps loopback", () => {
@@ -243,6 +268,17 @@ describe("Caddy helpers", () => {
     expect(second).not.toContain("renkonos.local {");
   });
 
+  test("removeCaddyBlock drops only the renkonos block", () => {
+    const other = 'other.local {\n\trespond "hi"\n}\n';
+    const block = renderCaddyBlock(
+      basePlan({ httpsMode: "caddy", hostname: "renkonos.lan" }),
+    );
+    expect(removeCaddyBlock(upsertCaddyfile(other, block))).toBe(other);
+    expect(removeCaddyBlock(upsertCaddyfile("", block))).toBe("");
+    // A hand-written Caddyfile without our markers is left alone.
+    expect(removeCaddyBlock(other)).toBeNull();
+  });
+
   test("resolveDashboardUrl returns https for caddy mode and http otherwise", () => {
     expect(
       resolveDashboardUrl(
@@ -328,6 +364,18 @@ describe("live model discovery helpers", () => {
     ]);
     expect(embeddings[0]?.hint).toContain("compatible");
     expect(embeddings[2]?.hint).toContain("mismatch");
+
+    const recommended = toModelOptions(models, "embedding", "baai/bge-m3");
+    expect(recommended.map((o) => o.value)).toEqual([
+      "baai/bge-m3",
+      "bge-m3:latest",
+      "nomic-embed-text",
+    ]);
+    expect(recommended[0]?.hint).toStartWith("recommended");
+    // An id missing from the catalog leaves the order alone.
+    expect(toModelOptions(models, "embedding", "gone/model")).toEqual(
+      embeddings,
+    );
   });
 });
 
@@ -351,5 +399,87 @@ describe("parseBrowserInstallPath", () => {
     ["", null],
   ])("%j → %j", (output, expected) => {
     expect(parseBrowserInstallPath(output)).toBe(expected);
+  });
+});
+
+describe("bunGlobalBin", () => {
+  test("defaults to ~/.bun/bin and honours BUN_INSTALL", () => {
+    expect(bunGlobalBin(undefined, "/home/a")).toBe("/home/a/.bun/bin");
+    expect(bunGlobalBin("", "/home/a")).toBe("/home/a/.bun/bin");
+    expect(bunGlobalBin("/opt/bun", "/home/a")).toBe("/opt/bun/bin");
+  });
+});
+
+describe("isOnPath", () => {
+  test.each([
+    ["/usr/bin:/home/a/.bun/bin", true],
+    ["/usr/bin:/home/a/.bun/bin/", true],
+    ["/usr/bin:/home/a/.bun/binx", false],
+    ["/usr/bin", false],
+    [undefined, false],
+  ])("%j → %j", (pathVar, expected) => {
+    expect(isOnPath(pathVar, "/home/a/.bun/bin")).toBe(expected);
+  });
+});
+
+describe("planFromFlags", () => {
+  const env = { RENKONOS_OPENROUTER_API_KEY: "sk-or-env" };
+
+  test("defaults to OpenRouter with the recommended models when a key is set", () => {
+    const plan = planFromFlags({}, {}, env);
+    expect(isOk(plan)).toBe(true);
+    if (!isOk(plan)) return;
+    expect(plan.value).toMatchObject({
+      inferenceMode: "openrouter",
+      openrouterApiKey: "sk-or-env",
+      openrouterExtractionModel: "google/gemma-4-26b-a4b-it",
+      openrouterEmbeddingModel: "baai/bge-m3",
+      httpsMode: "none",
+      startDb: true,
+      runMode: "services",
+    });
+  });
+
+  test("keeps the .env key instead of rewriting it", () => {
+    const plan = planFromFlags(
+      {},
+      { RENKONOS_OPENROUTER_API_KEY: "sk-or-env" },
+      env,
+    );
+    expect(isOk(plan) && plan.value.openrouterApiKey).toBeUndefined();
+  });
+
+  test("falls back to Ollama without a key, and honours flags", () => {
+    const plan = planFromFlags(
+      { embeddingModel: "bge-m3:latest", run: "dev", db: false },
+      { RENKONOS_OLLAMA_HOST: "http://gpu:11434" },
+      {},
+    );
+    expect(isOk(plan)).toBe(true);
+    if (!isOk(plan)) return;
+    expect(plan.value).toMatchObject({
+      inferenceMode: "ollama",
+      ollamaHost: "http://gpu:11434",
+      ollamaEmbeddingModel: "bge-m3:latest",
+      runMode: "dev",
+      startDb: false,
+    });
+    expect(plan.value.openrouterApiKey).toBeUndefined();
+  });
+
+  test.each([
+    [{ inference: "openrouter" }, {}, "RENKONOS_OPENROUTER_API_KEY"],
+    [
+      { inference: "hybrid" },
+      { RENKONOS_OPENROUTER_API_KEY: "change-me" },
+      "RENKONOS_OPENROUTER_API_KEY",
+    ],
+    [{ inference: "gpt" }, env, "--inference"],
+    [{ run: "docker" }, env, "--run"],
+  ])("rejects %o", (flags, flagEnv, message) => {
+    const plan = planFromFlags(flags, {}, flagEnv);
+    expect(isOk(plan)).toBe(false);
+    if (isOk(plan)) return;
+    expect(plan.error).toContain(message);
   });
 });

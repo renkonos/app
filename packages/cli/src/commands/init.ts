@@ -2,9 +2,10 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import * as p from "@clack/prompts";
-import { isErr } from "@onrails/result";
+import { isErr, isOk } from "@onrails/result";
 import {
   type BrowserBackend,
+  DEFAULT_OPENROUTER_EXTRACTION_MODEL,
   type LlmModel,
   resolveBrowserBackend,
 } from "@renkonos/core";
@@ -21,6 +22,7 @@ import {
 } from "../lib.ts";
 import {
   buildEnvUpdates,
+  bunGlobalBin,
   createMemoryCatalogSink,
   DEFAULT_DASHBOARD_PORT,
   DEFAULT_DATABASE_URL,
@@ -29,9 +31,11 @@ import {
   type HttpsMode,
   hostsContainsHostname,
   type InferenceSetupMode,
+  type InitFlags,
   type InitPlan,
   isComposePostgres,
   isDotLocalHostname,
+  isOnPath,
   isValidHostname,
   type ModelOption,
   mergeSettingsJson,
@@ -39,6 +43,8 @@ import {
   PLACEHOLDER_SECRETS,
   parseBrowserInstallPath,
   parseEnvContent,
+  planFromFlags,
+  RECOMMENDED_OPENROUTER_EMBEDDING_MODEL,
   type RunMode,
   renderCaddyBlock,
   resolveDashboardUrl,
@@ -229,8 +235,8 @@ async function promptOpenRouterSection(
   // Extraction runs one call per chunk, so a cheap fast model pays off most here.
   const extractionModel = await promptModelChoice(
     "OpenRouter graph-extraction model (runs once per chunk; pick a fast, cheap model — skip to reuse the completion model)",
-    toModelOptions(models, "completion"),
-    "e.g. google/gemini-2.5-flash-lite",
+    toModelOptions(models, "completion", DEFAULT_OPENROUTER_EXTRACTION_MODEL),
+    `e.g. ${DEFAULT_OPENROUTER_EXTRACTION_MODEL}`,
   );
   if (isCancelled(extractionModel)) return extractionModel;
 
@@ -241,7 +247,11 @@ async function promptOpenRouterSection(
     );
     const chosenEmbed = await promptModelChoice(
       "OpenRouter embedding model (pick a 1024-dim model)",
-      toModelOptions(models, "embedding"),
+      toModelOptions(
+        models,
+        "embedding",
+        RECOMMENDED_OPENROUTER_EMBEDDING_MODEL,
+      ),
       "e.g. baai/bge-m3",
     );
     if (isCancelled(chosenEmbed)) return chosenEmbed;
@@ -778,12 +788,20 @@ async function applyDatabaseSetup(
   }
 }
 
+const LINK_CLI_COMMAND = "bun link --cwd packages/cli";
+
 async function applyRunMode(
   root: string,
   plan: InitPlan,
   steps: SetupSteps,
 ): Promise<void> {
   if (plan.runMode !== "services") {
+    // service.ts install links the CLI in services mode; dev mode needs it too.
+    const link = await exec(
+      [process.execPath, "link", "--cwd", join(root, "packages/cli")],
+      { capture: true },
+    );
+    if (!link.ok) steps.failed.push(LINK_CLI_COMMAND);
     steps.todo.push("just dashboard");
     steps.todo.push(
       "bun run ingestion-worker   # in a second terminal when ingesting docs/URLs",
@@ -820,6 +838,7 @@ const asBrowserBackend = (
 async function applyBrowserSetup(
   env: Readonly<Record<string, string>>,
   steps: SetupSteps,
+  interactive: boolean,
 ): Promise<Record<string, string>> {
   const backend = resolveBrowserBackend({
     backend: asBrowserBackend(env.RENKONOS_BROWSER_BACKEND),
@@ -840,10 +859,13 @@ async function applyBrowserSetup(
     dir,
   ];
   const command = `bunx ${args.join(" ")}`;
-  const installNow = await p.confirm({
-    message: "Install chrome-headless-shell for the browser_run tool now?",
-    initialValue: true,
-  });
+  // --yes skips the optional download; the summary lists it as a step.
+  const installNow =
+    interactive &&
+    (await p.confirm({
+      message: "Install chrome-headless-shell for the browser_run tool now?",
+      initialValue: true,
+    }));
   if (isCancelled(installNow) || !installNow) {
     steps.todo.push(`${command}   # then set RENKONOS_BROWSER_EXECUTABLE`);
     return {};
@@ -862,6 +884,22 @@ async function applyBrowserSetup(
   return { RENKONOS_BROWSER_EXECUTABLE: path };
 }
 
+const cliLinked = (steps: SetupSteps): boolean =>
+  !steps.failed.includes("bun run service:install") &&
+  !steps.failed.includes(LINK_CLI_COMMAND);
+
+const cliBin = (): string => bunGlobalBin(process.env.BUN_INSTALL, homedir());
+
+const cliPathStep = (): string =>
+  `Add ${cliBin()} to PATH in your shell profile: export PATH="${cliBin()}:$PATH"`;
+
+/** `bun link` succeeds even when its bin dir is not on PATH (distro/Homebrew Bun). */
+function checkCliOnPath(steps: SetupSteps): void {
+  if (cliLinked(steps) && !isOnPath(process.env.PATH, cliBin())) {
+    steps.todo.push(cliPathStep());
+  }
+}
+
 const indentAll = (list: readonly string[]): string[] =>
   list.map((step) => `  ${step}`);
 
@@ -872,9 +910,8 @@ function printSummary(plan: InitPlan, steps: SetupSteps): string {
     ...(plan.exposeMcpHttps && plan.hostname
       ? [`MCP:       https://mcp.${plan.hostname}/mcp`]
       : []),
-    // service.ts install links the CLI; only claim it when that step ran clean.
-    ...(plan.runMode === "services" &&
-    !steps.failed.includes("bun run service:install")
+    // Only claim the CLI when the step that links it ran clean.
+    ...(cliLinked(steps) && !steps.todo.includes(cliPathStep())
       ? ["CLI:       renkonos (try: renkonos doctor)"]
       : []),
     ...(plan.httpsMode === "caddy"
@@ -923,7 +960,30 @@ function warnShellOverrides(
   );
 }
 
-export async function initCommand(): Promise<InitCommandResult> {
+export type InitOptions = InitFlags & {
+  /** Take answers from flags, env and defaults; never prompt. */
+  yes?: boolean;
+};
+
+/** Keys this run adds that `.env` did not have before. */
+const newKeys = (
+  updates: Readonly<Record<string, string>>,
+  existing: Readonly<Record<string, string>>,
+): Record<string, string> =>
+  Object.fromEntries(Object.entries(updates).filter(([k]) => !(k in existing)));
+
+async function resolvePlan(
+  opts: InitOptions,
+  existingEnv: Readonly<Record<string, string>>,
+): Promise<InitPlan | CancelSignal | string> {
+  if (!opts.yes) return await promptInitPlan(existingEnv);
+  const planned = planFromFlags(opts, existingEnv, process.env);
+  return isOk(planned) ? planned.value : planned.error;
+}
+
+export async function initCommand(
+  opts: InitOptions = {},
+): Promise<InitCommandResult> {
   const root = repoRoot;
   const envPath = join(root, ".env");
   const existingEnvText = await readTextIfExists(envPath);
@@ -940,16 +1000,22 @@ export async function initCommand(): Promise<InitCommandResult> {
   const steps: SetupSteps = { todo: [], failed: [] };
   warnShellOverrides(existingEnv, steps);
 
-  const plan = await promptInitPlan(existingEnv);
+  const plan = await resolvePlan(opts, existingEnv);
+  if (typeof plan === "string") {
+    p.cancel(plan);
+    return { ok: false, error: plan };
+  }
   if (isCancelled(plan)) {
     p.cancel("Setup cancelled.");
     return { ok: false, cancelled: true };
   }
 
   const envUpdates = {
-    ...buildEnvUpdates(plan, existingEnv, randomHexSecret),
-    ...(await applyBrowserSetup(existingEnv, steps)),
+    ...buildEnvUpdates(plan, existingEnv, randomHexSecret, process.env),
+    ...(await applyBrowserSetup(existingEnv, steps, !opts.yes)),
   };
+  // The check above only saw keys .env already had; a fresh install has none.
+  warnShellOverrides(newKeys(envUpdates, existingEnv), steps);
   await Bun.write(envPath, upsertEnvContent(existingEnvText, envUpdates));
   chmodSync(envPath, 0o600);
   p.log.success(`Updated ${envPath}`);
@@ -973,6 +1039,7 @@ export async function initCommand(): Promise<InitCommandResult> {
     await applyCaddySetup(plan, existingEnv, steps);
   }
   await applyRunMode(root, plan, steps);
+  checkCliOnPath(steps);
 
   const dashboardUrl = printSummary(plan, steps);
   return steps.failed.length === 0

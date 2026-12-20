@@ -24,7 +24,7 @@ export const INSTALL_METHODS: readonly InstallMethod[] = [
     summary: `Clones the repository and starts the prebuilt stack with ${COMPOSE_FILE} and ${ENV_TEMPLATE}. Migrations run before services start.`,
     command: `git clone https://github.com/renkonos/app.git renkonos && cd renkonos
 cp ${ENV_TEMPLATE} .env
-# Set POSTGRES_PASSWORD, RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN, and inference settings.
+# Replace every change-me value (openssl rand -hex 32), then set inference.
 
 docker compose -f ${COMPOSE_FILE} up -d`,
     note: "Open source under Apache-2.0. Requires Docker Compose v2.",
@@ -35,14 +35,14 @@ docker compose -f ${COMPOSE_FILE} ps
 # Verify dashboard HTTP status (expect 200)
 curl -s -o /dev/null -w '%{http_code}\\n' http://localhost:4860/
 
-# Verify authenticated MCP endpoint (replace with RENKONOS_API_KEY from .env)
-curl -s -o /dev/null -w '%{http_code}\\n' -H "X-API-Key: <RENKONOS_API_KEY>" http://localhost:4861/mcp`,
+# Verify the MCP server accepts your key (expect 200; a wrong key gives 401)
+curl -s -o /dev/null -w '%{http_code}\\n' -H "X-API-Key: <RENKONOS_API_KEY>" http://localhost:4861/`,
   },
   {
-    id: "source-macos",
-    label: "From source (macOS)",
+    id: "source",
+    label: "From source",
     summary:
-      "Runs the apps natively on Bun as background services, with Postgres in Docker. The setup wizard asks for inference, starts Postgres, installs the services, and links the renkonos command.",
+      "Runs the apps natively on Bun as background services (macOS LaunchAgents or Linux systemd --user), with Postgres in Docker. The setup wizard asks for inference, starts Postgres, installs the services, and links the renkonos command.",
     command: `git clone https://github.com/renkonos/app.git renkonos && cd renkonos
 bun install
 just init

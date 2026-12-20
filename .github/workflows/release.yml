@@ -1,33 +1,63 @@
 name: release
 
+# Public releases live on renkonos/app. Upstream release-please bumps
+# package.json and CHANGELOG.md; when that bump lands here through a sync PR,
+# this tags v<version>, builds the binaries and publishes the release with the
+# matching CHANGELOG section, then publishes the GHCR image. A version that is
+# already tagged is a no-op. Run it by hand with a tag to republish that tag's
+# image (a release whose image job failed).
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)publish the image for, e.g. v0.1.0
+        required: true
 
 permissions:
   contents: write
-  packages: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   binaries:
-    runs-on: ubuntu-latest
+    if: github.repository == 'renkonos/app' && github.event_name == 'push'
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
+        with:
+          fetch-depth: 0
+      - name: version not yet released
+        id: version
+        run: |
+          version="$(jq -r .version package.json)"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already tagged"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: oven-sh/setup-bun@v2
+        if: steps.version.outputs.new == 'true'
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - name: install belt-fanout
-        env:
-          BELT_VERSION: fanout-v0.11.0
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- fanout
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: bun run check
+      - if: steps.version.outputs.new == 'true'
+        run: bun install --frozen-lockfile
+      # Public users have no belt-fanout, so gate on the sequential chain.
+      - if: steps.version.outputs.new == 'true'
+        run: bun run qa:sequential
       - name: Build release binaries
+        if: steps.version.outputs.new == 'true'
         run: bun run scripts/build-binaries.ts
       - name: Package binaries
+        if: steps.version.outputs.new == 'true'
         run: |
           mkdir -p release-assets
           cd dist/binaries
@@ -35,10 +65,57 @@ jobs:
             platform="${dir%/}"
             tar -czf "../../release-assets/renkonos-binaries-${platform}.tar.gz" -C "$dir" .
           done
+      - name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.tag }}
+        run: |
+          awk -v v="${VERSION#v}" '
+            /^## / { if (found) exit; found = $2 == v || index($2, "[" v "]") == 1; next }
+            found
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md || { echo "no CHANGELOG.md section for $VERSION"; exit 1; }
       - name: Create GitHub Release
+        if: steps.version.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          body_path: release-notes.md
           files: release-assets/*
+
+  # Here, not in ci.yml on `push: tags`: the tag above is created with
+  # GITHUB_TOKEN, and events from GITHUB_TOKEN start no other workflow.
+  image:
+    needs: binaries
+    if: >-
+      !cancelled() && github.repository == 'renkonos/app' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (needs.binaries.result == 'success' && needs.binaries.outputs.new == 'true'))
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.binaries.outputs.tag }}
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          ref: ${{ env.TAG }}
+      - name: install dagger
+        run: curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR=/usr/local/bin DAGGER_VERSION=0.21.7 sh
+      - name: publish version, minor, latest and sha tags
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          sha="$(git rev-parse HEAD)"
+          for tag in "$version" "${version%.*}" latest "sha-${sha:0:7}"; do
+            echo "Publishing $IMAGE:$tag"
+            # Dagger builds once (content-addressed); later tags push the same digest.
+            dagger call -m ./dagger prod-image --source=. --git-sha="$sha" \
+              with-registry-auth --address=ghcr.io --username="${{ github.actor }}" --secret=env:GITHUB_TOKEN \
+              publish --address="$IMAGE:$tag"
+          done

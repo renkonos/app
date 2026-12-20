@@ -14,7 +14,7 @@ const INFERENCE_OPTIONS: readonly InferenceOption[] = [
     id: "host-ollama",
     label: "Host Ollama",
     summary:
-      "Default local-first mode. Pull the embedding and completion models on your host; containers reach Ollama via host.docker.internal:11434.",
+      "Default local-first mode. Pull the embedding and completion models on your host; containers reach Ollama via host.docker.internal:11434. On Linux, run Ollama with OLLAMA_HOST=0.0.0.0 so containers can reach it.",
     snippet: `ollama pull bge-m3:latest
 ollama pull gemma4:12b
 # Ensure RENKONOS_OLLAMA_HOST=http://host.docker.internal:11434 in .env`,
@@ -24,8 +24,10 @@ ollama pull gemma4:12b
     label: "Container Ollama",
     summary:
       "Run Ollama alongside the stack using the built-in Compose profile.",
-    snippet: `docker compose -f docker-compose.dist.yml --profile ollama up -d
-# Set RENKONOS_OLLAMA_HOST=http://ollama:11434 in .env`,
+    snippet: `# Set RENKONOS_OLLAMA_HOST=http://ollama:11434 in .env first
+docker compose -f docker-compose.dist.yml --profile ollama up -d
+docker compose -f docker-compose.dist.yml exec ollama ollama pull bge-m3:latest
+docker compose -f docker-compose.dist.yml exec ollama ollama pull gemma4:12b`,
   },
   {
     id: "openrouter",

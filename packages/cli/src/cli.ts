@@ -4,7 +4,7 @@ import { type DeployAction, deployCommand } from "./commands/deploy.ts";
 import { doctorCommand } from "./commands/doctor.ts";
 import { type EvalSuite, evalCommand } from "./commands/eval.ts";
 import { evalHistoryCommand, formatRunLabel } from "./commands/eval-history.ts";
-import { initCommand } from "./commands/init.ts";
+import { type InitOptions, initCommand } from "./commands/init.ts";
 import { inspectChatCommand } from "./commands/inspect-chat.ts";
 import { podcastCommand } from "./commands/podcast.ts";
 import { replayMemoryQueryCommand } from "./commands/replay-memory-query.ts";
@@ -20,6 +20,7 @@ import {
 } from "./commands/stack.ts";
 import { type TestTier, testCommand } from "./commands/test.ts";
 import { traceCommand } from "./commands/trace.ts";
+import { uninstallCommand } from "./commands/uninstall.ts";
 import { bold, green, red } from "./lib.ts";
 
 function finish(ok: boolean, json: boolean | undefined, report: unknown): void {
@@ -118,6 +119,11 @@ interface DashboardFlags {
   print?: boolean;
 }
 
+interface UninstallFlags {
+  purge?: boolean;
+  yes?: boolean;
+}
+
 interface DbFlags {
   yes?: boolean;
   workspace?: string;
@@ -172,10 +178,24 @@ function registerInitCommand(cli: CAC): void {
   cli
     .command(
       "init",
-      "Interactive setup wizard (OpenRouter/Ollama, Postgres, local HTTPS/PWA, services)",
+      "Setup wizard (OpenRouter/Ollama, Postgres, local HTTPS/PWA, services)",
     )
-    .action(async () => {
-      const report = await initCommand();
+    .option("--yes", "Do not prompt: use flags, env and defaults (plain http)")
+    .option("--inference <mode>", "openrouter | hybrid | ollama")
+    .option("--completion-model <id>", "Chat model (default: pick later)")
+    .option("--extraction-model <id>", "OpenRouter graph-extraction model")
+    .option("--embedding-model <id>", "Embedding model (1024-dim)")
+    .option(
+      "--ollama-host <url>",
+      "Ollama URL (default: http://localhost:11434)",
+    )
+    .option("--run <mode>", "services | dev (default: services)")
+    .option("--no-db", "Do not start Postgres or run migrations")
+    .example(
+      "RENKONOS_OPENROUTER_API_KEY=sk-or-... renkonos init --yes --inference openrouter",
+    )
+    .action(async (options: InitOptions) => {
+      const report = await initCommand(options);
       if (!report.ok && !report.cancelled) {
         process.exitCode = 1;
       }
@@ -186,7 +206,7 @@ function registerDoctorCommand(cli: CAC): void {
   cli
     .command(
       "doctor",
-      "Environment diagnostics: Bun/Docker/.env/Postgres/Ollama/fallback metrics",
+      "Check the environment, database, inference and services",
     )
     .option("--json", "Emit machine-readable JSON")
     .action(async (options: DoctorFlags) => {
@@ -199,16 +219,23 @@ function registerDeployCommand(cli: CAC): void {
   withDeployFlags(
     cli.command(
       "deploy [...services]",
-      "Build + migrate + recreate prod app services (default: all)",
+      "[prod] Build + migrate + recreate app services (default: all)",
     ),
   ).action(async (services: string[], options: DeployFlags) => {
     await runDeployAction("deploy", services, options);
   });
 }
 
+// Local services have their own verbs under `install`; say so where they clash.
+const PROD_ACTION_HELP = {
+  status: "[prod] Stack status (local services: renkonos install status)",
+  up: "[prod] Start the stack (local services: renkonos install start)",
+  build: "[prod] Build the app image",
+} as const;
+
 function registerSimpleDeployActions(cli: CAC): void {
   for (const action of ["status", "up", "build"] as const) {
-    withDeployFlags(cli.command(action, `prod-deploy.sh ${action}`)).action(
+    withDeployFlags(cli.command(action, PROD_ACTION_HELP[action])).action(
       async (options: DeployFlags) => {
         await runDeployAction(action, [], options);
       },
@@ -218,7 +245,7 @@ function registerSimpleDeployActions(cli: CAC): void {
 
 function registerDownCommand(cli: CAC): void {
   withDeployFlags(
-    cli.command("down", "Stop the whole prod stack, including Postgres"),
+    cli.command("down", "[prod] Stop the whole stack, including Postgres"),
   )
     .option("--yes", "Confirm — required, this is destructive")
     .action(async (options: DeployFlags) => {
@@ -228,19 +255,22 @@ function registerDownCommand(cli: CAC): void {
 
 function registerLogsBackupPushCommands(cli: CAC): void {
   withDeployFlags(
-    cli.command("logs [service]", "prod-deploy.sh logs (all services, or one)"),
+    cli.command(
+      "logs [service]",
+      "[prod] Container logs (all services, or one)",
+    ),
   ).action(async (service: string | undefined, options: DeployFlags) => {
     await runDeployAction("logs", service ? [service] : [], options);
   });
 
   withDeployFlags(
-    cli.command("backup [dir]", "pg_dump into dir (default ./backups)"),
+    cli.command("backup [dir]", "[prod] pg_dump into dir (default ./backups)"),
   ).action(async (dir: string | undefined, options: DeployFlags) => {
     await runDeployAction("backup", dir ? [dir] : [], options);
   });
 
   withDeployFlags(
-    cli.command("push [tag]", "Build & push the prod image to REGISTRY"),
+    cli.command("push [tag]", "[prod] Build & push the image to REGISTRY"),
   ).action(async (tag: string | undefined, options: DeployFlags) => {
     await runDeployAction("push", tag ? [tag] : [], options);
   });
@@ -248,7 +278,7 @@ function registerLogsBackupPushCommands(cli: CAC): void {
   withDeployFlags(
     cli.command(
       "restore-check [target]",
-      "Restore a dump into a throwaway container and sanity-check it",
+      "[prod] Restore a dump into a throwaway container and sanity-check it",
     ),
   ).action(async (target: string | undefined, options: DeployFlags) => {
     await runDeployAction("restore-check", target ? [target] : [], options);
@@ -257,7 +287,7 @@ function registerLogsBackupPushCommands(cli: CAC): void {
   withDeployFlags(
     cli.command(
       "prune",
-      "Reclaim disk: dangling images + (if available) Dagger build cache",
+      "[prod] Reclaim disk: dangling images + (if available) Dagger build cache",
     ),
   ).action(async (options: DeployFlags) => {
     await runDeployAction("prune", [], options);
@@ -539,6 +569,20 @@ function registerDbCommands(cli: CAC): void {
     });
 }
 
+function registerUninstallCommand(cli: CAC): void {
+  cli
+    .command(
+      "uninstall",
+      "Remove the local services, CLI link and Caddy sites (keeps data)",
+    )
+    .option("--purge", "Also delete the Postgres volume and ~/.renkonos")
+    .option("--yes", "Skip the --purge confirmation")
+    .action(async (options: UninstallFlags) => {
+      const report = await uninstallCommand(options);
+      finish(report.ok, false, report);
+    });
+}
+
 function registerStackCommands(cli: CAC): void {
   cli
     .command(
@@ -601,6 +645,7 @@ export async function runCli(argv: string[]): Promise<void> {
   registerInitCommand(cli);
   registerDoctorCommand(cli);
   registerStackCommands(cli);
+  registerUninstallCommand(cli);
   registerDeployCommand(cli);
   registerSimpleDeployActions(cli);
   registerDownCommand(cli);

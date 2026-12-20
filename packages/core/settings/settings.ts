@@ -663,13 +663,20 @@ export const resolveOllamaHost = (settings: Settings): string =>
   settings.inference.ollama?.host ?? settings.ollamaHost;
 
 /** True when either embedding or completion inference routes to Ollama. */
-export const usesOllama = (settings: Settings): boolean => {
+/** True when embeddings or completions route to `target`. */
+export const usesProvider = (
+  settings: Settings,
+  target: InferenceProviderType,
+): boolean => {
   const { provider, embeddingProvider, completionProvider } =
     settings.inference;
   return [embeddingProvider ?? provider, completionProvider ?? provider].some(
-    (p) => p === "ollama",
+    (p) => p === target,
   );
 };
+
+export const usesOllama = (settings: Settings): boolean =>
+  usesProvider(settings, "ollama");
 
 /** Partial settings overrides from env vars; inference can be built incrementally. */
 /**

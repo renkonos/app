@@ -31,8 +31,8 @@ describe("updateArgs", () => {
 
 describe("dashboardUrl", () => {
   test.each([
-    [undefined, "http://127.0.0.1:4860"],
-    ["", "http://127.0.0.1:4860"],
+    [undefined, "http://localhost:4860"],
+    ["", "http://localhost:4860"],
     ["renkonos.lan", "https://renkonos.lan"],
     [" renkonos.lan , other.lan", "https://renkonos.lan"],
   ])("%p", (hosts, url) => {

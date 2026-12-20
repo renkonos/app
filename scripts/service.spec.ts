@@ -3,7 +3,10 @@ import { unwrap } from "@onrails/result";
 import {
   describePlan,
   LINUX_SERVICES,
+  linuxServicesFor,
+  localEnvPlan,
   packagesFromFiles,
+  pinsNativeRuntime,
   planSync,
   renderPlist,
   SERVICES,
@@ -69,6 +72,39 @@ describe("scripts/service", () => {
         `bun run ${spec.script}`,
       );
     }
+  });
+
+  test("a local Linux install runs the macOS set, bound to loopback", () => {
+    const local = linuxServicesFor(false);
+    expect(local.map((s) => s.name)).toEqual([
+      "dashboard",
+      "mcp-server",
+      "ingestion-worker",
+    ]);
+    expect(linuxServicesFor(true)).toEqual(LINUX_SERVICES);
+    const binds = local.flatMap((s) =>
+      Object.entries(localEnvPlan(s).unit)
+        .filter(([key]) => key === "HOST" || key === "MCP_BIND_HOST")
+        .map(([, value]) => value),
+    );
+    expect(binds).toEqual(["127.0.0.1", "127.0.0.1"]);
+    // Secrets come from the checkout's .env, never the unit's env file.
+    for (const spec of local) {
+      expect(localEnvPlan(spec).file).toEqual({ NODE_ENV: "production" });
+    }
+  });
+
+  test.each([
+    ["RENKONOS_RUNTIME=native", true],
+    ['RENKONOS_RUNTIME="native"', true],
+    ["export RENKONOS_RUNTIME=native", true],
+    ["A=1\nRENKONOS_RUNTIME=native\nB=2", true],
+    ["RENKONOS_RUNTIME=docker", false],
+    ["# RENKONOS_RUNTIME=native", false],
+    ["RENKONOS_RUNTIME=natives", false],
+    ["POSTGRES_PASSWORD=x", false],
+  ])("pinsNativeRuntime(%j) → %j", (text, expected) => {
+    expect(pinsNativeRuntime(text)).toBe(expected);
   });
 
   test("selectByName defaults to all, filters, and rejects unknown names", () => {

@@ -24,4 +24,4 @@ export {
   red,
   yellow,
 } from "./lib/paint";
-export { fromRoot, repoRoot } from "./lib/path";
+export { fromRoot, renkonosHome, repoRoot } from "./lib/path";

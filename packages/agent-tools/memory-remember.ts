@@ -1,4 +1,4 @@
-import type { ResultAsync } from "@onrails/result";
+import { okAsync, type ResultAsync } from "@onrails/result";
 import { z } from "zod";
 import { executeArtifactExtractGraph } from "./artifact-extract-graph";
 import { executeArtifactIngest } from "./artifact-ingest";
@@ -37,6 +37,8 @@ export const memoryRememberOutput = z.object({
   // doesn't exist yet — add it with #120 (forget cascades by artifact too).
   chunksTotal: z.number().int().nonnegative(),
   chunksExtracted: z.number().int().nonnegative(),
+  /** Set when the text was stored but graph extraction failed. */
+  extractionError: z.string().optional(),
 });
 
 export type MemoryRememberOutput = z.infer<typeof memoryRememberOutput>;
@@ -69,13 +71,26 @@ export const executeMemoryRemember = (
       { artifactId: ingested.artifactId },
       services,
       ctx,
-    ).map((extracted) => ({
-      artifactId: ingested.artifactId,
-      title: ingested.title,
-      type: ingested.type,
-      chunksTotal: extracted.chunksTotal,
-      chunksExtracted: extracted.chunksExtracted,
-    })),
+    )
+      .map((extracted) => ({
+        artifactId: ingested.artifactId,
+        title: ingested.title,
+        type: ingested.type,
+        chunksTotal: extracted.chunksTotal,
+        chunksExtracted: extracted.chunksExtracted,
+      }))
+      // The text is stored and searchable; a failed graph pass is partial
+      // success, not a failed remember. artifact_extract_graph can retry it.
+      .orElse((error) =>
+        okAsync({
+          artifactId: ingested.artifactId,
+          title: ingested.title,
+          type: ingested.type,
+          chunksTotal: 0,
+          chunksExtracted: 0,
+          extractionError: error.message,
+        }),
+      ),
   );
 
 export const memoryRemember = defineTool({

@@ -10,8 +10,8 @@ install:
     bun install --frozen-lockfile
 
 # Lint + typecheck + unit tests (the pre-commit gate).
-check:
-    bun run check
+qa:
+    bun run qa
 
 # Ruff + strict mypy across every Python sidecar.
 check-sidecars:
@@ -25,7 +25,7 @@ lint:
 fmt:
     bun run format
 
-# Per-workspace tsc.
+# Per-workspace bun check.
 typecheck:
     bun run typecheck
 
@@ -37,9 +37,9 @@ test:
 test-browser url="http://localhost:4860":
     PLAYWRIGHT_BASE_URL={{url}} bun run test:browser
 
-# Interactive setup wizard (OpenRouter/Ollama, Postgres, local HTTPS/PWA, services).
-init:
-    bun run cli init
+# Setup wizard (OpenRouter/Ollama, Postgres, local HTTPS/PWA, services). --yes: no prompts.
+init *ARGS:
+    bun run cli init {{ARGS}}
 
 # Environment diagnostics: Bun/Docker/.env/Postgres/Ollama/fallback metrics.
 doctor:
@@ -236,7 +236,7 @@ tilt-down:
 # --- Production (scripts/prod-deploy.sh wrappers) ---
 # Override per-invocation: `PROD_COMPOSE_FILE=iac/docker-compose.prod.yml just prod-status`.
 prod_compose := env_var_or_default("PROD_COMPOSE_FILE", "iac/docker-compose.prod-gpu.yml")
-prod_host := env_var_or_default("RENKONOS_PROD_HOST", "ai.local")
+prod_host := env_var_or_default("RENKONOS_PROD_HOST", "renkonos.local")
 
 # Build renkonos-app:prod image.
 prod-build:
@@ -254,7 +254,7 @@ prod-deploy *services:
 # Local push-button deploy to the dedicated production host. Runs the full
 # local check first, then pulls origin/main and deploys through the host CLI.
 prod-deploy-remote *services:
-    bun run check
+    bun run qa
     RENKONOS_PROD_HOST={{prod_host}} ./scripts/prod.sh deploy {{services}}
 
 # Redeploy just the dashboard — the common case when fixing a UI bug.
@@ -270,7 +270,7 @@ prod-down:
     PROD_COMPOSE_FILE={{prod_compose}} ./scripts/prod-deploy.sh down
 
 # Browser smoke against the deployed dashboard — run right after `just prod-deploy`.
-prod-smoke url="http://ai.local:4860":
+prod-smoke url="https://renkonos.local":
     just test-browser {{url}}
 
 # Tail prod logs, optionally scoped to one service: `just prod-logs dashboard`.

@@ -450,7 +450,9 @@ test("reapOrphanedStreaming fails only streaming rows older than the threshold",
   expect(isOk(none)).toBe(true);
   if (isOk(none)) expect(none.value).toBe(0);
 
-  const some = await repo.reapOrphanedStreaming({ olderThanMs: 0 });
+  // A future cutoff: with 0, a row created in the same millisecond survives,
+  // since Postgres stores microseconds and the cutoff is a ms Date.
+  const some = await repo.reapOrphanedStreaming({ olderThanMs: -1_000 });
   expect(isOk(some)).toBe(true);
   if (isOk(some)) expect(some.value).toBeGreaterThanOrEqual(1);
 

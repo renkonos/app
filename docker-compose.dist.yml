@@ -2,7 +2,8 @@
 #
 # Usage:
 #   cp .env.docker.example .env
-#   # edit POSTGRES_PASSWORD, RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN, and inference settings
+#   # edit POSTGRES_PASSWORD, RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN,
+#   # RENKONOS_AUTH_SECRET, and inference settings
 #   docker compose -f docker-compose.dist.yml up -d
 #
 # To pin a specific release:
@@ -11,6 +12,9 @@
 #
 # Requires: Docker Compose v2, Postgres data volume, inference reachable from
 # containers (host Ollama via host.docker.internal or --profile ollama).
+#
+# Compose reads .env only to fill the ${...} values below: a variable reaches
+# the containers only when this file lists it.
 
 x-renkonos-image: &renkonos-image
   image: ${RENKONOS_IMAGE:-ghcr.io/renkonos/app:latest}
@@ -24,10 +28,13 @@ x-renkonos-env: &renkonos-env
   RENKONOS_OLLAMA_HOST: ${RENKONOS_OLLAMA_HOST:-http://host.docker.internal:11434}
   RENKONOS_LOG_LEVEL: ${RENKONOS_LOG_LEVEL:-info}
   RENKONOS_INFERENCE_PROVIDER: ${RENKONOS_INFERENCE_PROVIDER:-ollama}
+  RENKONOS_EMBEDDING_PROVIDER: ${RENKONOS_EMBEDDING_PROVIDER:-}
+  RENKONOS_COMPLETION_PROVIDER: ${RENKONOS_COMPLETION_PROVIDER:-}
   RENKONOS_OPENROUTER_API_KEY: ${RENKONOS_OPENROUTER_API_KEY:-}
   RENKONOS_WEB_EXTRACTOR_URL: http://web-extractor:4862
   RENKONOS_WEB_EXTRACTOR_TOKEN: ${WEB_EXTRACTOR_TOKEN:-change-me}
   RENKONOS_API_KEY: ${RENKONOS_API_KEY:-change-me}
+  RENKONOS_AUTH_SECRET: ${RENKONOS_AUTH_SECRET:-}
   RENKONOS_RERANKER_URL: ${RENKONOS_RERANKER_URL:-}
   RENKONOS_RERANKER_TOKEN: ${RENKONOS_RERANKER_TOKEN:-}
 
@@ -126,8 +133,10 @@ services:
       MCP_BIND_HOST: 0.0.0.0
       RENKONOS_PORT: "4861"
     command: bun run apps/mcp-server/index.ts
+    # Loopback only, like postgres. To serve other machines, put a TLS reverse
+    # proxy in front; do not just widen the bind.
     ports:
-      - "4861:4861"
+      - "127.0.0.1:4861:4861"
     healthcheck:
       test:
         [
@@ -154,8 +163,9 @@ services:
       HOST: 0.0.0.0
     working_dir: /app/apps/dashboard
     command: bun run scripts/serve.ts
+    # Loopback only: the first account to sign up becomes master admin.
     ports:
-      - "4860:4860"
+      - "127.0.0.1:4860:4860"
     restart: unless-stopped
     depends_on:
       migrate:

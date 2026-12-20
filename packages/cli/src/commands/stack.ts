@@ -95,7 +95,7 @@ export const updateCommand = (opts: UpdateOptions): Promise<StackReport> =>
 export const dbUpgradeCommand = (): Promise<StackReport> =>
   run(["bun", "run", "scripts/pg-upgrade.ts", "upgrade"], "db upgrade");
 
-const LOCAL_DASHBOARD = "http://127.0.0.1:4860";
+const LOCAL_DASHBOARD = "http://localhost:4860";
 
 /**
  * Pure: `renkonos init` records the Caddy hostname first in

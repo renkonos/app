@@ -22,6 +22,11 @@ const ENTITY_TYPES = EntityTypeSchema.options.filter(
   (type) => type !== "Unknown",
 );
 
+// Without a cap, OpenRouter reserves the model's full output budget (65k for
+// some models) and rejects keys with less credit left. One chunk's JSON needs
+// far less.
+const EXTRACTION_MAX_TOKENS = 8192;
+
 const EXTRACTION_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
@@ -112,6 +117,7 @@ export const performExtraction = (
         // break the parse) and pin temperature to 0 for deterministic JSON.
         think: false,
         temperature: 0,
+        maxTokens: EXTRACTION_MAX_TOKENS,
         signal,
       },
     )

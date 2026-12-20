@@ -54,10 +54,12 @@ export const seedLlmCatalogIfEmpty = (
               { ...counts },
               "model-catalog: seeded llm_models from provider discovery",
             );
-            return promoteFirstDefaults(repo).map(() => ({
-              seeded: true,
-              ...counts,
-            }));
+            return promoteFirstDefaults(repo, settingsPins(settings)).map(
+              () => ({
+                seeded: true,
+                ...counts,
+              }),
+            );
           }),
   );
 
@@ -171,53 +173,77 @@ const pickEmbeddingCandidate = (
   V.find((r: LlmModel) => r.role === "embedding", rows) ??
   V.find((r: LlmModel) => r.role === "both", rows);
 
-type Promotion = ResultAsync<unknown, Error>;
+type DefaultRole = "embedding" | "completion";
+
+/** Model ids settings.json pins, per provider and role. */
+export type ProviderPins = Partial<
+  Record<LlmProvider, Partial<Record<DefaultRole, string>>>
+>;
+
+export type DefaultPick = {
+  provider: LlmProvider;
+  role: DefaultRole;
+  modelId: string;
+};
+
+/** A provider's settings block, as far as its model pins go. */
+type PinnedModels = { embeddingModel?: string; completionModel?: string };
+
+const pinsOf = (
+  models?: PinnedModels,
+): Partial<Record<DefaultRole, string>> => ({
+  embedding: models?.embeddingModel,
+  completion: models?.completionModel,
+});
+
+/** The settings.json pins seeding should promote, so the wizard's picks apply. */
+export const settingsPins = (settings: Settings): ProviderPins => {
+  const { ollama, openrouter, openaiCompatible, claudeCli } =
+    settings.inference;
+  return {
+    ollama: pinsOf(ollama),
+    openrouter: pinsOf(openrouter),
+    "openai-compatible": pinsOf(openaiCompatible),
+    "claude-cli": pinsOf(claudeCli),
+  };
+};
 
 /**
- * Plans (provider, role) → modelId promotions for any (provider, role)
- * pairing that currently lacks a default. Pure: returns the list of
- * `setDefault` effects without executing them, so the caller can decide
- * how to combine + dispatch them.
+ * Pure: one (provider, role) default for each pairing that lacks one. A
+ * pinned model wins when the catalog has it; otherwise the first row.
  */
-function planPromotions(
-  repo: LlmModelRepository,
+export function planDefaultPicks(
   rows: readonly LlmModel[],
-): Promotion[] {
+  pins: ProviderPins = {},
+): DefaultPick[] {
   const byProvider = V.groupBy<LlmModel, LlmProvider>(
     (r) => r.provider,
     rows as LlmModel[],
   );
-
-  const promotionsFor = ([provider, providerRows]: [
+  const picksFor = ([provider, providerRows]: [
     LlmProvider,
     LlmModel[],
-  ]): Promotion[] => {
-    const needsCompletion = !V.some(isDefaultFor("completion"), providerRows);
-    const needsEmbedding = !V.some(isDefaultFor("embedding"), providerRows);
-    const completion = needsCompletion && pickCompletionCandidate(providerRows);
-    const embedding = needsEmbedding && pickEmbeddingCandidate(providerRows);
-    const out: Promotion[] = [];
-    if (completion)
-      out.push(
-        repo.setDefault({
-          provider,
-          role: "completion",
-          modelId: completion.modelId,
-        }),
+  ]): DefaultPick[] => {
+    const pinned = (role: DefaultRole): LlmModel | undefined =>
+      V.find(
+        (r: LlmModel) =>
+          r.modelId === pins[provider]?.[role] && matchesRole(role)(r),
+        providerRows,
       );
-    if (embedding)
-      out.push(
-        repo.setDefault({
-          provider,
-          role: "embedding",
-          modelId: embedding.modelId,
-        }),
-      );
-    return out;
+    const candidates: Record<DefaultRole, () => LlmModel | undefined> = {
+      completion: () =>
+        pinned("completion") ?? pickCompletionCandidate(providerRows),
+      embedding: () =>
+        pinned("embedding") ?? pickEmbeddingCandidate(providerRows),
+    };
+    return (["completion", "embedding"] as const).flatMap((role) => {
+      if (V.some(isDefaultFor(role), providerRows)) return [];
+      const row = candidates[role]();
+      return row ? [{ provider, role, modelId: row.modelId }] : [];
+    });
   };
-
   return V.flatMap(
-    promotionsFor,
+    picksFor,
     Object.entries(byProvider) as Array<[LlmProvider, LlmModel[]]>,
   );
 }
@@ -225,17 +251,19 @@ function planPromotions(
 /**
  * Walks each provider in the catalog and marks one row per role
  * (`embedding`, `completion`) as default if no default exists yet.
- * Picks the first listed row for the role — discovery returns rows
- * sorted by model id, which gives stable picks across boots.
+ * A model settings.json pins wins; otherwise the first listed row —
+ * discovery returns rows sorted by model id, which gives stable picks.
  */
 function promoteFirstDefaults(
   repo: LlmModelRepository,
+  pins: ProviderPins,
 ): ResultAsync<void, Error> {
   return repo.list().andThen((rows) => {
-    if (rows.length === 0) return okAsync(undefined);
-    const promotions = planPromotions(repo, rows);
-    return promotions.length === 0
+    const picks = planDefaultPicks(rows, pins);
+    return picks.length === 0
       ? okAsync(undefined)
-      : ResultAsync.combine(promotions).map(() => undefined);
+      : ResultAsync.combine(picks.map((pick) => repo.setDefault(pick))).map(
+          () => undefined,
+        );
   });
 }

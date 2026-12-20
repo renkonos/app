@@ -141,7 +141,7 @@ A server function is an RPC endpoint reachable on its own, independently of the 
 - **Do not wrap `createServerFn` in a factory.** Start's compiler matches it *syntactically* to split server code out of the client bundle; behind a helper it stops recognising the call and server-only imports leak into the browser build.
 - **Session context is free:** `sessionMiddleware` is also registered globally in `src/start.ts` (`createStart({ functionMiddleware })`), so it resolves the better-auth session once per call. Naming it in a chain costs nothing — `flattenMiddlewares` dedupes on identity. Read `context.user` rather than calling `getSession` again.
 - **`src/start.ts` opts out of automatic CSRF.** Start installs `createCsrfMiddleware` for server functions *only* while no start file exists. Ours defines one, so it registers CSRF explicitly in `requestMiddleware`. Do not remove that.
-- **Enforced by `bun run check:server-fns`** (`scripts/check-server-fn-middleware.ts`, part of `bun run check`): it fails on any `createServerFn(…)` whose next chained call is not `.middleware(`.
+- **Enforced by `bun run check:server-fns`** (`scripts/check-server-fn-middleware.ts`, part of `bun run qa`): it fails on any `createServerFn(…)` whose next chained call is not `.middleware(`.
 - **Raw API routes** (`src/routes/api/**`) are outside this pipeline and must call `getSessionUserId` from `~/server/require-session` themselves, first thing in the handler.
 - **Authentication ≠ authorization.** A signed-in user can still pass any `workspaceId`; workspace membership does not exist yet (issue #278). `authMiddleware` is the seam where it lands when it does.
 

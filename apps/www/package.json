@@ -8,7 +8,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview --port 4870",
-    "typecheck": "astro sync && tsc --noEmit",
+    "typecheck": "astro sync && bun check",
     "deploy": "astro build && wrangler deploy --env-file ../../.env"
   },
   "dependencies": {

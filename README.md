@@ -37,6 +37,16 @@ ollama pull bge-m3:latest
 | Ingestion worker | *(background)* | Drains the durable `ingestion_jobs` queue |
 | PostgreSQL | `localhost:5433` | pgvector storage |
 
+## Quick start (from source)
+
+Runs the apps natively on Bun as background services (macOS LaunchAgents or Linux `systemd --user`), with Postgres in Docker. Requires Bun, Docker, and [just](https://just.systems).
+
+```bash
+bun install
+just init          # wizard: inference, .env, Postgres, services; links the renkonos CLI
+renkonos doctor    # works from any directory
+```
+
 ### Connect an MCP client
 
 Point your MCP client at `http://localhost:4861/mcp` with your `RENKONOS_API_KEY`:
@@ -47,7 +57,7 @@ Point your MCP client at `http://localhost:4861/mcp` with your `RENKONOS_API_KEY
     "renkonos": {
       "url": "http://localhost:4861/mcp",
       "headers": {
-        "Authorization": "Bearer YOUR_RENKONOS_API_KEY"
+        "X-API-Key": "YOUR_RENKONOS_API_KEY"
       }
     }
   }
@@ -78,7 +88,8 @@ RenkonOS is a [Bun](https://bun.sh) monorepo. Internal `@renkonos/*` packages ar
 
 ```bash
 bun install
-bun run doctor   # verify environment (Docker, Postgres, Ollama)
+just init        # pick "Manual dev mode" to skip the background services
+bun run doctor   # verify environment (Docker, Postgres, inference)
 ```
 
 ### Daily loop (Postgres in Docker + host Vite dashboard)
@@ -132,7 +143,7 @@ Bun loads `.env` automatically; settings can also live in `$RENKONOS_HOME/settin
 ### Common commands
 
 ```bash
-bun run check             # lint + typecheck + unit tests
+bun run qa                # lint + typecheck + unit tests
 bun run typecheck         # per-package TypeScript check
 bun run test              # unit tests (*.spec.ts)
 bun run mcp               # run MCP server locally

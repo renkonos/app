@@ -25,14 +25,23 @@ asset) and start the stack:
 
 ```bash
 cp .env.docker.example .env
-# Edit RENKONOS_API_KEY, WEB_EXTRACTOR_TOKEN, and inference settings.
+# Replace every change-me value (openssl rand -hex 32), then set inference.
 
 export RENKONOS_IMAGE=ghcr.io/renkonos/app:v0.1.0   # pin a release
 docker compose -f docker-compose.dist.yml up -d
 ```
 
-The image name follows the GitHub repository. Tags are published by CI on `v*`
-tags only, plus a moving `latest`; there is no image for untagged commits.
+The image name follows the GitHub repository. The release workflow publishes
+`<version>`, `<major>.<minor>` and a moving `latest` for each release; there is
+no image for untagged commits.
+
+The dashboard and MCP ports bind to `127.0.0.1`. The first account to sign up
+on the dashboard becomes the master admin, so sign up before you expose it. To
+reach the stack from other machines, put a TLS reverse proxy in front.
+
+Compose passes a variable from `.env` to the containers only when
+`docker-compose.dist.yml` lists it. To add another `RENKONOS_*` setting, add it
+to the `x-renkonos-env` block too.
 Migrations run automatically — the `migrate` service completes before the app
 services start, so no manual migration step is needed.
 
@@ -52,9 +61,9 @@ Services:
 # Database migrated and reachable
 docker compose -f docker-compose.dist.yml ps
 
-# MCP health (replace token)
-curl -s -H "Authorization: Bearer $RENKONOS_API_KEY" \
-  http://localhost:4861/mcp
+# MCP health: 200 with your key, 401 with a wrong one
+curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $RENKONOS_API_KEY" \
+  http://localhost:4861/
 
 # Dashboard
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:4860/
@@ -71,11 +80,19 @@ ollama pull bge-m3:latest
 ollama pull gemma4:12b
 ```
 
-**Container Ollama** — enable the compose profile and point apps at it:
+Avoid `gemma4:e4b` for chat: it cannot emit tool calls (see
+[AGENT_MODELS.md](./AGENT_MODELS.md)). On Linux, Ollama listens on
+`127.0.0.1` only, so containers cannot reach it. Set `OLLAMA_HOST=0.0.0.0` for
+the Ollama service (`sudo systemctl edit ollama`) and restart it.
+
+**Container Ollama** — point apps at the compose profile, start it, then pull
+the models inside the container:
 
 ```bash
+# set RENKONOS_OLLAMA_HOST=http://ollama:11434 in .env first
 docker compose -f docker-compose.dist.yml --profile ollama up -d
-# set RENKONOS_OLLAMA_HOST=http://ollama:11434 in .env
+docker compose -f docker-compose.dist.yml exec ollama ollama pull bge-m3:latest
+docker compose -f docker-compose.dist.yml exec ollama ollama pull gemma4:12b
 ```
 
 **OpenRouter** — set in `.env`:
@@ -87,6 +104,7 @@ RENKONOS_OPENROUTER_API_KEY=sk-or-...
 
 **Claude CLI** — completion and extraction through an installed, logged-in
 Claude Code CLI (`claude -p`, with tools, MCP and user settings turned off).
+Source installs only: the Docker image has no `claude` binary.
 The CLI cannot embed, so keep a separate embedding provider (settings fail to
 load if embeddings would resolve to `claude-cli`):
 
@@ -118,8 +136,8 @@ plus `PATH` for the `launchd` services), minus `ANTHROPIC_API_KEY`:
   every `claude-cli` completion fails. Use a proxy mode that does not rewrite
   prompts (headroom `cache`), so extraction input stays unchanged.
 
-Run `bun run doctor` (from a source checkout) to verify Ollama, Postgres, and
-model availability.
+Run `renkonos doctor` (or `bun run doctor` in the checkout) to verify Postgres,
+inference (Ollama models, or the OpenRouter key and its credit), and services.
 
 ## Quick start (Docker, build from source)
 
@@ -133,17 +151,40 @@ just prod-build-sidecars   # initial setup or after sidecar changes
 docker compose -f iac/docker-compose.prod.yml up -d --no-build
 ```
 
-## Quick start (native / development)
+## Quick start (native / from source)
+
+Requires Bun, Docker, and [just](https://just.systems).
 
 ```bash
 git clone https://github.com/renkonos/app.git renkonos
 cd renkonos
 bun install
-cp .env.example .env          # set DATABASE_URL
-bun run doctor                # verify Postgres + Ollama
-bun run packages/storage/scripts/migrate.ts
+just init                     # setup wizard
+renkonos doctor               # from any directory
+```
 
-# All four apps are required for full functionality:
+The wizard asks for inference (OpenRouter, Ollama, or both), writes `.env` and
+`~/.renkonos/settings.json`, starts Postgres in Docker, and migrates it. Then it
+either installs the dashboard, ingestion worker, and HTTP MCP server as
+background services and links the `renkonos` CLI (see
+[macOS](#macos-background-services-launchd) and
+[Linux](#linux-background-services-systemd---user)), or leaves you in manual dev
+mode. You can run it again at any time: it keeps your `.env` values as defaults.
+
+For scripts, CI, or agents, `--yes` skips the prompts and takes answers from
+flags, env, and defaults. The OpenRouter key is read from env only, so it stays
+out of your shell history. `--yes` always sets up plain http, because local
+HTTPS needs sudo prompts. `renkonos init --help` lists the flags.
+
+```bash
+export RENKONOS_OPENROUTER_API_KEY=sk-or-...
+just init --yes --inference openrouter   # --run dev skips the background services
+```
+
+In manual dev mode, run each app in its own terminal. All of them are required
+for full functionality:
+
+```bash
 bun run dashboard             # :4860
 bun run ingestion-worker      # processes queued jobs
 bun run mcp                   # stdio MCP (or TRANSPORT=sse for :4861)
@@ -173,7 +214,8 @@ finds on the machine. Set `RENKONOS_BROWSER_CDP_ENDPOINT` to use the
 On macOS, when Postgres runs in Docker (`just dev-up`) and Bun runs natively on
 the host, you can install the built dashboard, ingestion worker, and HTTP MCP
 server as persistent user `LaunchAgents` (`~/Library/LaunchAgents/local.renkonos.*`,
-logs in `~/.renkonos/logs/`):
+logs in `~/.renkonos/logs/`). The services mode of `just init` does this for
+you. To do it by hand:
 
 ```bash
 just dev-up                   # Postgres + migrations
@@ -193,6 +235,7 @@ renkonos install restart [svc]    # kickstart dashboard|worker|mcp (default: all
 renkonos install stop|start [svc] # unload / reload, keep the install
 renkonos install apply            # rebuild and reinstall (same as service:install)
 renkonos install remove           # stop and remove LaunchAgents
+renkonos uninstall [--purge]      # remove services, CLI link, Caddy sites; --purge deletes data
 renkonos db upgrade               # Postgres major upgrade (see below)
 renkonos dashboard [--print]      # open the dashboard (Caddy host if init set one)
 renkonos doctor                   # environment health
@@ -224,6 +267,15 @@ touching every package. After the restarts, sync waits up to 30s for each
 service to answer (the dashboard and MCP over HTTP, the worker through
 launchd) and fails naming the ones that did not.
 
+#### Uninstall
+
+`renkonos uninstall` reverses `just init`. It removes the background services,
+the renkonos sites that `init` wrote to the Caddyfile, and the `renkonos` link.
+It keeps your data: the Postgres volume and `~/.renkonos`. To delete those too,
+run `renkonos uninstall --purge`, which asks for confirmation first (`--yes`
+skips the prompt). The command does not edit `/etc/hosts`, because that needs
+sudo; it prints the entries to remove. Delete the checkout to finish.
+
 #### Postgres major upgrades
 
 The package diff `sync` plans from does not see a Postgres image bump in
@@ -249,6 +301,15 @@ a warning. Make sure `RENKONOS_AUTH_SECRET` and
 For portless local HTTPS (e.g. `https://renkonos.lan` → `127.0.0.1:4860`,
 `https://mcp.renkonos.lan` → `127.0.0.1:4861`), put Caddy in front with
 `tls internal` and trust Caddy's local root CA in macOS Keychain.
+
+### Linux background services (`systemd --user`)
+
+On a Linux machine without `.env.prod`, `bun run service:install` (or the
+services mode of `renkonos init`) works like the macOS install: the dashboard,
+ingestion worker and HTTP MCP server run as `systemd --user` units bound to
+`127.0.0.1`, read the checkout's `.env`, and the install links the `renkonos`
+CLI. Run `loginctl enable-linger $USER` so they start at boot. Logs:
+`journalctl --user -u renkonos-<name>`.
 
 ### Linux prod host: native Bun services (`systemd --user`)
 
@@ -293,7 +354,7 @@ units bind the same ports.
 ### SSE (Docker stack running)
 
 See [MCP_INTEGRATION.md](./MCP_INTEGRATION.md). Point your client at
-`http://localhost:4861/mcp` with `Authorization: Bearer $RENKONOS_API_KEY`.
+`http://localhost:4861/mcp` with the header `X-API-Key: $RENKONOS_API_KEY`.
 
 ### stdio (release binary)
 
@@ -349,7 +410,7 @@ Without the link:
 | `DATABASE_URL` | Always | Postgres connection string |
 | `RENKONOS_OLLAMA_HOST` | Ollama | Base URL (default `http://127.0.0.1:11434`) |
 | `RENKONOS_OPENROUTER_API_KEY` | OpenRouter | API key when provider is openrouter |
-| `RENKONOS_API_KEY` | MCP SSE/HTTP | Bearer token; or `RENKONOS_ALLOW_UNAUTH=1` locally |
+| `RENKONOS_API_KEY` | MCP SSE/HTTP | Sent as the `X-API-Key` header; or `RENKONOS_ALLOW_UNAUTH=1` locally |
 | `RENKONOS_WEB_EXTRACTOR_URL` | Docker | Sidecar URL (set automatically in compose) |
 | `WEB_EXTRACTOR_TOKEN` | Docker | Shared secret for web-extractor |
 | `RENKONOS_BROWSER_BACKEND` | Optional | `belt` or `cdp`; unset → `cdp` when `RENKONOS_BROWSER_CDP_ENDPOINT` is set, else `belt` |

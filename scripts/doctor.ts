@@ -14,6 +14,7 @@ import {
   resolveOllamaHost,
   type Settings,
   usesOllama,
+  usesProvider,
 } from "../packages/core/settings/settings";
 import { SettingsLoader } from "../packages/core/settings/settings-loader";
 import { caddyAdminUp, resolveCaddyfilePath } from "./lib/caddy";
@@ -129,12 +130,26 @@ async function serviceRunning(service: NativeService): Promise<boolean> {
   return /state = running/.test(out.stdout.toString());
 }
 
+/**
+ * A fix step in the form the reader can paste: `renkonos` works from any
+ * directory once linked, `bun run` only inside the checkout.
+ */
+const CLI_LINKED = Bun.which("renkonos") !== null;
+const cliOr = (cli: string, bunScript: string): string =>
+  CLI_LINKED ? `renkonos ${cli}` : `bun run ${bunScript}`;
+const DOCTOR_COMMAND = cliOr("doctor", "doctor");
+
 const MCP_SERVICE_NAMES = new Set(["mcp", "mcp-server"]);
 
 /** The exact command that restarts the MCP server this machine runs. */
 function mcpRestartCommand(ctx: DoctorContext): string {
   const native = ctx.services.find((s) => MCP_SERVICE_NAMES.has(s.name));
-  if (native) return `bun run service:restart ${native.name}`;
+  if (native) {
+    return cliOr(
+      `install restart ${native.name}`,
+      `service:restart ${native.name}`,
+    );
+  }
   return ctx.prodCheckout
     ? 'docker compose -f "$PROD_COMPOSE_FILE" up -d mcp-server'
     : "bun run mcp   # or restart however you started it";
@@ -462,11 +477,8 @@ const checkConfig = async () =>
     }
     return err({
       message: ".env missing",
-      hint: "The defaults in .env.example target the local stack (Postgres on :5433, Ollama on :11434).",
-      fix: [
-        "bun cli init   # setup wizard",
-        "cp .env.example .env   # or by hand",
-      ],
+      hint: "The setup wizard writes it. To write it by hand instead, copy .env.example (source install) or .env.docker.example (Docker Compose).",
+      fix: [cliOr("init", "cli init")],
     });
   });
 
@@ -717,7 +729,7 @@ const checkMigrations = async (ctx: DoctorContext) =>
             fix: [
               ctx.services.some((s) => s.manager === "systemd")
                 ? "bun run scripts/service.ts migrate"
-                : "bun run packages/storage/scripts/migrate.ts",
+                : cliOr("db migrate", "packages/storage/scripts/migrate.ts"),
             ],
           });
     } finally {
@@ -801,7 +813,7 @@ async function checkOllama(ctx: DoctorContext): Promise<boolean> {
         ? ok({ message: display })
         : err({
             message: `Ollama returned status ${res.status}`,
-            fix: ["Restart Ollama, then re-run: bun run doctor"],
+            fix: [`Restart Ollama, then re-run: ${DOCTOR_COMMAND}`],
           });
     } catch {
       const installed = Bun.which("ollama") !== null;
@@ -853,6 +865,53 @@ const checkOllamaModels = async (host: string, needs: OllamaNeeds) =>
         message: "Could not verify models (Ollama unreachable)",
       });
     }
+  });
+
+const OpenRouterKeySchema = z.object({
+  data: z.object({ limit_remaining: z.number().nullable().optional() }),
+});
+
+/** Below this many USD left on the key's limit, chat and extraction start failing. */
+const OPENROUTER_LOW_CREDIT_USD = 0.5;
+
+const usesOpenRouter = (settings: Settings): boolean =>
+  usesProvider(settings, "openrouter") ||
+  settings.inference.extraction?.provider === "openrouter";
+
+/** Key accepted and credit left: the failures a green Postgres check hides. */
+const checkOpenRouter = async (ctx: DoctorContext) =>
+  await runCheck("OpenRouter API", async () => {
+    if (!ctx.settings || !usesOpenRouter(ctx.settings)) {
+      return ok({ status: "skip", message: "not used" });
+    }
+    const key = ctx.settings.inference.openrouter?.apiKey;
+    const setKey = [
+      `Set RENKONOS_OPENROUTER_API_KEY in ${ctx.envFile}, or run: renkonos init`,
+    ];
+    if (!key) return err({ message: "No API key set", fix: setKey });
+    const res = await fetch("https://openrouter.ai/api/v1/key", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    if (!res) {
+      return ok({ status: "warn", message: "openrouter.ai unreachable" });
+    }
+    if (res.status === 401) {
+      return err({ message: "OpenRouter rejected the API key", fix: setKey });
+    }
+    const parsed = OpenRouterKeySchema.safeParse(
+      await res.json().catch(() => null),
+    );
+    const left = parsed.success ? parsed.data.data.limit_remaining : null;
+    if (left === null || left === undefined) return ok({ message: "key ok" });
+    return left < OPENROUTER_LOW_CREDIT_USD
+      ? ok({
+          status: "warn",
+          message: `$${left.toFixed(2)} left on the key's limit`,
+          hint: "OpenRouter refuses calls it cannot afford, so chat and graph extraction fail.",
+          fix: ["Raise the key's limit at https://openrouter.ai/settings/keys"],
+        })
+      : ok({ message: `key ok, $${left.toFixed(2)} left on its limit` });
   });
 
 const FallbackMetricsSchema = z.object({
@@ -940,9 +999,12 @@ const checkFallbackMetrics = async (ctx: DoctorContext) =>
  */
 const PLACEHOLDER_API_KEYS = new Set([
   "your-api-key-here-min-32-chars", // .env.prod.example
-  "change-me", // docker-compose.dist.yml default
   "superSecrectKeyDoNotLook", // prior prod incident value
 ]);
+
+/** `change-me*`: the docker-compose.dist.yml default and .env.docker.example. */
+export const isPlaceholderApiKey = (key: string): boolean =>
+  key.startsWith("change-me") || PLACEHOLDER_API_KEYS.has(key);
 
 /**
  * Replaces the key in place. `-i.bak` is the one in-place spelling GNU and BSD
@@ -959,7 +1021,7 @@ const checkApiKeySecurity = async (ctx: DoctorContext) =>
         message: "unset (stdio or unauthenticated dev)",
       });
     }
-    if (PLACEHOLDER_API_KEYS.has(apiKey)) {
+    if (isPlaceholderApiKey(apiKey)) {
       const failure = {
         message: "RENKONOS_API_KEY is a known placeholder",
         hint: "Anything that can reach the MCP port can authenticate.",
@@ -1294,7 +1356,10 @@ const checkServices = async (ctx: DoctorContext) =>
         down[0]?.manager === "launchd"
           ? `Logs: ${renkonosHome()}/logs/<name>.log`
           : `Logs: journalctl --user -u ${down[0]?.id}`,
-      fix: [`bun run service:restart ${names}`, "bun run service:status"],
+      fix: [
+        cliOr(`install restart ${names}`, `service:restart ${names}`),
+        cliOr("install status", "service:status"),
+      ],
     });
   });
 
@@ -1414,7 +1479,7 @@ function printSummary(list: readonly CheckReport[]): void {
       ...(unfixable.length > 0
         ? [`Investigate ${unfixable.join(", ")} (see above)`]
         : []),
-      "bun run doctor",
+      DOCTOR_COMMAND,
     ]);
   }
   printSteps("Recommended:", recommended);
@@ -1448,6 +1513,7 @@ export async function runDoctor(
   if (ollamaOk && ollamaNeeds && (await hasNvidiaGpu())) {
     allOk = (await checkOllamaGpuBacked(ollamaNeeds)) && allOk;
   }
+  allOk = (await checkOpenRouter(ctx)) && allOk;
   allOk = (await checkServices(ctx)) && allOk;
   allOk = (await checkCaddy(ctx)) && allOk;
   allOk = (await checkFallbackMetrics(ctx)) && allOk;
