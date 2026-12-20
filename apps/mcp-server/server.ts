@@ -292,7 +292,7 @@ export class RecallMCP {
    */
   createServerInstance(workspaceId: string): McpServer {
     const mcpServer = new McpServer(
-      { name: "renkonos", version: "0.2.0" }, // x-release-please-version
+      { name: "renkonos", version: "0.2.1" }, // x-release-please-version
       { capabilities: { tools: {} } },
     );
     for (const [name, tool] of this.tools) {

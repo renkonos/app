@@ -52,7 +52,7 @@
     "service:update": "bun run scripts/service.ts update"
   },
   "name": "renkonos",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "module": "index.ts",
   "type": "module",
   "private": true,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/renkonos/renkonos/compare/v0.2.0...v0.2.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **release:** embed native bindings in every binary ([#457](https://github.com/renkonos/renkonos/issues/457)) ([0b1095a](https://github.com/renkonos/renkonos/commit/0b1095acbcaae4b6364a3175ffd35bfe50cc13ba))
+
 ## [0.2.0](https://github.com/renkonos/renkonos/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 
