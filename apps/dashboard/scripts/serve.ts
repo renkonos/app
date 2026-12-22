@@ -6,6 +6,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { interruptLiveRuns } from "../src/server/agent/live-runs";
 import { watchBuild } from "./build-drift";
 import { listAssetFiles, makeAssetHandler } from "./static-assets";
 
@@ -74,9 +75,18 @@ const server = Bun.serve({
 
 console.log(`dashboard serving at http://${server.hostname}:${server.port}`);
 
-const exitForRestart = (): never => {
+/** Saves what the running chat turns have so far, then exits. */
+const exitAfterRuns = async (code: number): Promise<never> => {
+  await interruptLiveRuns();
+  return process.exit(code);
+};
+
+process.once("SIGTERM", () => void exitAfterRuns(0));
+process.once("SIGINT", () => void exitAfterRuns(0));
+
+const exitForRestart = (): void => {
   console.log("dist/ was rebuilt; exiting so the supervisor restarts on it");
-  return process.exit(1);
+  void exitAfterRuns(1);
 };
 
 await watchBuild({

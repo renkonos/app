@@ -2,8 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { z } from "zod";
 import { modelFacingInputSchema } from "./model-facing-schema";
 
-const asJson = (schema: unknown): string =>
-  JSON.stringify((schema as { jsonSchema?: unknown }).jsonSchema ?? schema);
+const asJson = (schema: unknown): string => JSON.stringify(schema);
 
 describe("modelFacingInputSchema", () => {
   const input = z.object({

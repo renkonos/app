@@ -1,43 +1,25 @@
 /**
- * Cross-tab busy signal for the active conversation.
- *
- * Primary tab owns the Chat stream; secondaries only learn "busy" so they can
- * show Working chrome and poll the loader. No shared Chat instance.
+ * Tells the other tabs that a run started in a conversation, so that a tab
+ * showing it can join the run. The end needs no message: every joined tab reads
+ * it from the stream.
  */
 
 export const CHAT_TAB_CHANNEL = "renkonos-chat";
 
-export type ChatTabBusyMessage = {
-  type: "busy";
+export type ChatTabRunMessage = {
+  type: "run-started";
   conversationId: string;
-  busy: boolean;
 };
 
-export const isChatTabBusyMessage = (
+export const chatTabRunMessage = (
+  conversationId: string,
+): ChatTabRunMessage => ({ type: "run-started", conversationId });
+
+export const isRunStartedIn = (
+  conversationId: string,
   data: unknown,
-): data is ChatTabBusyMessage =>
+): data is ChatTabRunMessage =>
   typeof data === "object" &&
   data !== null &&
-  (data as ChatTabBusyMessage).type === "busy" &&
-  typeof (data as ChatTabBusyMessage).conversationId === "string" &&
-  typeof (data as ChatTabBusyMessage).busy === "boolean";
-
-/**
- * Pure reduce: apply one remote busy event for `conversationId`.
- * Events for other conversations leave state unchanged.
- */
-export const remoteBusyForConversation = (
-  conversationId: string,
-  event: ChatTabBusyMessage,
-  currentRemoteBusy: boolean,
-): boolean =>
-  event.conversationId === conversationId ? event.busy : currentRemoteBusy;
-
-export const chatTabBusyMessage = (
-  conversationId: string,
-  busy: boolean,
-): ChatTabBusyMessage => ({
-  type: "busy",
-  conversationId,
-  busy,
-});
+  (data as ChatTabRunMessage).type === "run-started" &&
+  (data as ChatTabRunMessage).conversationId === conversationId;

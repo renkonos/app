@@ -1,5 +1,5 @@
 import { match } from "@onrails/pattern";
-import { Badge, Button } from "@renkonos/ui";
+import { Badge, Button, cn } from "@renkonos/ui";
 import { CheckCircle2, Network, Pause, Play, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDuration, formatRate } from "~/lib/format-duration";
@@ -99,7 +99,7 @@ export const ArtifactGraphActionRow = ({
   match(mode)
     .returnType<ReactNode>()
     .with({ kind: "running" }, (m) => (
-      <div className={`${actionRowClass} @sm/graph:justify-end`}>
+      <div className={cn(actionRowClass, "@sm/graph:justify-end")}>
         <Button
           size="sm"
           variant="outline"

@@ -1,3 +1,4 @@
+import tw from "@styled-cva/react";
 import type { ReactNode } from "react";
 
 type TabButtonProps = {
@@ -7,6 +8,21 @@ type TabButtonProps = {
   children: ReactNode;
 };
 
+const Tab = tw.button(
+  [
+    "-mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b",
+    "px-2.5 font-mono text-[11px] transition-colors",
+  ],
+  {
+    variants: {
+      $active: {
+        true: "border-foreground text-foreground",
+        false: "border-transparent text-muted-foreground hover:text-foreground",
+      },
+    },
+  },
+);
+
 /** A quiet tab: ink underline when active, a full-height hit area always. */
 export const TabButton = ({
   active,
@@ -14,17 +30,13 @@ export const TabButton = ({
   title,
   children,
 }: TabButtonProps) => (
-  <button
+  <Tab
     type="button"
     title={title}
     onClick={onSelect}
     aria-pressed={active}
-    className={`-mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b px-2.5 font-mono text-[11px] transition-colors ${
-      active
-        ? "border-foreground text-foreground"
-        : "border-transparent text-muted-foreground hover:text-foreground"
-    }`}
+    $active={active}
   >
     {children}
-  </button>
+  </Tab>
 );

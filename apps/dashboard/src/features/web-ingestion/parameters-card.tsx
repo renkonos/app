@@ -5,6 +5,7 @@ import {
   CardTitle,
   MetaLabel,
 } from "@renkonos/ui";
+import tw from "@styled-cva/react";
 import { useQuery } from "@tanstack/react-query";
 import { SlidersHorizontal } from "lucide-react";
 import { getSettings } from "~/server/services";
@@ -13,6 +14,10 @@ import {
   resolveEmbeddingProvider,
 } from "./embedding-provider-display";
 import type { IngestionMode } from "./search-params";
+
+const ParameterValue = tw.dd("min-w-0 truncate text-xs text-foreground", {
+  variants: { $mono: "font-mono" },
+});
 
 type ParametersCardProps = { mode: IngestionMode };
 
@@ -72,16 +77,9 @@ function ParamRow({ label, value, mono }: ParamRowProps) {
   return (
     <div className="flex items-center justify-between gap-3">
       <MetaLabel as="dt">{label}</MetaLabel>
-      <dd
-        className={
-          mono
-            ? "min-w-0 truncate font-mono text-xs text-foreground"
-            : "min-w-0 truncate text-xs text-foreground"
-        }
-        title={value}
-      >
+      <ParameterValue $mono={mono} title={value}>
         {value}
-      </dd>
+      </ParameterValue>
     </div>
   );
 }

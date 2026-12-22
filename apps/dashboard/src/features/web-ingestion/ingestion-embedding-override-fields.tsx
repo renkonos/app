@@ -1,16 +1,15 @@
+import { useField } from "@re-reduced/form/react";
 import type { LlmProvider } from "@renkonos/core";
 import type { LlmModelDto } from "~/server/services";
 import { IngestionEmbeddingModelField } from "./ingestion-embedding-model-field";
 import { IngestionEmbeddingProviderField } from "./ingestion-embedding-provider-field";
-import type { IngestionFormApi } from "./use-ingestion-form";
+import type { IngestionFormStore } from "./ingestion-form-container";
 
 type IngestionEmbeddingOverrideFieldsProps = {
-  form: IngestionFormApi;
+  form: IngestionFormStore;
   embeddingPlaceholder: string;
   embeddingModelOptions: LlmModelDto[];
   defaultEmbeddingProvider: LlmProvider;
-  provider: LlmProvider | undefined;
-  model: string | undefined;
 };
 
 export function IngestionEmbeddingOverrideFields({
@@ -18,9 +17,8 @@ export function IngestionEmbeddingOverrideFields({
   embeddingPlaceholder,
   embeddingModelOptions,
   defaultEmbeddingProvider,
-  provider,
-  model,
 }: IngestionEmbeddingOverrideFieldsProps) {
+  const { value: provider } = useField(form, "embeddingProvider");
   const resolvedProvider = provider ?? defaultEmbeddingProvider;
 
   return (
@@ -29,7 +27,6 @@ export function IngestionEmbeddingOverrideFields({
         form={form}
         embeddingModelOptions={embeddingModelOptions}
         defaultEmbeddingProvider={defaultEmbeddingProvider}
-        model={model}
       />
       <IngestionEmbeddingModelField
         key={resolvedProvider}

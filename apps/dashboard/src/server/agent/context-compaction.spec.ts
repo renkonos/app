@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { SettingsSchema } from "@renkonos/core";
-import type { ModelMessage } from "ai";
+import type { ModelMessage } from "@tanstack/ai";
 import {
   type CompactionOptions,
   compactModelMessages,
@@ -22,26 +22,20 @@ const options = (
 
 const toolCall = (id: string): ModelMessage => ({
   role: "assistant",
-  content: [
+  content: null,
+  toolCalls: [
     {
-      type: "tool-call",
-      toolCallId: id,
-      toolName: "artifact_search",
-      input: { query: "x" },
+      id,
+      type: "function",
+      function: { name: "artifact_search", arguments: '{"query":"x"}' },
     },
   ],
 });
 
 const toolResult = (id: string, size = 4_000): ModelMessage => ({
   role: "tool",
-  content: [
-    {
-      type: "tool-result",
-      toolCallId: id,
-      toolName: "artifact_search",
-      output: { type: "text", value: "r".repeat(size) },
-    },
-  ],
+  toolCallId: id,
+  content: "r".repeat(size),
 });
 
 /** A conversation of `pairs` call/result pairs, bookended by user text. */
@@ -99,12 +93,8 @@ describe("compactModelMessages", () => {
     const messages = conversation(12);
     const out = compactModelMessages(messages, options());
     expect(out.messages).toHaveLength(messages.length);
-    const calls = out.messages.filter((m) =>
-      JSON.stringify(m).includes('"tool-call"'),
-    );
-    const results = out.messages.filter((m) =>
-      JSON.stringify(m).includes('"tool-result"'),
-    );
+    const calls = out.messages.filter((m) => m.toolCalls);
+    const results = out.messages.filter((m) => m.role === "tool");
     expect(results).toHaveLength(calls.length);
   });
 
@@ -236,12 +226,8 @@ describe("compactModelMessages", () => {
       toolResult("last", 40_000),
     ];
     const out = compactModelMessages(messages, options());
-    const calls = out.messages.filter((m) =>
-      JSON.stringify(m).includes('"tool-call"'),
-    );
-    const results = out.messages.filter((m) =>
-      JSON.stringify(m).includes('"tool-result"'),
-    );
+    const calls = out.messages.filter((m) => m.toolCalls);
+    const results = out.messages.filter((m) => m.role === "tool");
     expect(results).toHaveLength(calls.length);
   });
 

@@ -1,5 +1,5 @@
 import { Button, cn } from "@renkonos/ui";
-import type { UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai";
 import { X } from "lucide-react";
 import type { ContextWindowSource } from "~/server/agent/context-window";
 import { ComposerAction } from "./composer/composer-action";

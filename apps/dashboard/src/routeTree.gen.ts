@@ -27,6 +27,7 @@ import { Route as WWorkspaceIdRouteRouteImport } from './routes/w/$workspaceId/r
 import { Route as ApiArtifactsUploadRouteImport } from './routes/api/artifacts/upload'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiChatApproveRouteImport } from './routes/api/chat/approve'
+import { Route as ApiChatCancelRouteImport } from './routes/api/chat/cancel'
 import { Route as ApiChatStreamRouteImport } from './routes/api/chat/stream'
 import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
 import { Route as ApiTlsCaDotcrtRouteImport } from './routes/api/tls/ca[.]crt'
@@ -136,6 +137,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiChatApproveRoute = ApiChatApproveRouteImport.update({
   id: '/api/chat/approve',
   path: '/api/chat/approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatCancelRoute = ApiChatCancelRouteImport.update({
+  id: '/api/chat/cancel',
+  path: '/api/chat/cancel',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatStreamRoute = ApiChatStreamRouteImport.update({
@@ -264,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/api/artifacts/upload': typeof ApiArtifactsUploadRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/approve': typeof ApiChatApproveRoute
+  '/api/chat/cancel': typeof ApiChatCancelRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/tls/ca.crt': typeof ApiTlsCaDotcrtRoute
@@ -300,6 +307,7 @@ export interface FileRoutesByTo {
   '/api/artifacts/upload': typeof ApiArtifactsUploadRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/approve': typeof ApiChatApproveRoute
+  '/api/chat/cancel': typeof ApiChatCancelRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/tls/ca.crt': typeof ApiTlsCaDotcrtRoute
@@ -341,6 +349,7 @@ export interface FileRoutesById {
   '/api/artifacts/upload': typeof ApiArtifactsUploadRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/approve': typeof ApiChatApproveRoute
+  '/api/chat/cancel': typeof ApiChatCancelRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/tls/ca.crt': typeof ApiTlsCaDotcrtRoute
@@ -383,6 +392,7 @@ export interface FileRouteTypes {
     | '/api/artifacts/upload'
     | '/api/auth/$'
     | '/api/chat/approve'
+    | '/api/chat/cancel'
     | '/api/chat/stream'
     | '/api/podcast/$id'
     | '/api/tls/ca.crt'
@@ -419,6 +429,7 @@ export interface FileRouteTypes {
     | '/api/artifacts/upload'
     | '/api/auth/$'
     | '/api/chat/approve'
+    | '/api/chat/cancel'
     | '/api/chat/stream'
     | '/api/podcast/$id'
     | '/api/tls/ca.crt'
@@ -459,6 +470,7 @@ export interface FileRouteTypes {
     | '/api/artifacts/upload'
     | '/api/auth/$'
     | '/api/chat/approve'
+    | '/api/chat/cancel'
     | '/api/chat/stream'
     | '/api/podcast/$id'
     | '/api/tls/ca.crt'
@@ -496,6 +508,7 @@ export interface RootRouteChildren {
   ApiArtifactsUploadRoute: typeof ApiArtifactsUploadRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiChatApproveRoute: typeof ApiChatApproveRoute
+  ApiChatCancelRoute: typeof ApiChatCancelRoute
   ApiChatStreamRoute: typeof ApiChatStreamRoute
   ApiPodcastIdRoute: typeof ApiPodcastIdRoute
   ApiTlsCaDotcrtRoute: typeof ApiTlsCaDotcrtRoute
@@ -631,6 +644,13 @@ declare module '@tanstack/react-router' {
       path: '/api/chat/approve'
       fullPath: '/api/chat/approve'
       preLoaderRoute: typeof ApiChatApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat/cancel': {
+      id: '/api/chat/cancel'
+      path: '/api/chat/cancel'
+      fullPath: '/api/chat/cancel'
+      preLoaderRoute: typeof ApiChatCancelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat/stream': {
@@ -866,6 +886,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiArtifactsUploadRoute: ApiArtifactsUploadRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiChatApproveRoute: ApiChatApproveRoute,
+  ApiChatCancelRoute: ApiChatCancelRoute,
   ApiChatStreamRoute: ApiChatStreamRoute,
   ApiPodcastIdRoute: ApiPodcastIdRoute,
   ApiTlsCaDotcrtRoute: ApiTlsCaDotcrtRoute,

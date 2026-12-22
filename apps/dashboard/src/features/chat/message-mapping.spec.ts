@@ -1,11 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import { DEFAULT_WORKSPACE_ID } from "@renkonos/core";
+import { convertMessagesToModelMessages } from "@tanstack/ai";
 import type { MessageDto } from "~/server/services";
-import {
-  dtosToUIMessages,
-  dtoToUIMessage,
-  HYDRATED_OUTPUT_MISSING,
-} from "./message-mapping";
+import { dtosToUIMessages, dtoToUIMessage } from "./message-mapping";
+import { toolCallView } from "./tool-call-view";
+
+/** What the thread shows for the message's first tool call. */
+const viewOf = (dto: MessageDto) => {
+  const message = dtoToUIMessage(dto);
+  const call = message?.parts.find((part) => part.type === "tool-call");
+  return message && call?.type === "tool-call"
+    ? toolCallView(message, call)
+    : undefined;
+};
 
 const baseUserDto: MessageDto = {
   id: "u-1",
@@ -26,8 +33,7 @@ describe("dtoToUIMessage", () => {
     expect(m?.parts.length).toBe(1);
     expect(m?.parts[0]).toMatchObject({
       type: "text",
-      text: "hello",
-      state: "done",
+      content: "hello",
     });
   });
 
@@ -56,16 +62,12 @@ describe("dtoToUIMessage", () => {
         { id: "t-1", name: "artifact_search", arguments: { query: "x" } },
       ],
     };
-    const m = dtoToUIMessage(dto);
-    expect(m?.parts.length).toBe(2);
-    expect(m?.parts[0]?.type).toBe("text");
-    expect(m?.parts[1]).toMatchObject({
-      type: "tool-artifact_search",
-      toolCallId: "t-1",
-      state: "output-error",
-      input: { query: "x" },
-      errorText: HYDRATED_OUTPUT_MISSING,
-    });
+    expect(dtoToUIMessage(dto)?.parts.map((part) => part.type)).toEqual([
+      "text",
+      "tool-call",
+      "tool-result",
+    ]);
+    expect(viewOf(dto)).toEqual({ state: "output-unavailable" });
   });
 
   it("replays a completed call's real output so the tool's own card survives a reload", () => {
@@ -85,8 +87,7 @@ describe("dtoToUIMessage", () => {
         },
       ],
     };
-    expect(dtoToUIMessage(dto)?.parts[1]).toMatchObject({
-      type: "tool-artifact_search",
+    expect(viewOf(dto)).toEqual({
       state: "output-available",
       output: { results: [] },
     });
@@ -109,7 +110,7 @@ describe("dtoToUIMessage", () => {
         },
       ],
     };
-    expect(dtoToUIMessage(dto)?.parts[0]).toMatchObject({
+    expect(viewOf(dto)).toEqual({
       state: "output-error",
       errorText: "artifact 404",
     });
@@ -131,10 +132,9 @@ describe("dtoToUIMessage", () => {
         },
       ],
     };
-    expect(dtoToUIMessage(dto)?.parts[0]).toMatchObject({
-      type: "tool-artifact_update",
+    expect(viewOf(dto)).toEqual({
       state: "approval-requested",
-      approval: { id: "appr-1" },
+      approvalId: "appr-1",
     });
   });
 
@@ -147,9 +147,8 @@ describe("dtoToUIMessage", () => {
       status: "awaiting_approval",
       toolCalls: [{ id: "t-5", name: "artifact_update", arguments: {} }],
     };
-    expect(dtoToUIMessage(dto)?.parts[0]).toMatchObject({
-      state: "output-error",
-      errorText: HYDRATED_OUTPUT_MISSING,
+    expect(viewOf(dto)).toEqual({
+      state: "output-unavailable",
     });
   });
 
@@ -169,24 +168,26 @@ describe("dtoToUIMessage", () => {
         },
       ],
     };
-    expect(dtoToUIMessage(dto)?.parts[0]).toMatchObject({
+    expect(viewOf(dto)).toEqual({
       state: "output-denied",
     });
   });
 
-  it("reconstructs artifact reference parts ahead of the text part", () => {
-    const dto: MessageDto = {
-      ...baseUserDto,
-      id: "u-ref",
-      references: [{ artifactId: "art-1", title: "repo/readme.md" }],
-    };
-    const m = dtoToUIMessage(dto);
-    expect(m?.parts.length).toBe(2);
-    expect(m?.parts[0]).toMatchObject({
-      type: "data-artifactReference",
-      data: { artifactId: "art-1", title: "repo/readme.md" },
+  it("keeps the attached artifacts and a failed turn's error as metadata", () => {
+    const references = [{ artifactId: "art-1", title: "repo/readme.md" }];
+    expect(dtoToUIMessage({ ...baseUserDto, references })?.metadata).toEqual({
+      references,
     });
-    expect(m?.parts[1]).toMatchObject({ type: "text", text: "hello" });
+    // No text and no calls: only the error keeps the turn in the thread.
+    expect(
+      dtoToUIMessage({
+        ...baseUserDto,
+        role: "assistant",
+        content: "",
+        status: "failed",
+        error: "model not found",
+      })?.metadata,
+    ).toEqual({ error: "model not found" });
   });
 
   it("carries usage and model attribution into message metadata", () => {
@@ -230,6 +231,30 @@ describe("dtoToUIMessage", () => {
       status: "completed",
     };
     expect(dtoToUIMessage(dto)).toBeNull();
+  });
+});
+
+describe("replaying a hydrated thread", () => {
+  it("gives the model a result for every call, whatever its outcome", () => {
+    const states = ["completed", "error", "denied", "unresolved"] as const;
+    const history = convertMessagesToModelMessages(
+      dtosToUIMessages([
+        {
+          ...baseUserDto,
+          role: "assistant",
+          toolCalls: states.map((state) => ({
+            id: state,
+            name: "artifact_search",
+            arguments: { query: "x" },
+            state,
+          })),
+        },
+      ]),
+    );
+    const calls = history.flatMap((m) => m.toolCalls ?? []);
+    const results = history.filter((m) => m.role === "tool");
+    expect(calls.map((call) => call.id)).toEqual([...states]);
+    expect(results.map((m) => m.toolCallId)).toEqual([...states]);
   });
 });
 

@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { chatErrorMessage } from "./chat-error-message";
+import { chatErrorMessage, isLostRun } from "./chat-error-message";
+
+describe("isLostRun", () => {
+  test("separates a lost connection from a run that failed", () => {
+    expect(
+      isLostRun({ message: 'Unknown or expired memory stream run: "r"' }),
+    ).toBe(true);
+    expect(isLostRun({ message: "Stream response body read failed" })).toBe(
+      true,
+    );
+    expect(isLostRun({ message: "model exploded" })).toBe(false);
+    expect(isLostRun(null)).toBe(false);
+  });
+});
 
 describe("chatErrorMessage", () => {
   test("rewrites transient network failures into actionable copy", () => {

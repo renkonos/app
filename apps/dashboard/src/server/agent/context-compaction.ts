@@ -1,5 +1,5 @@
 import { estimateTokensFromChars, logger } from "@renkonos/core";
-import type { ModelMessage, ToolResultPart } from "ai";
+import type { ModelMessage } from "@tanstack/ai";
 
 /**
  * Stands in for a tool result dropped to fit the context window. Model-facing
@@ -29,47 +29,28 @@ export type CompactionOutcome = {
   droppedMessages: number;
 };
 
-const estimateMessageTokens = (message: ModelMessage): number =>
-  estimateTokensFromChars(JSON.stringify(message)?.length ?? 0);
+/** Metadata stays on our side of the wire, so it must not count. */
+const estimateMessageTokens = ({ metadata: _, ...sent }: ModelMessage) =>
+  estimateTokensFromChars(JSON.stringify(sent).length);
 
 const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
 
-const isToolResult = (part: unknown): part is ToolResultPart =>
-  typeof part === "object" &&
-  part !== null &&
-  (part as { type?: unknown }).type === "tool-result";
-
-const isElided = (part: ToolResultPart): boolean =>
-  part.output.type === "text" && part.output.value === ELIDED_TOOL_RESULT;
-
 /**
- * Replaces a result's payload while keeping the part itself intact.
+ * Replaces a result's payload while keeping the message itself.
  *
  * Removing the message instead would strand its `tool_call` — the orphaned-call
  * shape that makes Ollama's OpenAI-compatible endpoint reject every later turn
  * in the conversation, permanently (see #232). Only the payload shrinks.
  */
-const elidePart = (part: ToolResultPart): ToolResultPart => ({
-  ...part,
-  output: { type: "text", value: ELIDED_TOOL_RESULT },
+const elideMessage = (message: ModelMessage): ModelMessage => ({
+  ...message,
+  content: ELIDED_TOOL_RESULT,
 });
 
-const elideMessage = (message: ModelMessage): ModelMessage =>
-  message.role !== "tool" || !Array.isArray(message.content)
-    ? message
-    : {
-        ...message,
-        content: message.content.map((part) =>
-          isToolResult(part) ? elidePart(part) : part,
-        ),
-      };
-
-/** Indices of messages holding at least one not-yet-elided tool result. */
+/** Indices of the tool results that are not elided yet. */
 const elidableIndices = (messages: ModelMessage[]): number[] =>
   messages.flatMap((message, index) =>
-    message.role === "tool" &&
-    Array.isArray(message.content) &&
-    message.content.some((part) => isToolResult(part) && !isElided(part))
+    message.role === "tool" && message.content !== ELIDED_TOOL_RESULT
       ? [index]
       : [],
   );

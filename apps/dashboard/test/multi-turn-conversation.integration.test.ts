@@ -1,9 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
-import type {
-  LanguageModelV3FinishReason,
-  LanguageModelV3StreamPart,
-  LanguageModelV3Usage,
-} from "@ai-sdk/provider";
 import { isErr, okAsync } from "@onrails/result";
 import type { AgentToolServices } from "@renkonos/agent-tools";
 import { SettingsSchema } from "@renkonos/core";
@@ -26,8 +21,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
 } from "@renkonos/storage/test-helpers";
-import { simulateReadableStream } from "ai";
-import { MockLanguageModelV3 } from "ai/test";
+import { type FakeResponseStep, fakeText } from "@tanstack/ai/testing";
 import { driveConversation } from "~/server/agent/eval/conversation-driver";
 import { checkConversationInvariants } from "~/server/agent/eval/conversation-invariants";
 import type { AgentTurnDeps } from "~/server/agent/turn";
@@ -43,27 +37,6 @@ import type { AgentTurnDeps } from "~/server/agent/turn";
  * retrieval eval cannot express and unit tests with a stubbed repo miss,
  * because they turn on what survives the persistence round-trip.
  */
-
-const fakeUsage: LanguageModelV3Usage = {
-  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 1, text: 1, reasoning: 0 },
-};
-
-const finish = (
-  unified: LanguageModelV3FinishReason["unified"],
-): LanguageModelV3StreamPart => ({
-  type: "finish",
-  usage: fakeUsage,
-  finishReason: { unified, raw: unified },
-});
-
-const textChunks = (text: string): LanguageModelV3StreamPart[] => [
-  { type: "stream-start", warnings: [] },
-  { type: "text-start", id: "t1" },
-  { type: "text-delta", id: "t1", delta: text },
-  { type: "text-end", id: "t1" },
-  finish("stop"),
-];
 
 /**
  * Real repositories wherever the turn actually reads one — the workspace row
@@ -95,23 +68,29 @@ const realServices = (): AgentToolServices =>
 /** Prompts the model was handed, one entry per turn, in order. */
 type SeenPrompts = { prompts: unknown[] };
 
+/** The first turn of a conversation also asks the model for a title. */
+const TITLE_REPLY: FakeResponseStep = { text: "A title" };
+
 /**
  * A model that answers with a canned line per turn and records the prompt it
  * was given. Recording the prompt is the only way to assert that rehydrated
  * history actually reached the model rather than merely being persisted.
  */
-const scriptedModel = (replies: readonly string[], seen: SeenPrompts) =>
-  new MockLanguageModelV3({
-    doStream: async ({ prompt }) => {
-      const reply = replies[seen.prompts.length] ?? "ok";
-      seen.prompts.push(prompt);
-      return {
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: textChunks(reply),
-        }),
-      };
-    },
-  });
+const scriptedModel = (
+  replies: readonly string[],
+  seen: SeenPrompts,
+): AgentTurnDeps["model"] => {
+  const adapter = fakeText();
+  const [first, ...rest] = replies.map(
+    (text): FakeResponseStep =>
+      ({ request }) => {
+        seen.prompts.push(request.messages);
+        return { text };
+      },
+  );
+  adapter.setResponses(first ? [first, TITLE_REPLY, ...rest] : []);
+  return { adapter };
+};
 
 const makeDeps = (
   model: AgentTurnDeps["model"],
@@ -219,21 +198,16 @@ describe("multi-turn conversation over persisted history", () => {
     // A turn that dies is the setup for #232: whatever it persisted is
     // replayed into every later turn. The next turn must still run, and the
     // history must still be structurally replayable.
-    const seen: SeenPrompts = { prompts: [] };
-    const failing = new MockLanguageModelV3({
-      doStream: async ({ prompt }) => {
-        seen.prompts.push(prompt);
-        if (seen.prompts.length === 2) throw new Error("provider exploded");
-        return {
-          stream: simulateReadableStream<LanguageModelV3StreamPart>({
-            chunks: textChunks("fine"),
-          }),
-        };
-      },
-    });
+    const adapter = fakeText();
+    adapter.setResponses([
+      { text: "fine" },
+      TITLE_REPLY,
+      { error: "provider exploded" },
+      { text: "fine" },
+    ]);
 
     const conversationId = await newConversation();
-    const deps = makeDeps(failing, conversationRepo);
+    const deps = makeDeps({ adapter }, conversationRepo);
     const driven = await driveConversation({
       conversationId,
       workspaceId,

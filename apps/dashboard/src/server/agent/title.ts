@@ -1,7 +1,8 @@
 import { match } from "@onrails/result";
 import { isErr, logger, logSwallow, tryAsync } from "@renkonos/core";
 import type { ConversationRepository } from "@renkonos/storage";
-import { generateText, type LanguageModel } from "ai";
+import { chat } from "@tanstack/ai";
+import type { AgentModel } from "./model";
 
 const TITLE_INSTRUCTION = `Generate a short, descriptive title for the following chat conversation.
 
@@ -35,7 +36,7 @@ const TITLE_OUTPUT_MAX = 80;
  * fallback if generation or persistence fails.
  */
 type MaybeRegenerateTitleOptions = {
-  model: LanguageModel;
+  model: AgentModel;
   repo: ConversationRepository;
   conversationId: string;
   workspaceId: string;
@@ -68,14 +69,21 @@ export async function maybeRegenerateTitle(
     opts.userText.slice(0, TITLE_INPUT_BUDGET),
   ).replace("{{assistant}}", opts.assistantText.slice(0, TITLE_INPUT_BUDGET));
 
-  const generated = await tryAsync(generateText({ model: opts.model, prompt }));
+  const generated = await tryAsync(
+    chat({
+      ...opts.model,
+      threadId: `${opts.conversationId}-title`,
+      messages: [{ role: "user", content: prompt }],
+      stream: false,
+    }),
+  );
   if (isErr(generated)) {
     logger.warn(
       {
         err: generated.error.message,
         conversationId: opts.conversationId,
       },
-      "agent.title: generateText failed",
+      "agent.title: title generation failed",
     );
     return;
   }

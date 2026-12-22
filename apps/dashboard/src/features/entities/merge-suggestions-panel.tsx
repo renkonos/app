@@ -13,6 +13,7 @@ import {
   MetaLabel,
   RenkonSpinner,
 } from "@renkonos/ui";
+import tw from "@styled-cva/react";
 import { Check, GitMerge, RefreshCw } from "lucide-react";
 import type * as React from "react";
 import { MergeSuggestionsList } from "./merge-suggestions-list";
@@ -28,16 +29,27 @@ type NoticeProps = {
   tone?: "muted" | "destructive";
 };
 
+const NoticeRow = tw.div("flex items-center gap-2 text-xs", {
+  variants: {
+    $tone: {
+      muted: "text-muted-foreground",
+      destructive: "text-destructive",
+    },
+  },
+});
+
+const RefreshIcon = tw(RefreshCw, "size-3", {
+  variants: { $spinning: "animate-spin" },
+});
+
+const SuggestionsContent = tw(CardContent, "p-0 transition-opacity", {
+  variants: { $stale: "pointer-events-none opacity-60" },
+});
+
 const Notice = ({ children, tone = "muted" }: NoticeProps) => (
   <CardContent>
     {/* div, not p: children include RenkonSpinner, which renders a div. */}
-    <div
-      className={`flex items-center gap-2 text-xs ${
-        tone === "destructive" ? "text-destructive" : "text-muted-foreground"
-      }`}
-    >
-      {children}
-    </div>
+    <NoticeRow $tone={tone}>{children}</NoticeRow>
   </CardContent>
 );
 
@@ -72,10 +84,7 @@ export function MergeSuggestionsPanel({
           disabled={panel.query.isFetching || anyPending}
           aria-label="Refresh merge suggestions"
         >
-          <RefreshCw
-            className={`size-3 ${panel.query.isFetching ? "animate-spin" : ""}`}
-            aria-hidden
-          />
+          <RefreshIcon $spinning={panel.query.isFetching} aria-hidden />
           Refresh
         </Button>
       </CardHeader>
@@ -111,11 +120,7 @@ export function MergeSuggestionsPanel({
       ) : (
         // Dimmed and inert while refetching, so a row can't be merged in the
         // instant before the list it came from is replaced.
-        <CardContent
-          className={`p-0 transition-opacity ${
-            panel.query.isFetching ? "pointer-events-none opacity-60" : ""
-          }`}
-        >
+        <SuggestionsContent $stale={panel.query.isFetching}>
           <MergeSuggestionsList
             suggestions={panel.suggestions}
             selectedKeys={panel.selectedKeys}
@@ -138,7 +143,7 @@ export function MergeSuggestionsPanel({
               )
             }
           />
-        </CardContent>
+        </SuggestionsContent>
       )}
     </Card>
   );

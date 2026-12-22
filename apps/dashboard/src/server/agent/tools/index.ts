@@ -1,5 +1,5 @@
 import { sharedTools } from "@renkonos/agent-tools";
-import type { Tool } from "ai";
+import type { Tool } from "@tanstack/ai";
 import { CHAT_TOOL_NAMES, type ChatToolName } from "../tool-name";
 import { type ToolWrapperContext, wrapSharedTool } from "./wrap-tool";
 

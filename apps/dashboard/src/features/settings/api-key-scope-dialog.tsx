@@ -105,7 +105,9 @@ export function ApiKeyScopeDialog({
         <div className="space-y-5">
           {mode === "create" ? (
             <div className="space-y-1.5">
-              <div className={`${SETTINGS_LABEL_CLASS} text-primary`}>Name</div>
+              <div className={cn(SETTINGS_LABEL_CLASS, "text-primary")}>
+                Name
+              </div>
               <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
@@ -192,7 +194,7 @@ function ToolPickerGroup({
           )}
           aria-hidden
         />
-        <span className={`${SETTINGS_LABEL_CLASS} text-muted-foreground`}>
+        <span className={cn(SETTINGS_LABEL_CLASS, "text-muted-foreground")}>
           {group}
         </span>
         <span className="font-mono text-[11px] tabular-nums text-muted-foreground">

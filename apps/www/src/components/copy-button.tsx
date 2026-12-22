@@ -4,14 +4,9 @@ import { useState } from "react";
 type CopyButtonProps = {
   value: string;
   label?: string;
-  className?: string;
 };
 
-export const CopyButton = ({
-  value,
-  label = "Copy",
-  className = "",
-}: CopyButtonProps) => {
+export const CopyButton = ({ value, label = "Copy" }: CopyButtonProps) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -29,7 +24,7 @@ export const CopyButton = ({
       type="button"
       onClick={handleCopy}
       aria-label={copied ? "Copied to clipboard" : `${label} to clipboard`}
-      className={`inline-flex items-center gap-1.5 rounded border border-border/70 bg-background/80 px-2 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:border-border hover:text-foreground ${className}`}
+      className="inline-flex items-center gap-1.5 rounded border border-border/70 bg-background/80 px-2 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
     >
       {copied ? (
         <>

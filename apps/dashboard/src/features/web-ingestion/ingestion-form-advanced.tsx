@@ -3,10 +3,10 @@ import { ChevronDown } from "lucide-react";
 import type { LlmModelDto } from "~/server/services";
 import { IngestionEmbeddingOverrideFields } from "./ingestion-embedding-override-fields";
 import { IngestionFormChunkFields } from "./ingestion-form-chunk-fields";
-import type { IngestionFormApi } from "./use-ingestion-form";
+import type { IngestionFormStore } from "./ingestion-form-container";
 
 type IngestionFormAdvancedProps = {
-  form: IngestionFormApi;
+  form: IngestionFormStore;
   embeddingPlaceholder: string;
   embeddingModelOptions: LlmModelDto[];
   defaultEmbeddingProvider: LlmProvider;
@@ -28,23 +28,12 @@ export const IngestionFormAdvanced = ({
     </summary>
     <div className="space-y-4 border-t border-border/60 p-3">
       <IngestionFormChunkFields form={form} />
-      <form.Subscribe
-        selector={(state) => ({
-          provider: state.values.embeddingProvider,
-          model: state.values.embeddingModel,
-        })}
-      >
-        {({ provider, model }) => (
-          <IngestionEmbeddingOverrideFields
-            form={form}
-            embeddingPlaceholder={embeddingPlaceholder}
-            embeddingModelOptions={embeddingModelOptions}
-            defaultEmbeddingProvider={defaultEmbeddingProvider}
-            provider={provider}
-            model={model}
-          />
-        )}
-      </form.Subscribe>
+      <IngestionEmbeddingOverrideFields
+        form={form}
+        embeddingPlaceholder={embeddingPlaceholder}
+        embeddingModelOptions={embeddingModelOptions}
+        defaultEmbeddingProvider={defaultEmbeddingProvider}
+      />
     </div>
   </details>
 );

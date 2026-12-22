@@ -18,6 +18,7 @@
     "@onrails/result": "catalog:",
     "@renkonos/agent-tools": "workspace:*",
     "@renkonos/ui": "workspace:*",
+    "@styled-cva/react": "^0.9.1",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.14",

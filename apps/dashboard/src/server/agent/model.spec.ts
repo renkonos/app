@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { isErr, type Result } from "@onrails/result";
 import { SettingsSchema } from "@renkonos/core";
-import { anthropicCacheControl, resolveAgentModel } from "./model";
+import { resolveAgentModel } from "./model";
 
 function unwrap<T, E>(result: Result<T, E>): T {
   if (isErr(result)) {
@@ -22,10 +22,7 @@ describe("resolveAgentModel", () => {
       },
     });
     const model = unwrap(resolveAgentModel(settings));
-    expect(model).toBeDefined();
-    expect(typeof model === "string" ? model : model.modelId).toBe(
-      "llama3.1:8b",
-    );
+    expect(model.adapter.model).toBe("llama3.1:8b");
   });
 
   it("uses the agent.completionModel override when set", () => {
@@ -37,9 +34,7 @@ describe("resolveAgentModel", () => {
       agent: { completionModel: "qwen2.5:7b" },
     });
     const model = unwrap(resolveAgentModel(settings));
-    expect(typeof model === "string" ? model : model.modelId).toBe(
-      "qwen2.5:7b",
-    );
+    expect(model.adapter.model).toBe("qwen2.5:7b");
   });
 
   it("falls back to the catalog default when settings has no completion model", () => {
@@ -53,9 +48,7 @@ describe("resolveAgentModel", () => {
         toolCalling: true,
       }),
     );
-    expect(typeof model === "string" ? model : model.modelId).toBe(
-      "qwen2.5:7b",
-    );
+    expect(model.adapter.model).toBe("qwen2.5:7b");
   });
 
   it("returns a structured error when neither settings nor catalog provides a model", () => {
@@ -71,7 +64,7 @@ describe("resolveAgentModel", () => {
     }
   });
 
-  it("refuses claude-cli, which cannot drive the tool-calling agent", () => {
+  it("runs claude-cli on the configured model", () => {
     const settings = SettingsSchema.parse({
       inference: {
         provider: "claude-cli",
@@ -79,11 +72,16 @@ describe("resolveAgentModel", () => {
         claudeCli: { completionModel: "sonnet" },
       },
     });
-    const result = resolveAgentModel(settings);
-    expect(isErr(result)).toBe(true);
-    if (isErr(result)) {
-      expect(result.error.kind).toBe("unsupported_provider");
-    }
+    const model = unwrap(resolveAgentModel(settings));
+    expect(model.adapter.model).toBe("sonnet");
+  });
+
+  it("needs no configured model for claude-cli", () => {
+    const settings = SettingsSchema.parse({
+      inference: { provider: "claude-cli", embeddingProvider: "ollama" },
+    });
+    const model = unwrap(resolveAgentModel(settings));
+    expect(model.adapter.model).toBe("haiku");
   });
 
   it("returns an OpenRouter model when the provider is openrouter", () => {
@@ -97,9 +95,7 @@ describe("resolveAgentModel", () => {
       },
     });
     const model = unwrap(resolveAgentModel(settings));
-    expect(typeof model === "string" ? model : model.modelId).toBe(
-      "openai/gpt-4o-mini",
-    );
+    expect(model.adapter.model).toBe("openai/gpt-4o-mini");
   });
 
   it("returns an OpenAI-compatible model when the provider is openai-compatible", () => {
@@ -113,23 +109,6 @@ describe("resolveAgentModel", () => {
       },
     });
     const model = unwrap(resolveAgentModel(settings));
-    expect(typeof model === "string" ? model : model.modelId).toBe(
-      "Qwen/Qwen2.5-7B-Instruct",
-    );
-  });
-});
-
-describe("anthropicCacheControl", () => {
-  it("opts Anthropic models into ephemeral prompt caching", () => {
-    expect(anthropicCacheControl("anthropic/claude-opus-5")).toEqual({
-      cache_control: { type: "ephemeral" },
-    });
-  });
-
-  it("sends nothing for models that would ignore the directive", () => {
-    expect(anthropicCacheControl("openai/gpt-5")).toEqual({});
-    expect(anthropicCacheControl("qwen/qwen3-235b")).toEqual({});
-    // Not a prefix match — an id merely containing the vendor name.
-    expect(anthropicCacheControl("someone/anthropic-clone")).toEqual({});
+    expect(model.adapter.model).toBe("Qwen/Qwen2.5-7B-Instruct");
   });
 });

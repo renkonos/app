@@ -83,6 +83,21 @@ jobs:
             --path-ignore-patterns='**/*.spec.ts' \
             --path-ignore-patterns='**/*.smoke.test.ts' \
             --path-ignore-patterns='**/*.e2e.test.ts'
+      # The release job is otherwise the first to compile these, and AOT is
+      # experimental. After the tests, which migrate the database.
+      - name: Release binaries boot
+        env:
+          BINARY_TARGETS: bun-linux-x64
+          WEB_EXTRACTOR_TOKEN: smoke
+        run: |
+          bun run build:binaries
+          init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}'
+          (echo "$init"; sleep 10) | timeout 20 dist/binaries/linux-x64/renkonos-mcp-server | grep -m1 serverInfo
+          for app in web-extractor ingestion-worker; do
+            code=0
+            timeout 5 "dist/binaries/linux-x64/renkonos-$app" || code=$?
+            [ "$code" -eq 124 ] || { echo "$app exited early ($code)"; exit 1; }
+          done
 
   # What does this PR actually need — an image rebuild (`images`), the
   # Postgres-backed jobs (`ts`)? Actions has no job-level `paths:`, and a

@@ -1,7 +1,7 @@
 # Agent Model Recommendations
 
 The dashboard chat agent (see `apps/dashboard/src/server/agent/`) drives an
-agentic RAG loop on top of the Vercel AI SDK. Tool reliability — i.e. the
+agentic RAG loop on top of [TanStack AI](https://tanstack.com/ai). Tool reliability — i.e. the
 model's ability to consistently emit valid JSON tool calls — varies sharply
 between models. This document tracks which models are known to work well, which
 are known to fail, and how to override the default per environment.
@@ -12,12 +12,12 @@ Resolution happens in
 [`apps/dashboard/src/server/agent/model.ts`](../apps/dashboard/src/server/agent/model.ts):
 
 1. **Provider** — `settings.inference.completionProvider` if set, otherwise
-   `settings.inference.provider`. `"claude-cli"` is refused with an
-   `unsupported_provider` error (no tool calling).
+   `settings.inference.provider`.
 2. **Model id** — first match wins:
    - `settings.agent.completionModel` (explicit agent override; recommended).
    - `settings.inference.<provider>.completionModel`.
    - The `llm_models` catalog default for the provider.
+   - `"claude-cli"` only: `haiku`.
    - None: chat fails with `no_completion_model`.
 
 There is no hardcoded model id. On first boot with an empty catalog,
@@ -29,6 +29,20 @@ id, as the default. That pick depends on what happens to be installed, so pin
 If the resolved model id appears in `KNOWN_BAD_TOOL_CALLING_MODELS`, the agent
 logs a `warn` at boot time and continues. We never fail boot — there may be a
 deliberate reason for the choice.
+
+## Claude on your subscription
+
+With `"claude-cli"` as the completion provider, the chat agent runs on the
+local `claude` binary and its logged-in account, not on a metered API key.
+Setup and billing modes: [`INSTALL.md`](INSTALL.md).
+
+- `claude` gets the RenkonOS tools of the turn and nothing else: no built-in
+  tools, no user settings, hooks or slash commands, no saved session.
+- It cannot pause for an approval. While `agent.confirmMutations` is on, the
+  tools that change data are withheld, and the model is told which ones. Turn
+  the setting off to let Claude use them without asking.
+- `inference.claudeCli.completionModel` or `agent.completionModel` picks the
+  model (`haiku`, `sonnet`, `opus` or a full id).
 
 ## Known bad (avoid for the agent)
 
@@ -80,7 +94,7 @@ first chat request — tool calls will 401.
 
 The chat agent honours these `settings.agent` knobs:
 
-- `maxIterations` — `stepCountIs` cap on the AI SDK step loop. Default `3`.
+- `maxIterations` — cap on the model calls in one turn. Default `10`.
   Bump for research-heavy tasks; lower for cheaper fast paths.
 - `confirmMutations` — when `true` (default), every mutating tool
   (`artifact_ingest`, `graph_*` writes) routes through a UI approval prompt

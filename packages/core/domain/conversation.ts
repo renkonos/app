@@ -2,8 +2,8 @@ import { z } from "zod";
 import { InferenceProviderSchema } from "../llm/inference-provider";
 
 /**
- * JSON-serializable primitive types — the safe set the SDK serializers
- * (TanStack Start, AI SDK UI message stream) accept without a custom
+ * JSON-serializable primitive types — the safe set the serializers
+ * (TanStack Start, the chat stream) accept without a custom
  * serializer registration.
  */
 export type JsonPrimitive = string | number | boolean | null;
@@ -44,8 +44,8 @@ export const MessageStatusSchema = z.enum([
 export type MessageStatus = z.infer<typeof MessageStatusSchema>;
 
 /**
- * How a persisted tool call ended. Mirrors the AI SDK's terminal tool-part
- * states so hydration maps rather than guesses. `unresolved` covers a call
+ * How a persisted tool call ended. Kept explicit so
+ * hydration maps rather than guesses. `unresolved` covers a call
  * that never reported back (the process died) and rows written before
  * outcomes were persisted, which parse with the field absent.
  */

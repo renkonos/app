@@ -1,3 +1,5 @@
+import { useField } from "@re-reduced/form/react";
+import { useStoreValues } from "@re-reduced/react";
 import {
   Button,
   Card,
@@ -15,9 +17,10 @@ import {
 import { Layers, Send } from "lucide-react";
 import { EnumToggleGroup } from "~/components/enum-toggle-group";
 import type { ArtifactLink, RecentWebArtifact } from "~/server/services";
+import { type BatchFormStore, toggleUrl } from "./batch-form-container";
 import { BatchLinkPicker } from "./batch-link-picker";
 import { BatchResults } from "./batch-results";
-import { type BatchFormState, useBatchIngestion } from "./batch-use-ingestion";
+import { useBatchIngestion } from "./batch-use-ingestion";
 import { ExtractGraphField, MONO_LABEL } from "./extract-graph-field";
 import { ModelGuardAlert } from "./model-guard-alert";
 import type { BatchSource } from "./search-params";
@@ -50,11 +53,13 @@ export function BatchIngestionPanel(props: BatchIngestionPanelProps) {
     statuses,
     readiness,
   } = useBatchIngestion(props.workspaceId, props.source, props.onJobIdsChange);
+  const { enqueueError } = useStoreValues(form);
+  const { value: repoUrl } = useField(form, "repoUrl");
   const blocked = isIngestionBlocked(readiness);
-  const guardMessage = guardMessageOf(readiness, form.validationError);
+  const guardMessage = guardMessageOf(readiness, enqueueError);
   const isRepo = props.source === "repo";
   const isGitRepo = props.source === "gitrepo";
-  const repoReady = form.repoUrl.trim().length > 0;
+  const repoReady = repoUrl.trim().length > 0;
 
   return (
     <Card className="surface-panel overflow-hidden">
@@ -77,11 +82,7 @@ export function BatchIngestionPanel(props: BatchIngestionPanelProps) {
             form={form}
             linksQuery={linksQuery}
           />
-          <ExtractGraphField
-            id="batch-extract"
-            checked={form.extractGraph}
-            onChange={form.setExtractGraph}
-          />
+          <BatchExtractField form={form} />
           {guardMessage && <ModelGuardAlert message={guardMessage} />}
           {isGitRepo ? (
             <RepoSubmitButton
@@ -118,7 +119,7 @@ type BatchSourceSectionProps = {
   source: BatchSource;
   onSourceChange: (source: BatchSource) => void;
   artifacts: RecentWebArtifact[];
-  form: BatchFormState;
+  form: BatchFormStore;
   linksQuery: { data?: { links: ArtifactLink[] }; isFetching: boolean };
 };
 
@@ -129,6 +130,10 @@ function BatchSourceSection({
   form,
   linksQuery,
 }: BatchSourceSectionProps) {
+  const pasted = useField(form, "pasted");
+  const repoUrl = useField(form, "repoUrl");
+  const artifactId = useField(form, "artifactId");
+  const selected = useField(form, "selected");
   return (
     <>
       <Field>
@@ -147,8 +152,8 @@ function BatchSourceSection({
           </FieldLabel>
           <Textarea
             id="batch-urls"
-            value={form.pasted}
-            onChange={(event) => form.setPasted(event.target.value)}
+            value={pasted.value}
+            onChange={(event) => pasted.onChange(event.target.value)}
             placeholder={"https://example.com/a\nhttps://example.com/b"}
             rows={6}
             className="border-border/70 bg-card/85 font-mono text-xs"
@@ -164,8 +169,8 @@ function BatchSourceSection({
           </FieldLabel>
           <Textarea
             id="batch-repo"
-            value={form.repoUrl}
-            onChange={(event) => form.setRepoUrl(event.target.value)}
+            value={repoUrl.value}
+            onChange={(event) => repoUrl.onChange(event.target.value)}
             placeholder="https://github.com/owner/repo/tree/main/docs"
             rows={1}
             className="border-border/70 bg-card/85 font-mono text-xs"
@@ -180,23 +185,36 @@ function BatchSourceSection({
       ) : (
         <BatchLinkPicker
           artifacts={artifacts}
-          artifactId={form.artifactId}
-          onArtifactChange={form.setArtifactId}
+          artifactId={artifactId.value}
+          onArtifactChange={artifactId.onChange}
           links={linksQuery.data?.links ?? []}
           loading={linksQuery.isFetching}
-          selected={form.selected}
-          onToggle={form.toggleSelected}
-          onSelectAll={(all) => form.setSelected(new Set(all))}
-          onClear={() => form.setSelected(new Set())}
+          selected={selected.value}
+          onToggle={(url) => selected.onChange(toggleUrl(selected.value, url))}
+          onSelectAll={(all) => selected.onChange(new Set(all))}
+          onClear={() => selected.onChange(new Set())}
         />
       )}
     </>
   );
 }
 
-type GitRepoSourceFieldProps = { form: BatchFormState };
+type BatchFormFieldProps = { form: BatchFormStore };
 
-function GitRepoSourceField({ form }: GitRepoSourceFieldProps) {
+function BatchExtractField({ form }: BatchFormFieldProps) {
+  const extractGraph = useField(form, "extractGraph");
+  return (
+    <ExtractGraphField
+      id="batch-extract"
+      checked={extractGraph.value}
+      onChange={extractGraph.onChange}
+    />
+  );
+}
+
+function GitRepoSourceField({ form }: BatchFormFieldProps) {
+  const repoUrl = useField(form, "repoUrl");
+  const excludeGlobs = useField(form, "excludeGlobs");
   return (
     <Field>
       <FieldLabel htmlFor="batch-gitrepo" className={MONO_LABEL}>
@@ -204,8 +222,8 @@ function GitRepoSourceField({ form }: GitRepoSourceFieldProps) {
       </FieldLabel>
       <Textarea
         id="batch-gitrepo"
-        value={form.repoUrl}
-        onChange={(event) => form.setRepoUrl(event.target.value)}
+        value={repoUrl.value}
+        onChange={(event) => repoUrl.onChange(event.target.value)}
         placeholder="https://github.com/owner/repo"
         rows={1}
         className="border-border/70 bg-card/85 font-mono text-xs"
@@ -219,8 +237,8 @@ function GitRepoSourceField({ form }: GitRepoSourceFieldProps) {
       </FieldLabel>
       <Textarea
         id="batch-gitrepo-exclude"
-        value={form.excludeGlobs}
-        onChange={(event) => form.setExcludeGlobs(event.target.value)}
+        value={excludeGlobs.value}
+        onChange={(event) => excludeGlobs.onChange(event.target.value)}
         placeholder={"node_modules/**&#10;*.lock&#10;dist/**"}
         rows={3}
         className="border-border/70 bg-card/85 font-mono text-xs"

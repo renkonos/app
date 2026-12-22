@@ -1,6 +1,19 @@
+import tw from "@styled-cva/react";
 import { useState } from "react";
 import { INSTALL_METHODS } from "../content/install";
 import { CopyButton } from "./copy-button";
+
+const OptionButton = tw.button(
+  "rounded-sm px-2.5 py-1 font-mono text-xs transition-colors",
+  {
+    variants: {
+      $active: {
+        true: "bg-primary text-primary-foreground",
+        false: "text-muted-foreground hover:text-foreground",
+      },
+    },
+  },
+);
 
 type InferenceOption = {
   id: string;
@@ -64,19 +77,15 @@ export const InstallTabs = () => {
               {INSTALL_METHODS.map((item) => {
                 const active = item.id === method.id;
                 return (
-                  <button
+                  <OptionButton
                     key={item.id}
                     type="button"
                     onClick={() => setMethodId(item.id)}
                     aria-pressed={active}
-                    className={`rounded-sm px-2.5 py-1 font-mono text-xs transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
+                    $active={active}
                   >
                     {item.label}
-                  </button>
+                  </OptionButton>
                 );
               })}
             </div>
@@ -117,19 +126,15 @@ export const InstallTabs = () => {
               {INFERENCE_OPTIONS.map((item) => {
                 const active = item.id === inference.id;
                 return (
-                  <button
+                  <OptionButton
                     key={item.id}
                     type="button"
                     onClick={() => setInferenceId(item.id)}
                     aria-pressed={active}
-                    className={`rounded-sm px-2.5 py-1 font-mono text-xs transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
+                    $active={active}
                   >
                     {item.label}
-                  </button>
+                  </OptionButton>
                 );
               })}
             </div>

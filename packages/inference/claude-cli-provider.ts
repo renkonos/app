@@ -125,13 +125,19 @@ export const buildClaudeCliArgv = (args: ClaudeCliArgs): string[] => [
     : []),
 ];
 
-const isSystem = (m: ChatMessage): boolean => m.role === "system";
+const isSystem = (m: PromptTurn): boolean => m.role === "system";
 
 export const systemPromptOf = (messages: ChatMessage[]): string =>
   messages
     .filter(isSystem)
     .map((m) => m.content)
     .join("\n\n");
+
+/** One turn of a flattened history; `role` is free, so a tool turn fits too. */
+export type PromptTurn = {
+  role: string;
+  content: string;
+};
 
 const newNonce = (): string => crypto.randomUUID().slice(0, 8);
 
@@ -141,7 +147,7 @@ const newNonce = (): string => crypto.randomUUID().slice(0, 8);
  * a turn boundary.
  */
 export const promptOf = (
-  messages: ChatMessage[],
+  messages: readonly PromptTurn[],
   nonce: string = newNonce(),
 ): string => {
   const turns = messages.filter((m) => !isSystem(m));

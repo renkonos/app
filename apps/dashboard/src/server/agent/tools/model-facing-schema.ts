@@ -1,5 +1,5 @@
 import { logger } from "@renkonos/core";
-import { jsonSchema, type Tool } from "ai";
+import type { JSONSchema, Tool } from "@tanstack/ai";
 import { z } from "zod";
 
 /**
@@ -34,14 +34,12 @@ export function modelFacingInputSchema(
   input: z.ZodTypeAny,
 ): Tool["inputSchema"] {
   try {
-    return jsonSchema(
-      prune(z.toJSONSchema(input)) as Parameters<typeof jsonSchema>[0],
-    );
+    return prune(z.toJSONSchema(input)) as JSONSchema;
   } catch (error) {
     logger.warn(
       { tool: name, err: error instanceof Error ? error.message : error },
       "agent.tool: could not convert input schema; sending it unpruned",
     );
-    return input as unknown as Tool["inputSchema"];
+    return input;
   }
 }

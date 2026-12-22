@@ -4,7 +4,8 @@
  * See docs/BINARY_DISTRIBUTABLES.md for caveats.
  */
 import { mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import type { BunPlugin } from "bun";
 
 type AppTarget = {
   entry: string;
@@ -33,7 +34,36 @@ const TARGETS = (process.env.BINARY_TARGETS?.split(",") ?? [
   "bun-darwin-arm64",
 ]) as BunTarget[];
 
-import { COMPILED_DOM_BANNER } from "../packages/content-extract/compiled-dom-shim.ts";
+/** pdfjs reads DOMMatrix at import, so the shim must load before the app. */
+const DOM_PRELOAD = join(
+  import.meta.dir,
+  "../packages/content-extract/compiled-dom-preload.ts",
+);
+
+/**
+ * Prepends the DOM shim to the entry file. `--aot` rejects `--banner`, and a
+ * wrapper entry would turn off the apps' `import.meta.main` guards.
+ */
+const domShimPlugin = (entry: string): BunPlugin => ({
+  name: "dom-shim",
+  setup(build) {
+    build.onLoad({ filter: /index\.ts$/ }, async ({ path }) =>
+      path === entry
+        ? {
+            loader: "ts",
+            contents: `import ${JSON.stringify(DOM_PRELOAD)};\n${await Bun.file(path).text()}`,
+          }
+        : undefined,
+    );
+  },
+});
+
+/**
+ * AOT cannot cross-compile, so only the host's own target gets it. macOS stays
+ * on bytecode: AOT halves memory there too, but starts slower than bytecode.
+ */
+const usesAot = (target: BunTarget): boolean =>
+  process.platform === "linux" && target === `bun-linux-${process.arch}`;
 
 /** anydoc's per-platform native package for each target (glibc on Linux). */
 const ANYDOC_NATIVE: Record<BunTarget, string> = {
@@ -80,28 +110,17 @@ async function compileApp(app: AppTarget, target: BunTarget): Promise<void> {
   const dir = join(outRoot, targetSuffix(target));
   await mkdir(dir, { recursive: true });
   const outfile = join(dir, app.outName);
-  const proc = Bun.spawn(
-    [
-      "bun",
-      "build",
-      app.entry,
-      "--compile",
-      "--define",
-      'process.env.NODE_ENV="production"',
-      "--banner",
-      COMPILED_DOM_BANNER,
-      "--target",
-      target,
-      "--outfile",
-      outfile,
-    ],
-    { stdout: "inherit", stderr: "inherit" },
-  );
-  const code = await proc.exited;
-  if (code !== 0) {
-    throw new Error(`compile failed: ${app.entry} @ ${target} (exit ${code})`);
-  }
-  console.log(`built ${outfile}`);
+  const entry = resolve(import.meta.dir, "..", app.entry);
+  const aot = usesAot(target);
+  await Bun.build({
+    entrypoints: [entry],
+    define: { "process.env.NODE_ENV": '"production"' },
+    plugins: [domShimPlugin(entry)],
+    ...(aot ? {} : { bytecode: true, format: "esm" as const }),
+    // AOT turns .env loading off by default; the other targets have it on.
+    compile: { target, outfile, aot, autoloadDotenv: true },
+  });
+  console.log(`built ${outfile} (${aot ? "aot" : "bytecode"})`);
 }
 
 assertNativeInstalled(TARGETS);

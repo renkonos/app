@@ -1,19 +1,31 @@
-import { createOpenAI } from "@ai-sdk/openai";
 import { match } from "@onrails/pattern";
-import { err, flatMap, isErr, map, ok, type Result } from "@onrails/result";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { err, isErr, map, ok, type Result } from "@onrails/result";
 import {
   type InferenceProviderType,
   type LlmModel,
   logger,
   type Settings,
 } from "@renkonos/core";
-import {
-  addToolInputExamplesMiddleware,
-  type LanguageModel,
-  wrapLanguageModel,
-} from "ai";
-import { createOllama } from "ollama-ai-provider-v2";
+import { DEFAULT_CLAUDE_CLI_MODEL } from "@renkonos/inference";
+import type {
+  AnyChatMiddleware,
+  AnyTextAdapter,
+  DebugOption,
+} from "@tanstack/ai";
+import { createOllamaChat } from "@tanstack/ai-ollama";
+import { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
+import { createOpenRouterText } from "@tanstack/ai-openrouter";
+import { claudeAgentModel } from "./claude-model";
+
+/**
+ * What `chat()` needs to reach the resolved model. The middleware belongs to
+ * the model, not to the turn: every call on it needs both, the title included.
+ */
+export type AgentModel = {
+  adapter: AnyTextAdapter;
+  middleware?: AnyChatMiddleware[];
+  debug?: DebugOption;
+};
 
 /**
  * Optional catalog row pre-fetched by the caller. Used to resolve the
@@ -33,7 +45,7 @@ export type AgentCatalogDefault = Pick<
  * can map it to a 4xx/503 JSON envelope instead of an opaque 500.
  */
 export type AgentModelError = {
-  kind: "no_completion_model" | "unsupported_provider";
+  kind: "no_completion_model";
   provider: InferenceProviderType;
   message: string;
 };
@@ -68,6 +80,8 @@ function resolveModelId(
   if (catalogDefault && catalogDefault.provider === provider) {
     return ok(catalogDefault.modelId);
   }
+  // The CLI serves this alias on every plan, so no pin or seeded row is needed.
+  if (provider === "claude-cli") return ok(DEFAULT_CLAUDE_CLI_MODEL);
   return err({
     kind: "no_completion_model",
     provider,
@@ -129,8 +143,8 @@ export function getAgentModelDescriptor(
 }
 
 /**
- * Resolves a Vercel AI SDK `LanguageModelV2` for the chat agent based
- * on settings + the catalog default for the resolved provider.
+ * Resolves the TanStack AI adapter for the chat agent based on settings + the
+ * catalog default for the resolved provider.
  *
  * Provider precedence (matches `createInferenceProvider` in
  * `packages/inference`):
@@ -144,44 +158,42 @@ export function getAgentModelDescriptor(
  *   4. `Err<AgentModelError>` — caller must seed the catalog or pin a
  *      model; routes surface this as a structured JSON error.
  *
- * Note: this returns the SDK adapter, NOT our `InferenceProvider`. The
+ * Note: this returns the chat adapter, NOT our `InferenceProvider`. The
  * latter stays in use for embeddings + non-streaming extraction; the
- * agent loop talks to the SDK directly so we get streaming, fragmented
+ * agent loop talks to TanStack AI directly so we get streaming, fragmented
  * tool-call assembly, and `AbortSignal` propagation for free.
  */
 export const resolveAgentModel = (
   settings: Settings,
   catalogDefault?: AgentCatalogDefault,
-): Result<LanguageModel, AgentModelError> =>
-  flatMap(resolveAgentModelDescriptor(settings, catalogDefault), (descriptor) =>
-    map(sdkModelFor(settings, descriptor), (model) => {
-      if (descriptor.knownBadToolCalling) {
-        logger.warn(
-          { provider: descriptor.provider, model: descriptor.modelId },
-          "agent.completionModel is flagged tool_calling=false in the catalog; " +
-            "expect degraded tool-use behavior.",
-        );
-      }
-      return withToolInputExamples(model);
-    }),
-  );
-
-type SdkModel = Exclude<LanguageModel, string>;
+): Result<AgentModel, AgentModelError> =>
+  map(resolveAgentModelDescriptor(settings, catalogDefault), (descriptor) => {
+    if (descriptor.knownBadToolCalling) {
+      logger.warn(
+        { provider: descriptor.provider, model: descriptor.modelId },
+        "agent.completionModel is flagged tool_calling=false in the catalog; " +
+          "expect degraded tool-use behavior.",
+      );
+    }
+    return modelFor(settings, descriptor);
+  });
 
 /**
- * SDK adapter for the resolved provider. `claude-cli` has none: the agent
- * loop needs streaming tool calls, which `claude -p` cannot provide.
+ * The adapter for the resolved provider. Prompt caching needs nothing here:
+ * `chat()` marks the prompt of `anthropic/*` models on OpenRouter itself.
  */
-const sdkModelFor = (
+const modelFor = (
   settings: Settings,
   { provider, modelId }: AgentModelDescriptor,
-): Result<SdkModel, AgentModelError> =>
+): AgentModel =>
   match(provider)
-    .returnType<Result<SdkModel, AgentModelError>>()
-    .with("ollama", () => {
-      const baseURL = `${settings.inference.ollama?.host ?? settings.ollamaHost}/api`;
-      return ok(createOllama({ baseURL })(modelId));
-    })
+    .returnType<AgentModel>()
+    .with("ollama", () => ({
+      adapter: createOllamaChat(
+        modelId,
+        settings.inference.ollama?.host ?? settings.ollamaHost,
+      ),
+    }))
     .with("openrouter", () => {
       const apiKey =
         settings.inference.openrouter?.apiKey ?? settings.apiKey ?? "";
@@ -190,63 +202,22 @@ const sdkModelFor = (
           "OpenRouter selected for agent but no API key configured; expect 401s on tool calls.",
         );
       }
-      return ok(
-        createOpenRouter({ apiKey })(modelId, {
-          ...anthropicCacheControl(modelId),
-        }),
-      );
+      // The id is free text from settings; the adapter's type lists known ids.
+      return {
+        adapter: createOpenRouterText(
+          modelId as Parameters<typeof createOpenRouterText>[0],
+          apiKey,
+        ),
+      };
     })
-    .with("openai-compatible", () => {
-      const baseURL =
-        settings.inference.openaiCompatible?.baseUrl ??
-        "http://localhost:8000/v1";
-      const apiKey = settings.inference.openaiCompatible?.apiKey ?? "";
-      return ok(createOpenAI({ apiKey, baseURL })(modelId));
-    })
-    .with("claude-cli", () =>
-      err({
-        kind: "unsupported_provider",
-        provider,
-        message:
-          "agent: the claude-cli provider cannot run the chat agent (no tool " +
-          "calling). Set inference.completionProvider to another provider.",
+    .with("openai-compatible", () => ({
+      adapter: openaiCompatibleText(modelId, {
+        baseURL:
+          settings.inference.openaiCompatible?.baseUrl ??
+          "http://localhost:8000/v1",
+        // Local servers need no key, but the client refuses an empty one.
+        apiKey: settings.inference.openaiCompatible?.apiKey || "none",
       }),
-    )
+    }))
+    .with("claude-cli", () => claudeAgentModel(settings, modelId))
     .exhaustive();
-
-/**
- * Opts an OpenRouter-hosted Anthropic model into automatic prompt caching.
- *
- * Worth it because the expensive prefix of every turn is stable within a
- * conversation: the composed system prompt plus the full tool schemas, resent
- * on each of up to `agent.maxIterations` steps.
- *
- * Gated on the `anthropic/` id prefix rather than set unconditionally —
- * `cache_control` is a top-level body field that only Anthropic models honour,
- * and there's no reason to send an ignored directive to every other upstream.
- */
-export const anthropicCacheControl = (
-  modelId: string,
-): { cache_control?: { type: "ephemeral" } } =>
-  modelId.startsWith("anthropic/")
-    ? { cache_control: { type: "ephemeral" } }
-    : {};
-
-/**
- * Inlines each tool's `inputExamples` into its description.
- *
- * Applied to every provider we support: none of them carry an examples field
- * on the wire (Ollama's `/api/chat` tool format, and the OpenAI function
- * schema that OpenRouter and openai-compatible both speak, have no slot for
- * it), so without this the examples are dropped in the provider adapter and
- * the model never sees them.
- */
-const withToolInputExamples = (
-  // `LanguageModel` also admits a bare model-id string, which has nothing to
-  // wrap; every branch above hands us a constructed adapter.
-  model: Exclude<LanguageModel, string>,
-): LanguageModel =>
-  wrapLanguageModel({
-    model,
-    middleware: addToolInputExamplesMiddleware(),
-  });

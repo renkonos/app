@@ -12,7 +12,7 @@ const ApproveBodySchema = z.object({
   conversationId: z.string(),
   workspaceId: z.string(),
   /**
-   * SDK-generated approval id from the `tool-approval-request` UI part. NOT
+   * Approval id of a paused tool call, made by the chat engine. NOT
    * our server-side `assistantMessageId` — the client never sees that. The
    * route resolves the current `awaiting_approval` row by `(conversationId,
    * workspaceId)` and uses `approvalId` only for telemetry.
@@ -28,16 +28,14 @@ type RouteHandlerCtx = {
 /**
  * Records a HITL approval decision for a paused mutating tool call.
  *
- * Why this is durability-only (not a runtime resume): the AI SDK v6 model
- * is request-scoped — the client receives an `approval-requested` part,
- * collects user input, and re-POSTs `/api/chat/stream` with the
- * `approval-responded` part baked into the messages array. The SDK
- * resumes from there and either invokes `tool.execute` (approved) or
- * surfaces a `tool-output-denied` part (rejected).
+ * Why this is durability-only (not a runtime resume): the client re-POSTs
+ * `/api/chat/stream` with the decisions in `resume`, and that request either
+ * runs the tool (approved) or gives the model a denial (rejected).
  *
  * What this route does: flips `messages.status` from
  * `awaiting_approval` to `pending` (approved) or `rejected`, so a refresh
- * before the client re-posts can rebuild the approval card from the row.
+ * before the client re-posts can rebuild the approval card from the row. A
+ * turn that paused on several calls reports once, when all are answered.
  *
  * Built via the `RouteServices` factory pattern: production wires
  * `defaultRouteServices`; tests pass a fake.

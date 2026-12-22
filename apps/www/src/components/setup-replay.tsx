@@ -1,3 +1,4 @@
+import tw from "@styled-cva/react";
 import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -50,6 +51,10 @@ const MARK_CLASS: Record<Mark, string> = {
   pass: "text-status-healthy",
   fail: "text-destructive",
 };
+
+const Glyph = tw.span("inline-block w-[1ch] text-center", {
+  variants: { $mark: MARK_CLASS },
+});
 
 const blank: ReplayLine = { text: "", tone: "plain", delay: PAUSE.line };
 
@@ -215,11 +220,7 @@ const Line = ({
 }: ReplayLine) => (
   <div className="min-h-[1lh] whitespace-pre">
     {" ".repeat(indent)}
-    {glyph ? (
-      <span className={`inline-block w-[1ch] text-center ${MARK_CLASS[mark]}`}>
-        {glyph}
-      </span>
-    ) : null}
+    {glyph ? <Glyph $mark={mark}>{glyph}</Glyph> : null}
     <span className={TONE_CLASS[tone]}>{text}</span>
   </div>
 );

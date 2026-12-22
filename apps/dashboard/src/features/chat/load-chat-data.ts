@@ -184,7 +184,7 @@ export async function redirectToMostRecentConversationIfNone(
  * active conversation (with messages) when one is selected via the
  * `?conversation=` search param.
  *
- * The active conversation hydrates `useChat`'s `messages` so refresh and deep
+ * The active conversation hydrates the chat client's messages so refresh and deep
  * links restore exactly what was on screen — including paused approval cards
  * sitting on `messages.status = 'awaiting_approval'`.
  */

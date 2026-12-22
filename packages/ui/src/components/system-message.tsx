@@ -116,11 +116,7 @@ export function SystemMessage({
           </div>
         )}
 
-        <div
-          className={`flex min-w-0 flex-1 items-center ${
-            shouldShowIcon ? "gap-3" : "gap-0"
-          }`}
-        >
+        <div className="flex min-w-0 flex-1 items-center">
           <div className="text-sm">{children}</div>
         </div>
       </div>

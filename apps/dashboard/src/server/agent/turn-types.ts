@@ -6,24 +6,34 @@ import type {
   QueryTraceRepository,
 } from "@renkonos/storage";
 import type {
-  convertToModelMessages,
-  LanguageModel,
-  ToolSet,
+  ModelMessage,
+  RunAgentResumeItem,
+  Tool,
   UIMessage,
-} from "ai";
-import type { AgentModelDescriptor, AgentModelError } from "./model";
+} from "@tanstack/ai";
+import type {
+  AgentModel,
+  AgentModelDescriptor,
+  AgentModelError,
+} from "./model";
 
 export type RunAgentTurnOptions = {
   conversationId: string;
   workspaceId: string;
-  uiMessages: UIMessage[];
+  /** The history as posted; the client may mix in plain model messages. */
+  uiMessages: Array<UIMessage | ModelMessage>;
+  /** The user's answers to the approvals that paused the previous run. */
+  resume?: RunAgentResumeItem[];
+  runId?: string;
+  parentRunId?: string;
   signal?: AbortSignal;
-}; /**
+};
 
+/**
  * Complete dependency bundle for one agent turn. Production resolves it
  * via `resolveAgentTurnDeps()` (cached service graph + catalog lookup +
- * SDK model adapter); tests construct the whole bundle with
- * `MockLanguageModelV3` and stub repos/services so no Postgres or live
+ * model adapter); tests construct the whole bundle with a scripted
+ * adapter and stub repos/services so no Postgres or live
  * LLM is touched. All fields are required — there is no partial-merge
  * seam.
  */
@@ -31,7 +41,7 @@ export type AgentTurnDeps = {
   settings: Settings;
   toolServices: AgentToolServices;
   conversationRepo: ConversationRepository;
-  model: LanguageModel;
+  model: AgentModel;
   llmModelRepo: LlmModelRepository;
   /**
    * Sink for per-query traces (#110). Optional so tests can omit it; when
@@ -39,10 +49,8 @@ export type AgentTurnDeps = {
    */
   queryTraceRepo?: QueryTraceRepository;
   /**
-   * Provider/model id the SDK `model` adapter above was built from. Kept
-   * as a plain descriptor (rather than re-deriving it from the opaque SDK
-   * instance) so `agentTurnOnFinish` can look up the catalog row's
-   * `contextLength` for the model that actually ran. Optional so tests
+   * Provider/model id the `model` adapter above was built from, so the turn
+   * can look up the catalog row's `contextLength` for the model that runs. Optional so tests
    * that don't care about context-budget usage can omit it.
    */
   modelDescriptor?: AgentModelDescriptor;
@@ -67,7 +75,7 @@ export type AgentTurnError = AgentModelError | TurnNotPersistedError;
  * Where the assistant row this turn finalizes into came from.
  *
  * An approval resume is the client re-POSTing the same messages array with
- * the `approval-responded` payload baked in, so on any `resume-*` the user
+ * the user's answers in `resume`, so on any `resume-*` the user
  * message and the title seed already landed on the original turn and must not
  * be written again. The two resume cases then differ only in whether the
  * paused row was still there to adopt: `findResumedAssistantMessageId` is
@@ -89,9 +97,9 @@ export type AgentTurnContext = {
   opts: RunAgentTurnOptions;
   settings: Settings;
   conversationRepo: ConversationRepository;
-  model: LanguageModel;
-  tools: ToolSet;
-  messages: Awaited<ReturnType<typeof convertToModelMessages>>;
+  model: AgentModel;
+  tools: Tool[];
+  messages: ModelMessage[];
   /** Text of the last user message; "" when the turn carries none. */
   userText: string;
   /** Artifacts the user attached to the latest message (empty when none). */

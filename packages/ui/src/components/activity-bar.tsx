@@ -1,6 +1,7 @@
 import tw from "@styled-cva/react";
 import { Pin } from "lucide-react";
 import {
+  type CSSProperties,
   createContext,
   type FocusEvent,
   type ReactElement,
@@ -115,12 +116,14 @@ function useHoverPeek(enabled: boolean) {
   return { peeking, handlers, dismiss } as const;
 }
 
+const PinIcon = tw(Pin, "", { variants: { $pinned: "fill-current" } });
+
 function RailPin({ pinned, onChange }: PinProps) {
   const expanded = useContext(ExpandedContext);
   const label = pinned ? "Unpin" : "Pin open";
   const button = (
     <ActivityRailButton aria-pressed={pinned} onClick={() => onChange(!pinned)}>
-      <Pin className={pinned ? "fill-current" : undefined} aria-hidden />
+      <PinIcon $pinned={pinned} aria-hidden />
       <span>{label}</span>
     </ActivityRailButton>
   );
@@ -245,7 +248,7 @@ export function ActivityBar({
     <ExpandedContext value={shown}>
       <Dock
         $expanded={expanded}
-        style={fit ? { "--rail-width": fit } : undefined}
+        style={fit ? ({ "--rail-width": fit } as CSSProperties) : undefined}
         className={className}
         {...handlers}
       >

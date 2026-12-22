@@ -1,10 +1,10 @@
 import { match } from "@onrails/pattern";
-import type { DynamicToolUIPart, ToolUIPart } from "ai";
+import type { ToolCallPart, UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 import { useAppState } from "~/providers/app-state";
 import type { ChatToolName } from "~/server/agent/tool-name";
 import { ApprovalCard } from "./approval-card";
-import { HYDRATED_OUTPUT_MISSING } from "./message-mapping";
+import { toolCallView } from "./tool-call-view";
 import {
   TOOL_INPUT_RENDERERS,
   TOOL_OUTPUT_RENDERERS,
@@ -12,9 +12,10 @@ import {
 import { ToolStepCard } from "./tool-step-card";
 
 export type ToolStepCardForPartProps = {
-  toolName: string;
-  part: ToolUIPart | DynamicToolUIPart;
-  onApproval: (approvalId: string, approved: boolean) => void;
+  /** Holds the call's result, which is a part of its own. */
+  message: UIMessage;
+  part: ToolCallPart;
+  onApproval: (approvalId: string, approved: boolean) => Promise<void> | void;
   /**
    * True only for the last message of an actively streaming turn. A
    * hydrated/historical message (page refresh) or an earlier message in the
@@ -48,122 +49,59 @@ function resolveRenderOutput(
   return node ? () => node : undefined;
 }
 
-type ApprovalRequestedStepProps = {
-  toolName: string;
-  part: Extract<
-    ToolUIPart | DynamicToolUIPart,
-    { state: "approval-requested" }
-  >;
-  onApproval: (approvalId: string, approved: boolean) => void;
-};
-
-const ApprovalRequestedStep = ({
-  toolName,
-  part,
-  onApproval,
-}: ApprovalRequestedStepProps) => (
-  <ToolStepCard
-    toolName={toolName}
-    state="approval-requested"
-    input={part.input}
-    renderInput={resolveRenderInput(toolName, part.input)}
-    approvalSlot={
-      <ApprovalCard
-        toolName={toolName}
-        approvalId={part.approval.id}
-        onResolve={onApproval}
-      />
-    }
-  />
-);
-
-type OutputErrorStepProps = {
-  toolName: string;
-  part: Extract<ToolUIPart | DynamicToolUIPart, { state: "output-error" }>;
-};
-
-/**
- * A real tool failure renders as a failure forever — including after a reload,
- * where it is exactly the thing a user is looking for. The one exception is
- * hydration's own placeholder for a call whose result we never kept, which
- * carries {@link HYDRATED_OUTPUT_MISSING} and is drawn as "not retained"
- * instead of inventing a failure that never happened.
- */
-const OutputErrorStep = ({ toolName, part }: OutputErrorStepProps) =>
-  part.errorText === HYDRATED_OUTPUT_MISSING ? (
-    <ToolStepCard
-      toolName={toolName}
-      state="output-unavailable"
-      input={part.input}
-      renderInput={resolveRenderInput(toolName, part.input)}
-    />
-  ) : (
-    <ToolStepCard
-      toolName={toolName}
-      state="output-error"
-      input={part.input}
-      renderInput={resolveRenderInput(toolName, part.input)}
-      errorText={part.errorText}
-    />
-  );
-
-/** Maps SDK tool-part states to {@link ToolStepCard}. */
+/** Maps a tool-call part to {@link ToolStepCard}. */
 export const ToolStepCardForPart = ({
-  toolName,
+  message,
   part,
   onApproval,
   isLive,
 }: ToolStepCardForPartProps) => {
   const { workspaceId } = useAppState();
-  return match(part)
+  const toolName = part.name;
+  // While the arguments still stream there is only their raw text.
+  const input = part.input ?? part.arguments;
+  const card = {
+    toolName,
+    input,
+    renderInput: resolveRenderInput(toolName, part.input),
+  };
+  return match(toolCallView(message, part))
     .returnType<ReactNode>()
-    .with({ state: "approval-requested" }, (p) => (
-      <ApprovalRequestedStep
-        toolName={toolName}
-        part={p}
-        onApproval={onApproval}
+    .with({ state: "approval-requested" }, ({ state, approvalId }) => (
+      <ToolStepCard
+        {...card}
+        state={state}
+        approvalSlot={
+          <ApprovalCard
+            toolName={toolName}
+            approvalId={approvalId}
+            onResolve={onApproval}
+          />
+        }
       />
     ))
     .withEither(
-      { state: "approval-responded" },
+      { state: "input-streaming" },
       { state: "input-available" },
-      (p) => (
-        <ToolStepCard
-          toolName={toolName}
-          state={isLive ? "input-available" : "output-unavailable"}
-          input={p.input}
-          renderInput={resolveRenderInput(toolName, p.input)}
-        />
+      ({ state }) => (
+        <ToolStepCard {...card} state={isLive ? state : "output-unavailable"} />
       ),
     )
-    .with({ state: "input-streaming" }, (p) => (
+    .with({ state: "output-available" }, ({ state, output }) => (
       <ToolStepCard
-        toolName={toolName}
-        state={isLive ? "input-streaming" : "output-unavailable"}
-        input={p.input}
-        renderInput={resolveRenderInput(toolName, p.input)}
+        {...card}
+        state={state}
+        output={output}
+        renderOutput={resolveRenderOutput(toolName, output, workspaceId)}
       />
     ))
-    .with({ state: "output-available" }, (p) => (
-      <ToolStepCard
-        toolName={toolName}
-        state="output-available"
-        input={p.input}
-        renderInput={resolveRenderInput(toolName, p.input)}
-        output={p.output}
-        renderOutput={resolveRenderOutput(toolName, p.output, workspaceId)}
-      />
+    .with({ state: "output-error" }, ({ state, errorText }) => (
+      <ToolStepCard {...card} state={state} errorText={errorText} />
     ))
-    .with({ state: "output-error" }, (p) => (
-      <OutputErrorStep toolName={toolName} part={p} />
-    ))
-    .with({ state: "output-denied" }, (p) => (
-      <ToolStepCard
-        toolName={toolName}
-        state="output-denied"
-        input={p.input}
-        renderInput={resolveRenderInput(toolName, p.input)}
-      />
-    ))
-    .otherwise(() => null);
+    .withEither(
+      { state: "output-denied" },
+      { state: "output-unavailable" },
+      ({ state }) => <ToolStepCard {...card} state={state} />,
+    )
+    .exhaustive();
 };

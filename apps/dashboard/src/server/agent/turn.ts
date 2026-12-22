@@ -9,7 +9,6 @@ import {
 } from "@onrails/result";
 import { logger, type Settings } from "@renkonos/core";
 import type { LlmModelRepository } from "@renkonos/storage";
-import { isStepCount, smoothStream, streamText, type ToolSet } from "ai";
 import {
   type AgentCatalogDefault,
   type AgentModelError,
@@ -18,17 +17,10 @@ import {
   resolveCompletionProvider,
 } from "./model";
 import { getDashboardServices } from "./services";
-import { composeAgentSystem } from "./system-prompt-compose";
-import type { PartialTurn } from "./turn-accumulator";
-import {
-  type ApprovalTransformContext,
-  makeApprovalPersistenceTransform,
-} from "./turn-approval";
 import { prepareAgentTurnContext } from "./turn-context";
-import { makeTurnSettler } from "./turn-outcome";
 import { persistAgentTurnStart } from "./turn-persistence";
+import { streamAgentTurn } from "./turn-stream";
 import type {
-  AgentTurnContext,
   AgentTurnDeps,
   AgentTurnError,
   RunAgentTurnOptions,
@@ -39,8 +31,8 @@ export { TURN_CANCELED_ERROR, toMessageUsage } from "./turn-outcome";
 /**
  * `turn.ts` is the module's entry point: `runAgentTurn` plus the surface the
  * route, the eval driver and the specs consume. The pieces live in siblings —
- * `turn-types`, `turn-context`, `turn-outcome`, `turn-approval`,
- * `turn-accumulator`, `turn-trace` — and are re-exported here so callers keep
+ * `turn-types`, `turn-context`, `turn-stream`, `turn-outcome`,
+ * `turn-approval`, `turn-accumulator`, `turn-trace` — and are re-exported here so callers keep
  * a single import site.
  */
 export type {
@@ -53,105 +45,16 @@ export type {
 } from "./turn-types";
 
 /**
- * The turn's stream transforms, in applied order.
+ * Runs a single chat turn for the agentic RAG loop: prepares the context,
+ * writes the rows the answer lands in, and starts the stream, which saves the
+ * outcome itself (see `streamAgentTurn`). Nothing is persisted per token.
  *
- * Order is load-bearing: the accumulator runs first so it sees the raw deltas,
- * then `smoothStream` re-chunks purely for display. Smoothing first would hold
- * the trailing partial word in its buffer, and a turn cancelled mid-word would
- * persist less than the model had produced (pinned by the abort spec).
- * Smoothing earns its place because local models emit text in uneven bursts —
- * a whole sentence, then a stall — which reads as jank in the composer.
- */
-const turnStreamTransforms = (
-  ctx: ApprovalTransformContext,
-  smooth: boolean,
-) => [
-  makeApprovalPersistenceTransform(ctx),
-  // Cloud streams are even; word smoothing there only caps display at 10ms/word.
-  ...(smooth ? [smoothStream<ToolSet>({ chunking: "word" })] : []),
-];
-
-// openai-compatible may be a local server (LM Studio, llama.cpp), so only OpenRouter skips it.
-const needsSmoothing = (ctx: AgentTurnContext) =>
-  ctx.messageModel?.provider !== "openrouter";
-
-const turnSystemPrompt = (ctx: AgentTurnContext) =>
-  composeAgentSystem({
-    workspaceTypes: ctx.workspaceTypes,
-    timezone: ctx.workspaceTimezone,
-    references: ctx.references,
-    provider: ctx.messageModel?.provider,
-    ...(ctx.basePrompt ? { basePrompt: ctx.basePrompt } : {}),
-  });
-
-function startAgentTurnStream(ctx: AgentTurnContext) {
-  const { opts, settings, model, tools, messages } = ctx;
-  const partial: PartialTurn = {
-    text: "",
-    toolCalls: [],
-    citationTargets: new Set(),
-  };
-  const settle = makeTurnSettler(ctx, partial);
-  return streamText({
-    model,
-    system: turnSystemPrompt(ctx),
-    messages,
-    tools,
-    stopWhen: isStepCount(settings.agent.maxIterations),
-    // Force the last allowed step to answer in text instead of calling a
-    // tool, so hitting the iteration cap never truncates the turn on a
-    // bare tool-call/tool-result pair with no synthesis for the user.
-    // `activeTools: []` strips tools from the request entirely because
-    // Ollama's /api/chat silently ignores `tool_choice`, letting
-    // tool-happy models burn the final step on another call.
-    prepareStep: ({ stepNumber }) =>
-      settings.agent.maxIterations > 1 &&
-      stepNumber === settings.agent.maxIterations - 1
-        ? { toolChoice: "none" as const, activeTools: [] }
-        : undefined,
-    abortSignal: opts.signal,
-    experimental_transform: turnStreamTransforms(
-      { partial, settle },
-      needsSmoothing(ctx),
-    ),
-    onFinish: (event) => settle({ kind: "finished", event }),
-    onError: ({ error }) => settle({ kind: "errored", error }),
-    // Without this the row stays `streaming` forever on cancellation: the SDK
-    // calls neither `onFinish` nor `onError` when the abort signal fires, and
-    // the client-side hydrator drops empty streaming placeholders — so the
-    // partial answer silently disappears on the next reload.
-    onAbort: () => settle({ kind: "aborted" }),
-  });
-}
-
-/**
- * Runs a single chat turn for the agentic RAG loop.
+ * The caller owns the HTTP response. An `Err` carries a structured error for
+ * the JSON envelope.
  *
- * What this function owns:
- *  - Loading settings + composing the tool set (with the configured
- *    `needsApproval` policy applied to mutating tools).
- *  - Invoking `streamText` with the iteration cap (`stopWhen`) and the
- *    request's abort signal.
- *  - Persisting boundary states: `onFinish` (success) and `onError`
- *    (failure) — never per token.
- *
- * What this function does NOT own:
- *  - Producing the HTTP response: the caller unwraps the Result and
- *    invokes `toUIMessageStreamResponse()` on the Ok value (the Err
- *    carries a structured `AgentModelError` for a JSON error envelope).
- *  - Approval mediation: the AI SDK pauses on `needsApproval` tools and
- *    surfaces them to the client as `tool-approval-request` parts; the
- *    client resumes via `addToolApprovalResponse` which posts a fresh
- *    request whose messages array carries the approval. We persist
- *    `awaiting_approval` to `messages.status` separately for durability so
- *    a refresh can rebuild the approval card.
- *
- * Return type is inferred (Result of `{ stream, model }`) so the UI message
- * stream generics flow through to `stream.toUIMessageStreamResponse()`
- * callers. Avoid widening the stream to `StreamTextResult<ToolSet, ...>` —
- * that loses the tool-name discrimination the SDK uses to type stream parts.
- * `model` rides along so the route can attach per-message model attribution
- * as stream metadata.
+ * Approvals pause the run: the stream ends with an interrupt for each call,
+ * the row stays `awaiting_approval` so a refresh can rebuild the card, and the
+ * client's next request carries the answers in `resume`.
  */
 export async function runAgentTurn(
   opts: RunAgentTurnOptions,
@@ -166,12 +69,12 @@ export async function runAgentTurn(
   const persisted = await persistAgentTurnStart(ctx);
   return isErr(persisted)
     ? err<never, AgentTurnError>(persisted.error)
-    : ok({ stream: startAgentTurnStream(ctx), model: ctx.messageModel });
+    : ok({ stream: streamAgentTurn(ctx) });
 }
 
 /**
  * Production-only dependency resolution: cached service graph + best-effort
- * catalog default + SDK model adapter. Tests bypass this entirely by
+ * catalog default + model adapter. Tests bypass this entirely by
  * passing a full `AgentTurnDeps` bundle to `runAgentTurn`. Infra defects
  * (service-graph init failure) still reject/throw — only the expected
  * "no completion model" state travels the error track.
