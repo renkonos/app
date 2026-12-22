@@ -98,7 +98,9 @@ function AgentToolGroup({
             className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
             aria-hidden
           />
-          <span className={`${SETTINGS_LABEL_CLASS} font-medium text-primary`}>
+          <span
+            className={cn(SETTINGS_LABEL_CLASS, "font-medium text-primary")}
+          >
             {group.prefix}
           </span>
           <span className="font-mono text-[11px] tabular-nums text-muted-foreground">

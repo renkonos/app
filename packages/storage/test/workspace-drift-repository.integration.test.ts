@@ -65,8 +65,8 @@ test("empty drift returns zero totals and no items", async () => {
 
 test("since is serialized to an ISO string, not a raw Date", async () => {
   // `since` rides in the workspace_drift tool's result back into the
-  // model prompt on the next agent step; a raw Date fails the AI SDK's
-  // JSON-value schema check there (see packages/core/domain/workspace.ts).
+  // model prompt on the next agent step; a raw Date is not a
+  // JSON value (see packages/core/domain/workspace.ts).
   const workspaceId = await createTestWorkspace("drift-since-serialization");
   const drift = unwrapOk(await driftRepo.since(workspaceId, EPOCH));
   expect(typeof drift.since).toBe("string");

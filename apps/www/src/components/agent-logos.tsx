@@ -3,6 +3,7 @@
  * Paths from Lobe Icons (MIT) and Simple Icons (CC0); the marks are their
  * owners' trademarks, shown only to name the client.
  */
+import tw from "@styled-cva/react";
 
 export type AgentLogoId =
   | "claude-code"
@@ -61,19 +62,21 @@ const GLYPHS: Record<AgentLogoId, LogoGlyph> = {
   },
 };
 
+const LogoSvg = tw.svg`shrink-0`;
+
 export const AgentLogo = ({ id, className = "size-3.5" }: AgentLogoProps) => {
   const glyph = GLYPHS[id];
   const rule = glyph.evenOdd ? "evenodd" : undefined;
   return (
-    <svg
+    <LogoSvg
       viewBox="0 0 24 24"
       fill="currentColor"
       aria-hidden="true"
-      className={`shrink-0 ${className}`}
+      className={className}
     >
       {glyph.paths.map((d) => (
         <path key={d} d={d} fillRule={rule} clipRule={rule} />
       ))}
-    </svg>
+    </LogoSvg>
   );
 };

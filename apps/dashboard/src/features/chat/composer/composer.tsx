@@ -26,8 +26,11 @@ import {
 } from "./use-composer-editor";
 
 export type ComposerProps = {
-  /** Called with the serialized draft — text plus the artifact chips in it. */
-  onSend: (draft: ComposerDraft) => void;
+  /**
+   * Called with the serialized draft — text plus the artifact chips in it.
+   * Returns `false` to refuse it, which keeps the draft in the editor.
+   */
+  onSend: (draft: ComposerDraft) => boolean;
   /** Whether a stream is currently in progress. */
   isBusy: boolean;
   /** Called when the user requests to stop the active stream. */
@@ -88,7 +91,7 @@ type EditorProps = Omit<
   ComposerProps,
   "onSend" | "workspaceId" | "headerSlot" | "threadSources"
 > & {
-  onSubmit: (draft: ComposerDraft) => void;
+  onSubmit: (draft: ComposerDraft) => boolean;
 };
 
 /**

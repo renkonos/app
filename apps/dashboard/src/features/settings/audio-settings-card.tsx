@@ -1,5 +1,6 @@
 import {
   Button,
+  cn,
   Field,
   FieldContent,
   FieldDescription,
@@ -262,7 +263,7 @@ const AudioDeviceField = ({
       >
         <SelectTrigger
           id={id}
-          className={`${SETTINGS_CONTROL_INTERACTIVE_CLASS} w-full`}
+          className={cn(SETTINGS_CONTROL_INTERACTIVE_CLASS, "w-full")}
           disabled={disabled}
         >
           <SelectValue placeholder={`Select ${label.toLowerCase()}`} />

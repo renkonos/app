@@ -1,4 +1,5 @@
 import {
+  cn,
   Field,
   FieldContent,
   Select,
@@ -84,7 +85,7 @@ export function VoiceSettingsCard({ ttsAvailable }: VoiceSettingsCardProps) {
                 <SelectTrigger
                   id="tts-voice"
                   aria-label="Voice"
-                  className={`${SETTINGS_CONTROL_INTERACTIVE_CLASS} w-full`}
+                  className={cn(SETTINGS_CONTROL_INTERACTIVE_CLASS, "w-full")}
                   disabled={!ttsAvailable}
                 >
                   <SelectValue placeholder="Select voice" />

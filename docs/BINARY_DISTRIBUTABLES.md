@@ -23,7 +23,7 @@ Postgres+pgvector and Ollama/OpenRouter reachable at runtime. Binaries are
 ## The recipe
 
 Two build-time blockers surface only at runtime (the compile itself always
-succeeds), both fixable with build flags — no app source changes:
+succeeds). `build-binaries.ts` handles both, with no app source changes:
 
 1. **pino worker transport.** `packages/core/logger.ts` uses the `pino-pretty`
    transport when `NODE_ENV !== "production"`. That transport spawns a
@@ -34,20 +34,51 @@ succeeds), both fixable with build flags — no app source changes:
 2. **pdfjs `DOMMatrix`.** `@renkonos/web` pulls `pdf-parse` → `pdfjs-dist`,
    which evaluates `new DOMMatrix()` at module top-level. `DOMMatrix` is a
    browser global, undefined in the compiled runtime → `ReferenceError` at
-   import. Fix: a `--banner` shim that defines stub `DOMMatrix`/`ImageData`/
-   `Path2D` globals.
+   import. Fix: a build plugin adds an import of `scripts/compiled-prelude.ts`
+   to the top of each entry file. It defines stub
+   `DOMMatrix`/`ImageData`/`Path2D` globals. (`--aot`
+   rejects the `--banner` flag that did this before.)
 
 ```bash
-bun build apps/web-extractor/index.ts --compile \
-  --define 'process.env.NODE_ENV="production"' \
-  --banner 'globalThis.DOMMatrix=globalThis.DOMMatrix||class DOMMatrix{constructor(){}multiplySelf(){return this}translateSelf(){return this}scaleSelf(){return this}};globalThis.ImageData=globalThis.ImageData||class ImageData{};globalThis.Path2D=globalThis.Path2D||class Path2D{};' \
-  --outfile dist/web-extractor
+BINARY_TARGETS=bun-linux-x64 bun run build:binaries
 
-# runs standalone: WEB_EXTRACTOR_TOKEN=… PORT=4862 ./dist/web-extractor
+# runs standalone:
+WEB_EXTRACTOR_TOKEN=… PORT=4862 ./dist/binaries/linux-x64/renkonos-web-extractor
 ```
 
-Cross-compilation uses `--target`, e.g. `--target=bun-linux-x64`,
-`bun-linux-arm64`, `bun-darwin-x64`, `bun-darwin-arm64`.
+`BINARY_TARGETS` is a comma-separated list of `bun-linux-x64`,
+`bun-linux-arm64`, `bun-darwin-x64` and `bun-darwin-arm64`. The default is all
+four.
+
+## AOT and bytecode
+
+`build-binaries.ts` picks the mode for each target:
+
+- **AOT** (`--aot`, machine code at build time) for a Linux target built on that
+  same platform. AOT cannot cross-compile, so in the release job only
+  `linux-x64` gets it.
+- **Bytecode** (`--bytecode`) for every other target. It cross-compiles.
+
+Measured on 2026-12-22 with Bun 1.5.0. Linux is an arm64 container with 4 CPUs,
+macOS is an arm64 laptop under other load. Values are medians. Memory is private
+memory: `Private_Dirty` on Linux, `footprint` on macOS.
+
+| | from source | plain `--compile` | bytecode | AOT |
+|---|--:|--:|--:|--:|
+| Linux: `mcp-server` start | 197 ms | 148 ms | 68 ms | 46 ms |
+| Linux: `web-extractor` start | 48 ms | 33 ms | 15 ms | 15 ms |
+| Linux: `mcp-server` idle | 106 MB | 67 MB | 67 MB | 37 MB |
+| Linux: `mcp-server` after 620 requests | 172 MB | 139 MB | 125 MB | 66 MB |
+| Linux: `ingestion-worker` after 12 documents | 122 MB | 102 MB | 95 MB | 52 MB |
+| Linux: `tools/list` latency | 4.8 ms | 4.5 ms | 4.5 ms | 5.4 ms |
+| Linux: `memory_search` latency | 70 ms | 71 ms | 71 ms | 71 ms |
+| macOS: `mcp-server` start | 371 ms | 141 ms | 66 ms | 169 ms |
+| macOS: `mcp-server` idle | 116 MB | 78 MB | 71 MB | 41 MB |
+
+- AOT binaries are about 30% to 40% larger than plain ones on disk.
+- AOT is experimental in Bun and has no JIT, so CPU-heavy JavaScript can run
+  slower. CI boots all three `linux-x64` binaries for that reason.
+- An AOT binary cannot load code that was not present at build time.
 
 ## Caveats to resolve before shipping
 
@@ -57,12 +88,16 @@ Cross-compilation uses `--target`, e.g. `--target=bun-linux-x64`,
   (`pdf-binary-parity.spec.ts`). The shim is sufficient for RenkonOS's use case
   (text layer → chunking/embeddings). It does **not** help scanned/image PDFs
   (still unsupported — no OCR).
-- **PDF in compiled binaries (separate blocker).** Even with the DOM shim,
-  `bun build --compile` on `extract-cli` fails PDF parsing because
-  `pdf.worker.mjs` is not embedded (`Setting up fake worker failed`). Release
-  binaries still spawn interpreted `bun extract-cli.ts` children for isolated
-  parsing, so PDF ingestion works when Bun + repo/snapshot files are present on
-  `PATH`. Fully self-contained compiled PDF extraction needs bundling the worker.
+- **Files opened at run time.** A dependency that opens a sibling file by path
+  finds nothing inside a binary. `build-binaries.ts` patches the two we have:
+  the pdfjs worker and the QuickJS `.wasm` behind `memory_query`. The build
+  fails if an upgrade changes the patched line.
+- **Isolated extraction restarts the binary.** From source, HTML and upload
+  parsing runs in a child `bun <cli>.ts`. A binary starts itself instead, and
+  `scripts/compiled-prelude.ts` runs the CLI that the first argument names. A
+  binary needs no `bun` on `PATH`.
+- **Smoke test.** `scripts/smoke-binaries.ts <dir>` checks boot, PDF, HTML and
+  `memory_query`. CI runs it on the `linux-x64` binaries.
 - **Native addons need every platform installed.** `build-binaries.ts`
   cross-compiles all targets on one host, and a binary embeds only the native
   packages that are installed. Install with `bun install --os='*' --cpu='*'`

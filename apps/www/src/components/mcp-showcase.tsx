@@ -1,9 +1,22 @@
+import tw from "@styled-cva/react";
 import { Fragment, useState } from "react";
 import { TOOL_COUNT, TOOL_GROUPS } from "../content/landing";
 import { CLIENT_CONFIGS, type ClientConfig } from "../content/mcp-clients";
 import { AgentLogo } from "./agent-logos";
 import { CopyButton } from "./copy-button";
 import { TabButton } from "./tab-button";
+
+const TabLabel = tw.span("", { variants: { $collapsed: "sr-only" } });
+
+const LineText = tw.dd("", {
+  variants: {
+    $mono: {
+      true: "font-mono text-xs text-foreground/90",
+      false: "text-sm text-foreground",
+    },
+  },
+  defaultVariants: { $mono: false },
+});
 
 type TranscriptLine = {
   who: string;
@@ -102,9 +115,7 @@ const ConfigCard = ({ config, onSelect }: ConfigCardProps) => (
             onSelect={() => onSelect(item.id)}
           >
             <AgentLogo id={item.logo} className="size-4" />
-            <span className={item.id === config.id ? undefined : "sr-only"}>
-              {item.label}
-            </span>
+            <TabLabel $collapsed={item.id !== config.id}>{item.label}</TabLabel>
           </TabButton>
         ))}
       </div>
@@ -134,20 +145,14 @@ const Transcript = ({ config }: SnippetProps) => (
           <dt className="font-mono text-[11px] text-muted-foreground">
             {line.who}
           </dt>
-          <dd
-            className={
-              line.mono
-                ? "font-mono text-xs text-foreground/90"
-                : "text-sm text-foreground"
-            }
-          >
+          <LineText $mono={line.mono}>
             {line.text}
             {line.note ? (
               <span className="ml-2 rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground ring-1 ring-border">
                 {line.note}
               </span>
             ) : null}
-          </dd>
+          </LineText>
         </div>
       ))}
     </dl>

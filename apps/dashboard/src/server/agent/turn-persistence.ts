@@ -1,5 +1,6 @@
 import { err, match, ok, type Result, ResultAsync } from "@onrails/result";
 import { logger, logSwallow } from "@renkonos/core";
+import { z } from "zod";
 import type { AgentTurnContext, TurnNotPersistedError } from "./turn-types";
 import { isResume } from "./turn-types";
 
@@ -27,15 +28,20 @@ export const persistAgentTurnStart = (
 /**
  * The best-effort half: the user's own message and the title seed. Skipped
  * entirely on a resume — both already landed on the original turn, and
- * re-appending would duplicate the row.
+ * re-appending would duplicate the row. Retry and Regenerate post a user
+ * message that is already stored: the answers after it go away instead, as
+ * they already did on the user's screen.
  */
 async function persistUserTurn(ctx: AgentTurnContext): Promise<void> {
   const { opts, conversationRepo, userText, row } = ctx;
   // Persist even when userText is empty: artifact-only messages (no typed
   // text, only attached references) must still produce a user row in the DB.
   if (isResume(row) || !(userText || ctx.references.length > 0)) return;
+  const messageId = userMessageId(ctx);
+  if (messageId && (await rewindTo(ctx, messageId))) return;
   await conversationRepo
     .appendMessage({
+      ...(messageId ? { id: messageId } : {}),
       conversationId: opts.conversationId,
       workspaceId: opts.workspaceId,
       role: "user",
@@ -50,6 +56,32 @@ async function persistUserTurn(ctx: AgentTurnContext): Promise<void> {
     );
   await maybeSeedTitle(ctx);
 }
+
+/** The client's id for the newest user message, when it can be a row id. */
+const userMessageId = ({ opts }: AgentTurnContext): string | undefined => {
+  const last = opts.uiMessages.filter(({ role }) => role === "user").at(-1);
+  const id = z.uuid().safeParse(last && "id" in last ? last.id : undefined);
+  return id.success ? id.data : undefined;
+};
+
+/** Resolves to whether the message was already stored. */
+const rewindTo = (ctx: AgentTurnContext, messageId: string): Promise<boolean> =>
+  ctx.conversationRepo
+    .deleteMessagesAfter({
+      messageId,
+      conversationId: ctx.opts.conversationId,
+      workspaceId: ctx.opts.workspaceId,
+    })
+    .match(
+      (found) => found,
+      (error) => {
+        logger.warn(
+          { err: error.message, conversationId: ctx.opts.conversationId },
+          "agent.turn: could not look for a repeated user message",
+        );
+        return false;
+      },
+    );
 
 /**
  * The half that can refuse the turn: makes sure a live assistant row exists

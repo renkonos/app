@@ -1,11 +1,9 @@
 import {
   type ArtifactReference,
   DEFAULT_WORKSPACE_TIMEZONE,
-  type InferenceProviderType,
   resolveIntlTimeZone,
   zonedCalendarDay,
 } from "@renkonos/core";
-import type { SystemModelMessage } from "ai";
 import { CHAT_SYSTEM_PROMPT } from "./system-prompt";
 
 /**
@@ -74,10 +72,7 @@ export function withWorkspaceTypes(
   return `${systemPrompt}\n\nArtifact types in this workspace: ${listed}${more}. These are the only values a \`type\` filter matches — use one verbatim rather than guessing a plausible name, and omit the filter when none fits.`;
 }
 
-/**
- * Bounded note naming attached artifacts. Returned alone (not folded into the
- * stable prefix) so `@` chips don't invalidate a cached system prompt.
- */
+/** Bounded note naming the attached artifacts. */
 export function formatReferenceNote(
   references: readonly ArtifactReference[],
 ): string | null {
@@ -91,47 +86,26 @@ export function formatReferenceNote(
 export type ComposeAgentSystemInput = {
   workspaceTypes: readonly string[];
   references: readonly ArtifactReference[];
-  /** Completion provider; only OpenRouter gets anthropic cacheControl. */
-  provider: InferenceProviderType | undefined;
   now?: Date;
   /** Workspace zone for the date anchor; UTC when unknown. */
   timezone?: string;
   basePrompt?: string;
 };
 
-const OPENROUTER_CACHE_OPTS = {
-  anthropic: { cacheControl: { type: "ephemeral" as const } },
-};
-
 /**
- * Stable prefix (base + types + day date) vs dynamic reference note.
- *
- * OpenRouter: stable system message carries anthropic `cacheControl` so the
- * big prefix can be reused; reference note is a second system message after
- * the breakpoint. Other providers: plain string (no fake cache opts).
+ * Stable prefix (base + types + day date), then the dynamic reference note.
+ * The note goes last so the prefix a provider caches by itself survives an `@`
+ * chip.
  */
-export function composeAgentSystem(
-  input: ComposeAgentSystemInput,
-): string | SystemModelMessage[] {
-  const base = input.basePrompt ?? CHAT_SYSTEM_PROMPT;
+export function composeAgentSystem(input: ComposeAgentSystemInput): string {
   const stable = withDateContext(
-    withWorkspaceTypes(base, input.workspaceTypes),
+    withWorkspaceTypes(
+      input.basePrompt ?? CHAT_SYSTEM_PROMPT,
+      input.workspaceTypes,
+    ),
     input.now ?? new Date(),
     input.timezone,
   );
   const refNote = formatReferenceNote(input.references);
-
-  if (input.provider === "openrouter") {
-    const messages: SystemModelMessage[] = [
-      {
-        role: "system",
-        content: stable,
-        providerOptions: OPENROUTER_CACHE_OPTS,
-      },
-    ];
-    if (refNote) messages.push({ role: "system", content: refNote });
-    return messages;
-  }
-
   return refNote ? `${stable}\n\n${refNote}` : stable;
 }

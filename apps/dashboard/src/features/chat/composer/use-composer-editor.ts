@@ -26,7 +26,7 @@ export type SlashItemData = {
 };
 
 export type ComposerActions = {
-  onSubmit: (draft: ComposerDraft) => void;
+  onSubmit: (draft: ComposerDraft) => boolean;
   onNewChat?: (() => void) | undefined;
 };
 
@@ -77,7 +77,7 @@ export function useComposerEditor({ onSubmit, onNewChat }: ComposerActions) {
   const submit = () => {
     const draft = serializeDraft(editor.getEditorState());
     if (!draft.text) return;
-    onSubmit(draft);
+    if (!onSubmit(draft)) return;
     editor.update(() => $getRoot().clear());
   };
 

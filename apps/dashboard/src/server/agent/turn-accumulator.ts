@@ -4,49 +4,27 @@ import {
   type JsonValue,
   type ToolCall,
 } from "@renkonos/core";
-import type { TextStreamPart, ToolSet } from "ai";
+import {
+  fromSpecTokenUsage,
+  type RunFinishedEvent,
+  type StreamChunk,
+  type TokenUsage,
+} from "@tanstack/ai";
 
 /**
  * The turn's view of what the model has emitted so far, folded from the
- * stream rather than from `onFinish`'s event: the stream is the only view
- * that also covers the cancelled and errored paths, and the only one carrying
- * each call's *result*, which is what lets a reload replay real tool cards.
- */
-
-export type StaticToolCallLike = {
-  toolCallId: string;
-  toolName: string;
-  input: unknown;
-};
-
-export const isJsonObject = (value: unknown): value is JsonObject =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
-/**
- * Tool inputs already passed through Zod validation in the wrapping layer, so
- * they are JSON-shaped by construction. We narrow the type rather than
- * re-cloning (the previous `JSON.parse(JSON.stringify(...))` was both a hot
- * path and incorrect — `Record<string, never>` is uninhabited).
- */
-export function mapStaticToolCalls(
-  calls: ReadonlyArray<StaticToolCallLike> | undefined,
-): ToolCall[] | null {
-  if (!calls || calls.length === 0) return null;
-  return calls.map<ToolCall>((c) => ({
-    id: c.toolCallId,
-    name: c.toolName,
-    arguments: isJsonObject(c.input) ? c.input : {},
-  }));
-}
-
-/**
- * Text and tool calls seen on the wire so far, accumulated from the stream
- * rather than from `onFinish`'s event: the stream is the only view that also
- * covers the cancelled and errored paths, and the only one carrying each
- * call's *result*, which is what lets a reload replay real tool cards.
+ * stream: that is the only view that also covers the cancelled and errored
+ * paths, and the only one with each call's *result*, which is what lets a
+ * reload replay real tool cards.
  */
 export type PartialTurn = {
+  /** Every text delta of the turn: what the user has seen. */
   text: string;
+  /**
+   * The text since the last tool activity. Text before a tool call is a
+   * preamble ("Let me check that..."), so only this counts as the answer.
+   */
+  answer: string;
   toolCalls: ToolCall[];
   /**
    * Artifact/chunk pairs this turn's tool results actually surfaced, keyed by
@@ -55,7 +33,24 @@ export type PartialTurn = {
    * a big search is exactly the turn with the most to cite.
    */
   citationTargets: Set<string>;
+  /** Summed over the turn's model calls. */
+  usage?: TokenUsage;
+  /** Why the last model call ended. */
+  finishReason?: RunFinishedEvent["finishReason"];
+  /** Set when the run ended in an error. */
+  error?: string;
 };
+
+/** `toolCalls` seeds the calls an approval resume is about to settle. */
+export const newPartialTurn = (toolCalls: ToolCall[] = []): PartialTurn => ({
+  text: "",
+  answer: "",
+  toolCalls,
+  citationTargets: new Set(),
+});
+
+export const isJsonObject = (value: unknown): value is JsonObject =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * Per-call ceiling on persisted tool output. Results are unbounded by nature
@@ -75,87 +70,128 @@ function boundPersistedOutput(output: unknown): JsonValue {
       };
 }
 
-const toErrorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
-/**
- * Folds a terminal event onto the call it belongs to, keyed by id. An approval
- * resume streams results for calls whose `tool-call` part belonged to the
- * *previous* request, so an unmatched id is recorded rather than dropped —
- * every terminal part carries `toolName`, so the entry is still nameable.
- */
-/** Identity of a tool call, as carried by every part that references one. */
-type ToolCallRef = Pick<ToolCall, "id" | "name">;
-
-export function settleToolCall(
-  partial: PartialTurn,
-  call: ToolCallRef,
-  settled: Omit<Partial<ToolCall>, "id" | "name">,
-): void {
-  const index = partial.toolCalls.findIndex((c) => c.id === call.id);
-  const existing = partial.toolCalls[index];
-  if (!existing) {
-    partial.toolCalls.push({ ...call, arguments: {}, ...settled });
-    return;
+/** Tool results and arguments arrive as text; most of it is JSON. */
+export const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
-  partial.toolCalls[index] = { ...existing, ...settled };
+};
+
+/** Updates a call by id; an id the stream never announced is ignored. */
+function updateToolCall(
+  partial: PartialTurn,
+  id: string,
+  patch: Omit<Partial<ToolCall>, "id" | "name">,
+): void {
+  partial.toolCalls = partial.toolCalls.map((call) =>
+    call.id === id ? { ...call, ...patch } : call,
+  );
 }
 
-/**
- * Records what the call's *untruncated* result entitles the model to cite,
- * pairing the result with the call's own input (an `artifact_get_chunks`
- * result names its chunks but not their artifact).
- */
-function recordCitationTargets(
-  partial: PartialTurn,
-  toolCallId: string,
-  output: unknown,
-): void {
+type ToolResultChunk = Extract<StreamChunk, { type: "TOOL_CALL_RESULT" }>;
+
+/** `{"error": "..."}` is how the engine reports a throwing tool. */
+const errorTextOf = (output: unknown): string =>
+  isJsonObject(output) && typeof output.error === "string"
+    ? output.error
+    : typeof output === "string"
+      ? output
+      : JSON.stringify(output);
+
+function foldToolResult(partial: PartialTurn, chunk: ToolResultChunk): void {
+  const { toolCallId, metadata } = chunk;
+  const output =
+    typeof chunk.content === "string"
+      ? parseJson(chunk.content)
+      : chunk.content;
+  if (metadata?.tanstack?.toolResultOutcome === "denied") {
+    updateToolCall(partial, toolCallId, { state: "denied" });
+    return;
+  }
+  if (metadata?.tanstack?.state === "output-error") {
+    updateToolCall(partial, toolCallId, {
+      state: "error",
+      errorText: errorTextOf(output),
+    });
+    return;
+  }
+  // The result is paired with the call's own input: an `artifact_get_chunks`
+  // result names its chunks but not their artifact.
   const call = partial.toolCalls.find((c) => c.id === toolCallId);
   for (const target of collectCitationTargets(call?.arguments ?? {}, output)) {
     partial.citationTargets.add(target);
   }
+  updateToolCall(partial, toolCallId, {
+    state: "completed",
+    output: boundPersistedOutput(output),
+  });
 }
 
-/** Folds one stream part into the turn's accumulated text and tool calls. */
-export function accumulatePart(
-  partial: PartialTurn,
-  part: TextStreamPart<ToolSet>,
-): void {
-  switch (part.type) {
-    case "text-delta":
-      partial.text += part.text;
+const addUsage = (
+  total: TokenUsage | undefined,
+  { usage }: Pick<RunFinishedEvent, "usage">,
+): TokenUsage | undefined => {
+  const step = Array.isArray(usage) ? fromSpecTokenUsage(usage) : usage;
+  if (!total || !step) return step ?? total;
+  return {
+    promptTokens: total.promptTokens + step.promptTokens,
+    completionTokens: total.completionTokens + step.completionTokens,
+    totalTokens: total.totalTokens + step.totalTokens,
+  };
+};
+
+function foldRunFinished(partial: PartialTurn, chunk: RunFinishedEvent): void {
+  partial.usage = addUsage(partial.usage, chunk);
+  partial.finishReason = chunk.metadata?.tanstack?.finishReason;
+  if (chunk.outcome?.type !== "interrupt") return;
+  for (const { id, toolCallId } of chunk.outcome.interrupts) {
+    if (toolCallId) updateToolCall(partial, toolCallId, { approvalId: id });
+  }
+}
+
+/** Folds one stream chunk into the turn so far. */
+export function foldChunk(partial: PartialTurn, chunk: StreamChunk): void {
+  switch (chunk.type) {
+    case "TEXT_MESSAGE_CONTENT":
+      partial.text += chunk.delta;
+      partial.answer += chunk.delta;
       return;
-    case "tool-call":
-      partial.toolCalls.push({
-        id: part.toolCallId,
-        name: part.toolName,
-        arguments: isJsonObject(part.input) ? part.input : {},
-        state: "unresolved",
-      });
+    case "TOOL_CALL_START":
+      partial.answer = "";
+      partial.toolCalls = [
+        ...partial.toolCalls.filter((call) => call.id !== chunk.toolCallId),
+        {
+          id: chunk.toolCallId,
+          name: chunk.toolCallName,
+          arguments: {},
+          state: "unresolved",
+        },
+      ];
       return;
-    case "tool-result":
-      recordCitationTargets(partial, part.toolCallId, part.output);
-      settleToolCall(partial, toCallRef(part), {
-        state: "completed",
-        output: boundPersistedOutput(part.output),
-      });
+    case "TOOL_CALL_END": {
+      const { input } = chunk as { input?: unknown };
+      if (isJsonObject(input)) {
+        updateToolCall(partial, chunk.toolCallId, { arguments: input });
+      }
       return;
-    case "tool-error":
-      settleToolCall(partial, toCallRef(part), {
-        state: "error",
-        errorText: toErrorText(part.error),
-      });
+    }
+    case "TOOL_CALL_RESULT":
+      partial.answer = "";
+      foldToolResult(partial, chunk);
       return;
-    case "tool-output-denied":
-      settleToolCall(partial, toCallRef(part), { state: "denied" });
+    case "RUN_FINISHED":
+      foldRunFinished(partial, chunk as RunFinishedEvent);
+      return;
+    case "RUN_ERROR":
+      partial.error = chunk.message;
       break;
   }
 }
 
-type ToolCallIdentityPart = { toolCallId: string; toolName: string };
-
-export const toCallRef = (part: ToolCallIdentityPart): ToolCallRef => ({
-  id: part.toolCallId,
-  name: part.toolName,
-});
+/** The calls that wait for the user's approval. */
+export const pausedCalls = (partial: PartialTurn): ToolCall[] =>
+  partial.toolCalls.filter(
+    (call) => call.approvalId && call.state === "unresolved",
+  );

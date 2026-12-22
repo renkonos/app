@@ -18,6 +18,15 @@ import { useRootLoaderData } from "~/hooks/use-root-loader-data";
 import { useAppState } from "~/providers/app-state";
 import { resolveRouteTrail } from "./nav-items";
 
+/** Below `sm` a nested page shows only its own crumb. */
+const RootCrumb = tw(BreadcrumbItem, "min-w-0", {
+  variants: { $nested: "hidden sm:inline-flex" },
+});
+
+const CrumbSeparator = tw(BreadcrumbSeparator, "", {
+  variants: { $first: "hidden sm:block" },
+});
+
 const Bar = tw.header`
   z-10 flex h-12 shrink-0 items-stretch border-b border-border bg-sidebar
 `;
@@ -52,11 +61,7 @@ export function AppHeader({ path }: AppHeaderProps) {
       <Cell $cell="trail">
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap text-sm">
-            <BreadcrumbItem
-              className={
-                trail.length > 0 ? "hidden min-w-0 sm:inline-flex" : "min-w-0"
-              }
-            >
+            <RootCrumb $nested={trail.length > 0}>
               {trail.length > 0 && path !== "/" ? (
                 <BreadcrumbLink
                   className="truncate"
@@ -71,13 +76,11 @@ export function AppHeader({ path }: AppHeaderProps) {
                   {active?.name ?? "Workspace"}
                 </BreadcrumbPage>
               )}
-            </BreadcrumbItem>
+            </RootCrumb>
 
             {trail.map((crumb, index) => (
               <Fragment key={crumb.label}>
-                <BreadcrumbSeparator
-                  className={index === 0 ? "hidden sm:block" : undefined}
-                />
+                <CrumbSeparator $first={index === 0} />
                 <BreadcrumbItem className="min-w-0">
                   {crumb.to ? (
                     <BreadcrumbLink

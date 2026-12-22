@@ -1,91 +1,99 @@
 import { compactMap, fromNullable } from "@onrails/maybe";
 import { match } from "@onrails/pattern";
 import type { ToolCall } from "@renkonos/core";
-import type { UIMessage } from "ai";
-import { artifactReferencePart } from "~/lib/artifact-reference-part";
-import { messageErrorPart } from "~/lib/message-error-part";
+import type { UIMessage } from "@tanstack/ai";
 import type { MessageDto } from "~/server/services";
-
-/**
- * `errorText` marking a tool call whose real result we don't have, as opposed
- * to one that genuinely failed. The renderer matches on this exact string, so
- * it lives here next to the only code that produces it.
- */
-export const HYDRATED_OUTPUT_MISSING =
-  "Tool output was not retained; unavailable after reload.";
+import { HYDRATED_OUTPUT_MISSING } from "./tool-call-view";
 
 type UIPart = UIMessage["parts"][number];
 
-/**
- * Bridges a runtime tool name into the SDK's `tool-${ToolName}` template
- * literal union, which can't be expressed for a name only known at runtime.
- */
-const asPart = (part: object): UIPart => part as unknown as UIPart;
+type CallOutcome = {
+  output: unknown;
+  error?: string;
+  denied?: boolean;
+};
 
-/** Rebuilds one persisted call as a terminal (or actionable) tool part. */
-function toolCallPart(call: ToolCall, status: MessageDto["status"]): UIPart {
+const outcomeOf = (call: ToolCall): CallOutcome =>
+  match(call.state ?? "unresolved")
+    .returnType<CallOutcome>()
+    .with("completed", () => ({ output: call.output ?? null }))
+    .with("error", () => {
+      const error = call.errorText ?? "The tool call failed.";
+      return { output: { error }, error };
+    })
+    .with("denied", () => {
+      const error = "User declined tool execution";
+      return { output: { error }, error, denied: true };
+    })
+    .with("unresolved", () => ({
+      output: { error: HYDRATED_OUTPUT_MISSING },
+      error: HYDRATED_OUTPUT_MISSING,
+    }))
+    .exhaustive();
+
+/**
+ * Rebuilds one persisted call as the live client leaves it: the call plus its
+ * result, or the call alone while it waits for approval.
+ */
+function toolCallParts(call: ToolCall, status: MessageDto["status"]): UIPart[] {
   const base = {
-    type: `tool-${call.name}`,
-    toolCallId: call.id,
+    type: "tool-call" as const,
+    id: call.id,
+    name: call.name,
+    arguments: JSON.stringify(call.arguments),
     input: call.arguments,
   };
-  return status === "awaiting_approval" && call.approvalId
-    ? asPart({
+  if (
+    status === "awaiting_approval" &&
+    call.approvalId &&
+    (call.state ?? "unresolved") === "unresolved"
+  ) {
+    return [
+      {
         ...base,
         state: "approval-requested",
-        approval: { id: call.approvalId },
-      })
-    : match(call.state ?? "unresolved")
-        .returnType<UIPart>()
-        .with("completed", () =>
-          asPart({
-            ...base,
-            state: "output-available",
-            output: call.output ?? null,
-          }),
-        )
-        .with("error", () =>
-          asPart({
-            ...base,
-            state: "output-error",
-            errorText: call.errorText ?? "The tool call failed.",
-          }),
-        )
-        .with("denied", () => asPart({ ...base, state: "output-denied" }))
-        .with("unresolved", () =>
-          asPart({
-            ...base,
-            state: "output-error",
-            errorText: HYDRATED_OUTPUT_MISSING,
-          }),
-        )
-        .exhaustive();
+        approval: { id: call.approvalId, needsApproval: true },
+      },
+    ];
+  }
+  const { output, error, denied } = outcomeOf(call);
+  return [
+    { ...base, state: error ? "error" : "complete", output },
+    {
+      type: "tool-result",
+      toolCallId: call.id,
+      content: JSON.stringify(output),
+      state: error ? "error" : "complete",
+      ...(error ? { error } : {}),
+      ...(denied ? { outcome: "denied" as const } : {}),
+    },
+  ];
 }
 
 /**
- * Converts a persisted `MessageDto` row into a UI message the AI SDK's
- * `useChat` understands as `initialMessages`.
+ * Converts a persisted `MessageDto` row into a UI message the chat client
+ * takes as `initialMessages`.
  *
  * Mapping rules (kept deliberately narrow — we only persist what we render):
  *   - `role: "user" | "assistant" | "system"` flows through directly.
  *   - `role: "tool"` is squashed into the prior assistant turn by the loader
- *     (the SDK groups tool I/O under the originating assistant message), so
+ *     (the client groups tool I/O under the originating assistant message), so
  *     we never emit a stand-alone tool UIMessage from this function.
  *   - `tool_calls` rows map straight from the persisted `ToolCallState`, so a
- *     reload replays what actually happened (see {@link toolCallPart}). Every
- *     mapping lands on a *terminal* part: a call with no paired result is
- *     forwarded by `convertToModelMessages` as an orphaned `tool_calls` entry,
- *     and Ollama's OpenAI-compatible endpoint then rejects *every* later turn
- *     in the conversation with "Tool results are missing for tool calls ...",
- *     permanently, since retrying resends the same broken history.
+ *     reload replays what actually happened (see {@link toolCallParts}). Every
+ *     mapping carries a *result*: a call without one reaches the model as an
+ *     orphaned `tool_calls` entry, and Ollama's OpenAI-compatible endpoint then
+ *     rejects *every* later turn in the conversation with "Tool results are
+ *     missing for tool calls ...", permanently, since retrying resends the same
+ *     broken history.
  *   - a row still in `awaiting_approval` re-emits `approval-requested`, so a
  *     refresh mid-pause rebuilds a card the user can still act on.
  *
  * Empty assistant placeholders (status === "streaming" with no content) are
  * dropped — they are runtime artifacts of the persistence boundary, not
  * something to surface as an empty bubble after refresh. A `status ===
- * "failed"` row is different: it's a real turn that errored out, and gets a
- * `messageErrorPart` instead of being dropped, so a failure stays visible
+ * "failed"` row is different: it's a real turn that errored out, and keeps its
+ * reason in `metadata.error` instead of being dropped, so a failure stays visible
  * across reloads instead of making the conversation look like it just
  * stopped.
  */
@@ -100,43 +108,32 @@ export function dtoToUIMessage(dto: MessageDto): UIMessage | null {
     return null;
   }
 
-  const parts: UIMessage["parts"] = [];
-  if (dto.references?.length) {
-    for (const ref of dto.references) {
-      parts.push(
-        artifactReferencePart(ref) as unknown as UIMessage["parts"][number],
-      );
-    }
-  }
-  if (dto.content) {
-    parts.push({ type: "text", text: dto.content, state: "done" });
-  }
-  if (dto.role === "assistant" && dto.status === "failed") {
-    parts.push(
-      messageErrorPart(
-        dto.error ?? "This response failed.",
-      ) as unknown as UIMessage["parts"][number],
-    );
-  }
-  if (dto.role === "assistant" && dto.toolCalls?.length) {
-    for (const call of dto.toolCalls) {
-      parts.push(toolCallPart(call, dto.status));
-    }
-  }
-
-  if (parts.length === 0) return null;
-
+  const isAssistant = dto.role === "assistant";
+  const parts: UIPart[] = [
+    ...(dto.content ? [{ type: "text" as const, content: dto.content }] : []),
+    ...(isAssistant
+      ? (dto.toolCalls ?? []).flatMap((call) => toolCallParts(call, dto.status))
+      : []),
+  ];
   const metadata = {
+    ...(dto.references?.length ? { references: dto.references } : {}),
+    ...(isAssistant && dto.status === "failed"
+      ? { error: dto.error ?? "This response failed." }
+      : {}),
     ...(dto.usage ? { usage: dto.usage } : {}),
     ...(dto.model ? { model: dto.model } : {}),
   };
+  const isShown =
+    parts.length > 0 || "error" in metadata || "references" in metadata;
 
-  return {
-    id: dto.id,
-    role: dto.role,
-    parts,
-    ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
-  } as UIMessage;
+  return isShown
+    ? {
+        id: dto.id,
+        role: dto.role,
+        parts,
+        ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+      }
+    : null;
 }
 
 /** Map an ordered list of persisted messages to UIMessages, dropping nulls. */

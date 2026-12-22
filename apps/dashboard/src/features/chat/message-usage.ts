@@ -3,13 +3,13 @@ import {
   type MessageUsage,
   MessageUsageSchema,
 } from "@renkonos/core";
-import type { UIMessage } from "ai";
-import { readArtifactReferences } from "~/lib/artifact-reference-part";
+import type { UIMessage } from "@tanstack/ai";
+import { readArtifactReferences } from "~/lib/message-metadata";
 
 /**
  * Extracts persisted/streamed token usage from a UIMessage's untyped
  * `metadata` bag. Both sources attach `{ usage: MessageUsage }` — the
- * stream via `messageMetadata` on the finish part, hydration via
+ * stream on its last chunk, hydration via
  * `dtoToUIMessage`. Anything malformed degrades to null.
  */
 export function messageUsage(message: UIMessage): MessageUsage | null {

@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.1](https://github.com/renkonos/renkonos/compare/v0.3.0...v0.3.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **release:** make compiled binaries self-contained ([#464](https://github.com/renkonos/renkonos/issues/464)) ([cefc76d](https://github.com/renkonos/renkonos/commit/cefc76df4b2e13bdaddfedc3a2a8bc3bd2588fd8))
+
+## [0.3.0](https://github.com/renkonos/renkonos/compare/v0.2.1...v0.3.0) (2026-12-22)
+
+
+### Features
+
+* **dashboard:** move the chat to TanStack AI ([#460](https://github.com/renkonos/renkonos/issues/460)) ([60ae6ae](https://github.com/renkonos/renkonos/commit/60ae6aeb3f1b00d9ab11dc87f2631a5b2db1828a))
+
+
+### Bug Fixes
+
+* **dashboard:** keep chat runs alive across refreshes and drops ([#461](https://github.com/renkonos/renkonos/issues/461)) ([1e1ca65](https://github.com/renkonos/renkonos/commit/1e1ca652047137a11e4af2affcbc4546efa9a33f))
+
+
+### Performance
+
+* **release:** compile binaries with AOT or bytecode ([#463](https://github.com/renkonos/renkonos/issues/463)) ([b7e332e](https://github.com/renkonos/renkonos/commit/b7e332edca584607e6431d02207bd2b3c6e4f4e6))
+
 ## [0.2.1](https://github.com/renkonos/renkonos/compare/v0.2.0...v0.2.1) (2026-12-20)
 
 

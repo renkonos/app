@@ -1,63 +1,42 @@
 import { describe, expect, test } from "bun:test";
-import type { UIMessage } from "ai";
+import type { ToolCallPart, UIMessage } from "@tanstack/ai";
 import { hasInFlightIngestTool } from "./use-ingest-tool-toast-sync";
 
-const msg = (parts: UIMessage["parts"]): UIMessage =>
-  ({ id: "m1", role: "assistant", parts }) as UIMessage;
+const withCall = (
+  name: string,
+  call: Pick<ToolCallPart, "state" | "output">,
+): UIMessage[] => [
+  {
+    id: "m1",
+    role: "assistant",
+    parts: [{ type: "tool-call", id: "c1", name, arguments: "{}", ...call }],
+  },
+];
 
 describe("hasInFlightIngestTool", () => {
   test("false when no ingest tools", () => {
     expect(
-      hasInFlightIngestTool([
-        msg([{ type: "text", text: "hi" } as UIMessage["parts"][number]]),
-      ]),
+      hasInFlightIngestTool(
+        withCall("artifact_search", { state: "input-complete" }),
+      ),
     ).toBe(false);
   });
 
-  test("true for in-flight artifact_ingest_web tool part", () => {
+  test.each([
+    "input-streaming",
+    "input-complete",
+    "approval-responded",
+  ] as const)("true while an ingest call is %s", (state) => {
     expect(
-      hasInFlightIngestTool([
-        msg([
-          {
-            type: "tool-artifact_ingest_web",
-            state: "input-available",
-            toolCallId: "c1",
-            input: { url: "https://example.com" },
-          } as UIMessage["parts"][number],
-        ]),
-      ]),
+      hasInFlightIngestTool(withCall("artifact_ingest_web", { state })),
     ).toBe(true);
   });
 
-  test("false once ingest tool has output", () => {
+  test("false once the ingest call has output, or still waits for the user", () => {
     expect(
-      hasInFlightIngestTool([
-        msg([
-          {
-            type: "tool-artifact_ingest",
-            state: "output-available",
-            toolCallId: "c1",
-            input: { title: "x", type: "note", content: "y" },
-            output: { artifactId: "a", title: "x", type: "note" },
-          } as UIMessage["parts"][number],
-        ]),
-      ]),
+      hasInFlightIngestTool(
+        withCall("artifact_ingest", { state: "complete", output: { id: "a" } }),
+      ),
     ).toBe(false);
-  });
-
-  test("true for dynamic-tool memory_remember while streaming input", () => {
-    expect(
-      hasInFlightIngestTool([
-        msg([
-          {
-            type: "dynamic-tool",
-            toolName: "memory_remember",
-            state: "input-streaming",
-            toolCallId: "c1",
-            input: {},
-          } as UIMessage["parts"][number],
-        ]),
-      ]),
-    ).toBe(true);
   });
 });

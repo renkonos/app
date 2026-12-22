@@ -3,37 +3,23 @@ import {
   logger,
   logSwallow,
   type MessageUsage,
-  type ToolCall,
   verifyCitations,
 } from "@renkonos/core";
-import type { FinishReason, LanguageModelUsage } from "ai";
+import type { TokenUsage } from "@tanstack/ai";
 import { maybeRegenerateTitle } from "./title";
-import {
-  mapStaticToolCalls,
-  type PartialTurn,
-  type StaticToolCallLike,
-} from "./turn-accumulator";
+import type { PartialTurn } from "./turn-accumulator";
 import { persistApprovalPause } from "./turn-approval";
 import { recordGenerationTrace } from "./turn-trace";
 import type { AgentTurnContext } from "./turn-types";
 
-type AgentTurnFinishEvent = {
-  text?: string;
-  finishReason: FinishReason;
-  staticToolCalls: StaticToolCallLike[];
-  /** Calls into `dynamicTool()`-bound tools — remote MCP tools (see mcp-tools.ts). */
-  dynamicToolCalls?: StaticToolCallLike[];
-  totalUsage?: LanguageModelUsage;
-};
-
 /**
- * Normalizes the SDK's `totalUsage` (fields may be `undefined` or NaN when
- * a provider omits usage) plus the resolved catalog `contextLength` into
+ * Normalizes the turn's summed usage (a count may be missing or NaN when a
+ * provider omits it) plus the resolved catalog `contextLength` into
  * the persisted `MessageUsage` shape. Returns `null` when there is nothing
  * worth storing at all.
  */
 export function toMessageUsage(
-  usage: LanguageModelUsage | undefined,
+  usage: TokenUsage | undefined,
   contextLength: number | null,
 ): MessageUsage | null {
   if (!usage && contextLength === null) return null;
@@ -42,100 +28,49 @@ export function toMessageUsage(
       ? Math.round(value)
       : null;
   return {
-    inputTokens: toCount(usage?.inputTokens),
-    outputTokens: toCount(usage?.outputTokens),
+    inputTokens: toCount(usage?.promptTokens),
+    outputTokens: toCount(usage?.completionTokens),
     totalTokens: toCount(usage?.totalTokens),
     contextLength,
   };
 }
 
-/**
- * How a turn ended.
- *
- * The SDK gives four independent callbacks that can each observe an ending —
- * the approval transform, `onFinish`, `onError`, `onAbort` — and more than one
- * fires on most non-happy paths (`onFinish` always follows `onError`, and an
- * approval pause looks identical to "stopped without answering" from
- * `onFinish`'s side: empty text, finish reason `tool-calls`). Naming the
- * outcomes lets {@link makeTurnSettler} apply one stated precedence rule,
- * instead of every callback re-deriving whether it is allowed to write.
- */
+/** How a turn ended. `streamAgentTurn` decides which one, exactly once. */
 export type TurnOutcome =
-  | { kind: "approval-paused"; toolCall: ToolCall }
+  | { kind: "approval-paused" }
   | { kind: "errored"; error: unknown }
-  | { kind: "aborted" }
-  | { kind: "finished"; event: AgentTurnFinishEvent };
+  | { kind: "aborted"; interrupted: boolean }
+  | { kind: "finished" };
 
-/**
- * Arbitrates the turn's terminal write.
- *
- * The rule is deliberately *not* "first outcome wins", which would be tidier
- * and would change behaviour. It is: **`finished` yields to any other outcome;
- * every other outcome writes.** That is exactly what the three booleans this
- * replaces encoded — `onFinish` checked all of them, the other three callbacks
- * checked nothing — but as one stated rule instead of a guard order the reader
- * had to reconstruct.
- *
- * The asymmetry is real, not an oversight. `onFinish` fires after `onError`,
- * after `onAbort`, and after an approval pause, every time carrying the same
- * degenerate empty-text event whose only available message is "stopped
- * mid-tool-call" — strictly more generic than whatever already landed, so it
- * must never overwrite. The other three each describe a distinct thing that
- * genuinely happened, and a later one supersedes an earlier one (a user who
- * cancels a turn that already errored gets the cancellation recorded, as
- * before).
- *
- * Reading `settled` is safe without synchronisation because `settle` records
- * the claim before its first `await`, and the SDK drives all four callbacks
- * from the same single-threaded stream pump.
- */
-export function makeTurnSettler(ctx: AgentTurnContext, partial: PartialTurn) {
-  let settledBy: TurnOutcome["kind"] | null = null;
-  return async (outcome: TurnOutcome): Promise<void> => {
-    if (outcome.kind === "finished" && settledBy) {
-      logger.debug(
-        {
-          conversationId: ctx.opts.conversationId,
-          traceId: ctx.traceId,
-          settledBy,
-        },
-        "agent.turn: turn already settled; dropping the finish event",
-      );
-      return;
-    }
-    settledBy = outcome.kind;
-    await match(outcome)
-      .returnType<Promise<void>>()
-      .with({ kind: "approval-paused" }, ({ toolCall }) =>
-        persistApprovalPause(ctx, toolCall),
-      )
-      .with({ kind: "errored" }, ({ error }) => agentTurnOnError(ctx, error))
-      .with({ kind: "aborted" }, () => agentTurnOnAbort(ctx, partial))
-      .with({ kind: "finished" }, ({ event }) =>
-        agentTurnOnFinish(ctx, event, partial),
-      )
-      .exhaustive();
-  };
-}
+/** Writes the turn's ending to its assistant row. */
+export const settleTurn = (
+  ctx: AgentTurnContext,
+  partial: PartialTurn,
+  outcome: TurnOutcome,
+): Promise<void> =>
+  match(outcome)
+    .returnType<Promise<void>>()
+    .with({ kind: "approval-paused" }, () =>
+      persistApprovalPause(ctx, partial.toolCalls),
+    )
+    .with({ kind: "errored" }, ({ error }) => agentTurnOnError(ctx, error))
+    .with({ kind: "aborted" }, ({ interrupted }) =>
+      agentTurnOnAbort(
+        ctx,
+        partial,
+        interrupted ? TURN_INTERRUPTED_ERROR : TURN_CANCELED_ERROR,
+      ),
+    )
+    .with({ kind: "finished" }, () => agentTurnOnFinish(ctx, partial))
+    .exhaustive();
 
 async function agentTurnOnFinish(
   ctx: AgentTurnContext,
-  event: AgentTurnFinishEvent,
   partial: PartialTurn,
 ): Promise<void> {
   const { opts, conversationRepo, model, userText } = ctx;
-  // Prefer the accumulator: unlike the event's call list it carries each
-  // call's outcome. The event stays as a fallback for a stream that finishes
-  // without ever surfacing `tool-call` parts.
-  const toolCalls =
-    partial.toolCalls.length > 0
-      ? partial.toolCalls
-      : mapStaticToolCalls([
-          ...event.staticToolCalls,
-          ...(event.dynamicToolCalls ?? []),
-        ]);
-  const text = verifiedText(ctx, event.text ?? "", partial);
-  await persistTurnOutcome(ctx, event, text, toolCalls);
+  const text = verifiedText(ctx, partial.answer, partial);
+  await persistTurnOutcome(ctx, partial, text);
   recordGenerationTrace(ctx, text);
   if (userText) {
     await maybeRegenerateTitle({
@@ -183,25 +118,19 @@ function verifiedText(
  */
 async function persistTurnOutcome(
   ctx: AgentTurnContext,
-  event: AgentTurnFinishEvent,
+  partial: PartialTurn,
   text: string,
-  toolCalls: ToolCall[] | null,
 ): Promise<void> {
   const { opts, conversationRepo } = ctx;
   const assistantMessageId = ctx.row.id;
-  const status = finishReasonToStatus(event.finishReason);
-  // A terminal step whose finish reason is still "tool-calls" means the
-  // multi-step loop stopped without ever letting the model see a tool
-  // result and synthesize an answer — either the iteration cap was hit on
-  // a tool-call step (maxIterations too low to reach the forced-synthesis
-  // step), or a tool execution never resolved in time for the SDK's
-  // per-step continuation check. Either way any accompanying text is just
-  // preamble ("Let me check that..."), not a real answer, so this must not
-  // be persisted as "completed".
+  const { finishReason, toolCalls } = partial;
+  const status = finishReason === "content_filter" ? "failed" : "completed";
+  // A last step that still ends on tool calls means the loop stopped before
+  // the model could read a result and answer: the iteration cap was hit on a
+  // tool-call step. Any text is then just a preamble ("Let me check that..."),
+  // so this must not be persisted as "completed".
   const stalledOnToolCalls =
-    event.finishReason === "tool-calls" &&
-    toolCalls !== null &&
-    toolCalls.length > 0;
+    finishReason === "tool_calls" && toolCalls.length > 0;
   if (
     status === "completed" &&
     (text.trim().length === 0 || stalledOnToolCalls)
@@ -220,9 +149,9 @@ async function persistTurnOutcome(
       conversationId: opts.conversationId,
       workspaceId: opts.workspaceId,
       content: text,
-      toolCalls,
+      toolCalls: toolCalls.length > 0 ? toolCalls : null,
       status,
-      usage: toMessageUsage(event.totalUsage, ctx.contextLength),
+      usage: toMessageUsage(partial.usage, ctx.contextLength),
       model: ctx.messageModel,
     })
     .then(
@@ -293,14 +222,19 @@ function markTurnFailed(ctx: AgentTurnContext, error: string): Promise<void> {
 export const TURN_CANCELED_ERROR =
   "Canceled before the model finished responding.";
 
+/** The server stopped during the turn, which the user did not ask for. */
+export const TURN_INTERRUPTED_ERROR =
+  "The server restarted before the model finished responding.";
+
 /**
  * Terminal persistence for a cancelled turn. Keeps whatever text the user
- * already saw (accumulated by the stream transform) instead of discarding it,
+ * already saw instead of discarding it,
  * and records the cancellation as the failure reason.
  */
 async function agentTurnOnAbort(
   ctx: AgentTurnContext,
   partial: PartialTurn,
+  error: string,
 ): Promise<void> {
   const { opts, conversationRepo } = ctx;
   const assistantMessageId = ctx.row.id;
@@ -322,7 +256,7 @@ async function agentTurnOnAbort(
       content: verifiedText(ctx, partial.text, partial),
       toolCalls: partial.toolCalls.length > 0 ? partial.toolCalls : null,
       status: "failed",
-      error: TURN_CANCELED_ERROR,
+      error,
       model: ctx.messageModel,
     })
     .then(
@@ -340,10 +274,6 @@ async function agentTurnOnError(
   const { opts, conversationRepo } = ctx;
   const assistantMessageId = ctx.row.id;
   const message = error instanceof Error ? error.message : String(error);
-  // `cause` carries the AI SDK's ZodError for prompt/schema validation
-  // failures (e.g. "messages do not match the ModelMessage[] schema"),
-  // which is otherwise silently dropped — it's what actually pinpoints the
-  // invalid field instead of just the generic top-level message.
   const cause = error instanceof Error ? error.cause : undefined;
   logger.error(
     {
@@ -362,10 +292,4 @@ async function agentTurnOnError(
       error: message,
     })
     .then(logSwallow("agent.turn: markFailed swallowed"));
-}
-
-function finishReasonToStatus(reason: FinishReason): "failed" | "completed" {
-  return reason === "error" || reason === "content-filter"
-    ? "failed"
-    : "completed";
 }

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { ArtifactReference } from "@renkonos/core";
-import type { SystemModelMessage } from "ai";
 import {
   composeAgentSystem,
   formatAgentDateContext,
@@ -12,10 +11,6 @@ const ref = (id: string): ArtifactReference => ({
   artifactId: id,
   title: `Title ${id}`,
 });
-
-const isSystemArray = (
-  value: string | SystemModelMessage[],
-): value is SystemModelMessage[] => Array.isArray(value);
 
 describe("formatAgentDateContext", () => {
   test("same UTC day yields identical string", () => {
@@ -61,75 +56,32 @@ describe("formatAgentDateContext", () => {
 describe("composeAgentSystem", () => {
   const now = new Date("2026-08-04T15:30:00.000Z");
 
-  test("ollama returns a plain string with day date, no cache opts", () => {
+  test("holds the base prompt, the types and the day date", () => {
     const out = composeAgentSystem({
-      provider: "ollama",
       workspaceTypes: ["daily-journal"],
       references: [],
       now,
       basePrompt: "BASE",
     });
-    expect(typeof out).toBe("string");
-    expect(out as string).toContain("BASE");
-    expect(out as string).toContain("daily-journal");
-    expect(out as string).toContain(formatAgentDateContext(now));
-    expect(out as string).not.toContain("artifactId");
+    expect(out).toContain("BASE");
+    expect(out).toContain("daily-journal");
+    expect(out).toContain(formatAgentDateContext(now));
+    expect(out).not.toContain("artifactId");
   });
 
-  test("references append after the stable prefix for ollama", () => {
+  test("references append after the stable prefix", () => {
     const stable = withDateContext("BASE", now);
     const out = composeAgentSystem({
-      provider: "ollama",
       workspaceTypes: [],
       references: [ref("a1")],
       now,
       basePrompt: "BASE",
     });
-    expect(typeof out).toBe("string");
-    const text = out as string;
-    expect(text.startsWith(stable)).toBe(true);
+    expect(out.startsWith(stable)).toBe(true);
     const note = formatReferenceNote([ref("a1")]);
     expect(note).not.toBeNull();
     if (note === null) return;
-    expect(text).toContain(note);
-    expect(text.indexOf("artifactId")).toBeGreaterThan(stable.length);
-  });
-
-  test("openrouter: stable message carries cacheControl; refs are a second message", () => {
-    const out = composeAgentSystem({
-      provider: "openrouter",
-      workspaceTypes: ["note"],
-      references: [ref("a1")],
-      now,
-      basePrompt: "BASE",
-    });
-    expect(isSystemArray(out)).toBe(true);
-    if (!isSystemArray(out)) return;
-    expect(out).toHaveLength(2);
-    expect(out[0]?.content).toContain("BASE");
-    expect(out[0]?.content).toContain("note");
-    expect(out[0]?.content).toContain(formatAgentDateContext(now));
-    expect(out[0]?.content).not.toContain("artifactId");
-    expect(out[0]?.providerOptions).toEqual({
-      anthropic: { cacheControl: { type: "ephemeral" } },
-    });
-    expect(out[1]?.content).toContain("artifactId: a1");
-    expect(out[1]?.providerOptions).toBeUndefined();
-  });
-
-  test("openrouter without refs is a single cached system message", () => {
-    const out = composeAgentSystem({
-      provider: "openrouter",
-      workspaceTypes: [],
-      references: [],
-      now,
-      basePrompt: "BASE",
-    });
-    expect(isSystemArray(out)).toBe(true);
-    if (!isSystemArray(out)) return;
-    expect(out).toHaveLength(1);
-    expect(out[0]?.providerOptions).toEqual({
-      anthropic: { cacheControl: { type: "ephemeral" } },
-    });
+    expect(out).toContain(note);
+    expect(out.indexOf("artifactId")).toBeGreaterThan(stable.length);
   });
 });

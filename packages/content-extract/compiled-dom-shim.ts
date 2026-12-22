@@ -1,8 +1,7 @@
-/** Build-time banner for `bun build --compile` — pdfjs evaluates DOMMatrix at import. */
-export const COMPILED_DOM_BANNER =
-  "globalThis.DOMMatrix=globalThis.DOMMatrix||class DOMMatrix{constructor(){}multiplySelf(){return this}translateSelf(){return this}scaleSelf(){return this}};globalThis.ImageData=globalThis.ImageData||class ImageData{};globalThis.Path2D=globalThis.Path2D||class Path2D{};";
-
-/** Apply the compiled-runtime DOM shims in the current interpreter. */
+/**
+ * Stub the DOM globals that pdfjs evaluates at import. Compiled binaries load
+ * this first through `compiled-dom-preload.ts` (see `scripts/build-binaries.ts`).
+ */
 export const applyCompiledDomShim = (): void => {
   const g = globalThis as Record<string, unknown>;
   if (g.DOMMatrix) return;

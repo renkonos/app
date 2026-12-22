@@ -2,7 +2,7 @@ export { anydocAdapter, detectAnydocFormat } from "./adapters/anydoc";
 export { markdownAdapter } from "./adapters/markdown";
 export { extractPdfText, pdfAdapter } from "./adapters/pdf";
 export { plaintextAdapter } from "./adapters/plaintext";
-export { applyCompiledDomShim, COMPILED_DOM_BANNER } from "./compiled-dom-shim";
+export { applyCompiledDomShim } from "./compiled-dom-shim";
 export { decodeUtf8, isProbablyText } from "./decode";
 export {
   extractBytesIsolated,

@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { SettingsSchema } from "@renkonos/core";
+import type { ToolExecutionContext } from "@tanstack/ai";
+
+/** The part of the engine's call context that a tool here reads. */
+const callContext = (
+  toolCallId: string,
+  abortSignal?: AbortSignal,
+): ToolExecutionContext => ({
+  toolCallId,
+  abortSignal,
+  emitCustomEvent: () => {},
+});
 
 type FakeToolDef = {
   name: string;
@@ -99,14 +110,8 @@ describe("bindMcpTools", () => {
       settings: settings(),
       mutationGate: { retrievalSeen: false },
     });
-    expect(
-      (tools.mcp__client1__read_tool as { needsApproval?: unknown })
-        .needsApproval,
-    ).toBe(true);
-    expect(
-      (tools.mcp__client1__writable_tool as { needsApproval?: unknown })
-        .needsApproval,
-    ).toBeUndefined();
+    expect(tools.mcp__client1__read_tool?.needsApproval).toBe(true);
+    expect(tools.mcp__client1__writable_tool?.needsApproval).toBe(false);
   });
 
   it("executes via client.callTool and returns the result on success", async () => {
@@ -119,12 +124,7 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    const out = await tool.execute({ q: "hi" } as never, {
-      toolCallId: "call-1",
-      messages: [],
-      abortSignal: undefined as unknown as AbortSignal,
-      context: undefined,
-    });
+    const out = await tool.execute({ q: "hi" }, callContext("call-1"));
     expect(out).toEqual({ content: [{ type: "text", text: "ok" }] });
     expect(FakeClient.lastCallToolArgs).toEqual({
       name: "read_tool",
@@ -145,14 +145,9 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    await expect(
-      tool.execute({} as never, {
-        toolCallId: "call-2",
-        messages: [],
-        abortSignal: undefined as unknown as AbortSignal,
-        context: undefined,
-      }),
-    ).rejects.toThrow("boom detail");
+    await expect(tool.execute({}, callContext("call-2"))).rejects.toThrow(
+      "boom detail",
+    );
   });
 
   it("blocks a non-allow-listed tool after retrieval in the same turn", async () => {
@@ -165,14 +160,9 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    await expect(
-      tool.execute({} as never, {
-        toolCallId: "call-3",
-        messages: [],
-        abortSignal: undefined as unknown as AbortSignal,
-        context: undefined,
-      }),
-    ).rejects.toThrow("blocked");
+    await expect(tool.execute({}, callContext("call-3"))).rejects.toThrow(
+      "blocked",
+    );
   });
 
   it("arms the retrieval gate after any successful remote call, allow-listed or not", async () => {
@@ -186,12 +176,7 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    await tool.execute({} as never, {
-      toolCallId: "call-4",
-      messages: [],
-      abortSignal: undefined as unknown as AbortSignal,
-      context: undefined,
-    });
+    await tool.execute({}, callContext("call-4"));
     // Every remote payload is content we didn't author, so a mutating tool
     // must not run after it in the same turn.
     expect(gate.retrievalSeen).toBe(true);
@@ -212,14 +197,9 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    await expect(
-      tool.execute({} as never, {
-        toolCallId: "call-5",
-        messages: [],
-        abortSignal: undefined as unknown as AbortSignal,
-        context: undefined,
-      }),
-    ).rejects.toThrow("nope");
+    await expect(tool.execute({}, callContext("call-5"))).rejects.toThrow(
+      "nope",
+    );
     expect(gate.retrievalSeen).toBe(false);
   });
 
@@ -233,12 +213,7 @@ describe("bindMcpTools", () => {
       throw new Error("expected an executable tool");
     }
     const controller = new AbortController();
-    await tool.execute({} as never, {
-      toolCallId: "call-6",
-      messages: [],
-      abortSignal: controller.signal,
-      context: undefined,
-    });
+    await tool.execute({}, callContext("call-6", controller.signal));
     // Bound second-positionally the options would silently become the result
     // schema and the call would run without signal or timeout.
     const timeout = SettingsSchema.parse({}).agent.toolTimeoutMs;
@@ -272,14 +247,9 @@ describe("bindMcpTools", () => {
     // `allowWrites` buys an exemption from the approval prompt, not from the
     // injection backstop — with nobody in the loop it is the most dangerous
     // call to let run on content the model just read.
-    await expect(
-      tool.execute({} as never, {
-        toolCallId: "call-6b",
-        messages: [],
-        abortSignal: undefined as unknown as AbortSignal,
-        context: undefined,
-      }),
-    ).rejects.toThrow(/blocked/);
+    await expect(tool.execute({}, callContext("call-6b"))).rejects.toThrow(
+      /blocked/,
+    );
   });
 
   it("bounds oversized structuredContent, not just text blocks", async () => {
@@ -295,12 +265,9 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    const out = (await tool.execute({} as never, {
-      toolCallId: "call-7b",
-      messages: [],
-      abortSignal: undefined as unknown as AbortSignal,
-      context: undefined,
-    })) as { structuredContent: { truncated?: boolean } };
+    const out = (await tool.execute({}, callContext("call-7b"))) as {
+      structuredContent: { truncated?: boolean };
+    };
     expect(out.structuredContent.truncated).toBe(true);
   });
 
@@ -316,12 +283,9 @@ describe("bindMcpTools", () => {
     if (typeof tool?.execute !== "function") {
       throw new Error("expected an executable tool");
     }
-    const out = (await tool.execute({} as never, {
-      toolCallId: "call-7",
-      messages: [],
-      abortSignal: undefined as unknown as AbortSignal,
-      context: undefined,
-    })) as { content: { text: string }[] };
+    const out = (await tool.execute({}, callContext("call-7"))) as {
+      content: { text: string }[];
+    };
     const text = out.content[0]?.text ?? "";
     expect(text.length).toBeLessThan(40_000);
     expect(text).toContain("[truncated:");

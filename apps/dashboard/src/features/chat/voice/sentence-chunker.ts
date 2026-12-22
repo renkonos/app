@@ -1,7 +1,7 @@
 /**
  * Splits a growing assistant reply into sentence- and clause-sized chunks for TTS.
  *
- * `useChat` exposes the *cumulative* assistant text on every render, not
+ * The chat client exposes the *cumulative* assistant text on every render, not
  * per-token deltas, so a caller tracks how many characters it has already
  * spoken (`consumed`) and passes that offset back in. `takeSentences` returns
  * the sentences or clauses that have completed since then and the new offset; the

@@ -10,8 +10,18 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@renkonos/ui";
+import tw from "@styled-cva/react";
 import { Activity } from "lucide-react";
 import type { DailyCountRow } from "./overview-chart-types";
+
+const DayBar = tw.div("w-full transition-colors", {
+  variants: {
+    $filled: {
+      true: "rounded-t-xs bg-primary/70 group-hover/bar:bg-primary",
+      false: "bg-border/70 group-hover/bar:bg-muted-foreground/50",
+    },
+  },
+});
 
 type ExtractionTimelineChartProps = {
   timeline: DailyCountRow[];
@@ -78,12 +88,8 @@ export function ExtractionTimelineChart({
                   className="group/bar flex h-full flex-1 items-end"
                   title={`${dayLabel(d.day)} · ${d.count} ${d.count === 1 ? "entity" : "entities"}`}
                 >
-                  <div
-                    className={
-                      d.count > 0
-                        ? "w-full rounded-t-xs bg-primary/70 transition-colors group-hover/bar:bg-primary"
-                        : "w-full bg-border/70 transition-colors group-hover/bar:bg-muted-foreground/50"
-                    }
+                  <DayBar
+                    $filled={d.count > 0}
                     style={{
                       height:
                         d.count > 0 && max > 0

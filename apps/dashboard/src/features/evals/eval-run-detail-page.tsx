@@ -47,6 +47,7 @@ import {
 } from "./eval-format";
 import { EvalLogPanel } from "./eval-log-panel";
 import { MetricsSection } from "./eval-metrics-section";
+import { PillValue } from "./eval-pill-value";
 import { EvalProgressBar } from "./eval-progress-bar";
 import { type EvalDisplayStatus, EvalStatusBadge } from "./eval-status-badge";
 import {
@@ -413,15 +414,9 @@ const SummaryTab = ({
                 {metricPills.map((pill, i) => (
                   <div key={pill.label} className="flex items-center gap-1">
                     <span className="text-muted-foreground">{pill.label}:</span>
-                    <span
-                      className={
-                        pill.highlight
-                          ? "font-semibold text-foreground"
-                          : "text-foreground/90"
-                      }
-                    >
+                    <PillValue $highlight={pill.highlight}>
                       {pill.value}
-                    </span>
+                    </PillValue>
                     {i < metricPills.length - 1 && (
                       <span className="ml-1 text-border">·</span>
                     )}

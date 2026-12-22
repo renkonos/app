@@ -102,8 +102,8 @@ RENKONOS_INFERENCE_PROVIDER=openrouter
 RENKONOS_OPENROUTER_API_KEY=sk-or-...
 ```
 
-**Claude CLI** — completion and extraction through an installed, logged-in
-Claude Code CLI (`claude -p`, with tools, MCP and user settings turned off).
+**Claude CLI** — chat, completion and extraction through an installed, logged-in
+Claude Code CLI (`claude -p`, with its built-in tools and user settings turned off).
 Source installs only: the Docker image has no `claude` binary.
 The CLI cannot embed, so keep a separate embedding provider (settings fail to
 load if embeddings would resolve to `claude-cli`):
@@ -115,7 +115,8 @@ RENKONOS_EMBEDDING_PROVIDER=ollama
 
 Optional in `settings.json`: `inference.claudeCli.binaryPath` (default `claude`
 on PATH) and `inference.claudeCli.completionModel` (default: the CLI's own).
-The dashboard chat agent needs tool calling, so it refuses `claude-cli`.
+The dashboard chat agent runs on `claude-cli` too, with some limits: see
+[`AGENT_MODELS.md`](AGENT_MODELS.md#claude-on-your-subscription).
 
 The CLI inherits the service environment (shell for `just dashboard`; `.env`
 plus `PATH` for the `launchd` services), minus `ANTHROPIC_API_KEY`:

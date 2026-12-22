@@ -35,7 +35,8 @@ const CATALOG_PROVIDER_LABELS: [string, string][] = [
 
 const ClaudeCliNote = () => (
   <p className="text-xs text-muted-foreground">
-    Completion only, no tool calling. Set the binary path in settings.json as{" "}
+    No embeddings. In chat, tools that need your approval are withheld. Set the
+    binary path in settings.json as{" "}
     <code className="font-mono">inference.claudeCli.binaryPath</code> (defaults
     to <code className="font-mono">claude</code> on PATH).
   </p>

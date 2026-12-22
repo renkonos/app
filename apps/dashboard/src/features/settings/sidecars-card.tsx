@@ -1,4 +1,5 @@
 import { Badge, Button, RenkonSpinner } from "@renkonos/ui";
+import tw from "@styled-cva/react";
 import {
   ChevronDown,
   ChevronUp,
@@ -22,6 +23,12 @@ import {
   type SidecarId,
   type SidecarStatusDto,
 } from "~/server/services/sidecars";
+
+const ControlStatus = tw.span("", {
+  variants: {
+    $ready: { true: "text-status-healthy", false: "text-muted-foreground" },
+  },
+});
 
 type SidecarGuideInfo = {
   prepareCmd: string;
@@ -221,15 +228,9 @@ function SidecarsSummary({
         {activeCount} of {total} sidecars online
       </span>
       <div className="flex items-center gap-2">
-        <span
-          className={
-            isAdmin && control.available
-              ? "text-status-healthy"
-              : "text-muted-foreground"
-          }
-        >
+        <ControlStatus $ready={isAdmin && control.available}>
           {controlDetails}
-        </span>
+        </ControlStatus>
         <span className="text-[11px]">Quick launch:</span>
         <code className="rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px]">
           just voice

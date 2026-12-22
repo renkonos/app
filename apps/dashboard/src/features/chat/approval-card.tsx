@@ -11,14 +11,9 @@ export type ApprovalCardProps = {
 };
 
 /**
- * Inline approval prompt rendered inside a `ToolStepCard`. Posts the
- * decision to the AI SDK via `addToolApprovalResponse` (wired in
- * `ChatPage`), which both:
- *   1. Sends the `approval-responded` part on the next request, resuming the
- *      paused tool call (or denying it).
- *   2. Triggers our `/api/chat.approve` endpoint via `onResolve` for
- *      durability — so a refresh mid-pause can rebuild the card from
- *      `messages.status = 'awaiting_approval'`.
+ * Inline approval prompt rendered inside a `ToolStepCard`. The card goes away
+ * once the decision is sent. With several paused calls in one turn that is
+ * after the last answer, so an answered card stays busy until then.
  */
 export function ApprovalCard({
   toolName,
@@ -32,7 +27,7 @@ export function ApprovalCard({
     setPending(approved ? "approve" : "deny");
     try {
       await onResolve(approvalId, approved);
-    } finally {
+    } catch {
       setPending(null);
     }
   };

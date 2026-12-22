@@ -212,7 +212,7 @@ workspace), running through the durable `ingestion_jobs` queue.
 
 - **Runtime**: Bun monorepo, TypeScript
 - **ORM**: Drizzle (postgres-js) on Postgres + pgvector
-- **AI**: Ollama (local) and OpenRouter; AI SDK v7 in the dashboard agent
+- **AI**: Ollama (local), OpenRouter and Claude Code; TanStack AI in the dashboard agent
 - **UI**: TanStack Start + Vite
 - **Sidecars**: Python (uvicorn) for extraction / resolution / voice
 - **Testing**: Bun test (unit + integration + HotPotQA eval harness)

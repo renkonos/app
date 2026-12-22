@@ -10,7 +10,7 @@ import {
   markUntrustedContentSeen,
 } from "@renkonos/agent-tools";
 import { logger, type Settings, withTimeoutSignal } from "@renkonos/core";
-import { type Tool, tool } from "ai";
+import type { Tool } from "@tanstack/ai";
 import { modelFacingInputSchema } from "./model-facing-schema";
 
 export type ToolWrapperContext = {
@@ -26,9 +26,11 @@ export type ToolWrapperContext = {
    */
   traceId?: string;
 };
-type WrappedToolExecuteOptions = {
+
+/** The parts of TanStack AI's tool context we use; the Claude bridge sends no call id. */
+type ToolCallContext = {
   abortSignal?: AbortSignal;
-  toolCallId: string;
+  toolCallId?: string;
 };
 
 /**
@@ -40,9 +42,8 @@ type WrappedToolExecuteOptions = {
  * raw value is returned either way — never the parsed one, so Zod's unknown-key
  * stripping can't quietly remove a field the model was relying on.
  *
- * Note this cannot be delegated to the SDK's `outputSchema`: in ai@7 that field
- * is only consulted by `validateUIMessages` on *inbound* history, never on the
- * result of `execute`.
+ * Note this cannot be delegated to the tool's `outputSchema`: TanStack AI fails
+ * the call when the output does not match it.
  */
 function validateToolOutput(shared: SharedTool, output: unknown): unknown {
   const parsed = shared.output.safeParse(output);
@@ -56,22 +57,27 @@ function validateToolOutput(shared: SharedTool, output: unknown): unknown {
 }
 
 /**
- * Adapts a shared executor into the AI SDK's `tool()` shape.
+ * Inlines the examples into the description: no provider we support has an
+ * examples field on the wire, so the model would never see them otherwise.
+ */
+const describeTool = (shared: SharedTool): string =>
+  shared.inputExamples?.length
+    ? [
+        `${shared.description}\n\nInput Examples:`,
+        ...shared.inputExamples.map((example) => JSON.stringify(example)),
+      ].join("\n")
+    : shared.description;
+
+/**
+ * Adapts a shared executor into a TanStack AI server tool.
  *
- * Errors from the executor are re-thrown so the SDK emits a
- * `tool-output-error` part rather than wrapping a structured `{ ok: false }`
- * envelope (which would force the model to learn an idiosyncratic error
- * shape on top of what the SDK already provides).
+ * Errors from the executor are re-thrown so the engine reports a tool result
+ * with an error state rather than a structured `{ ok: false }` envelope (which
+ * would force the model to learn an idiosyncratic error shape).
  *
- * `needsApproval` is populated only for mutating shared tools; the toggle
- * comes from `settings.agent.confirmMutations`. When that's false, mutating
- * tools execute immediately, matching the legacy MCP behavior.
- *
- * Note on typing: the AI SDK's `tool()` overloads infer input/output from
- * static literals. Our shared registry uses generic `SharedTool` so the
- * structural inference loses the bridge. We intentionally widen to
- * `Tool<unknown, unknown>` here — the Zod schemas still validate input at
- * runtime, and the executor is responsibility-typed inside its own module.
+ * `needsApproval` is set only for mutating shared tools; the toggle comes from
+ * `settings.agent.confirmMutations`. When that's false, mutating tools execute
+ * immediately, matching the legacy MCP behavior.
  */
 export function wrapSharedTool(
   shared: SharedTool,
@@ -79,17 +85,13 @@ export function wrapSharedTool(
 ): Tool {
   const { settings, services, workspaceId, mutationGate, traceId } = ctx;
 
-  const config = {
-    description: shared.description,
+  return {
+    name: shared.name,
+    description: describeTool(shared),
     inputSchema: modelFacingInputSchema(shared.name, shared.input),
-    // Providers with no native examples field get these inlined into the
-    // description by `addToolInputExamplesMiddleware` (see `model.ts`).
-    ...(shared.inputExamples?.length
-      ? { inputExamples: shared.inputExamples.map((input) => ({ input })) }
-      : {}),
-    execute: async (args: unknown, opts: WrappedToolExecuteOptions) => {
+    execute: async (args: unknown, call?: ToolCallContext) => {
       // The model-facing schema is pruned for token cost, so the Zod schema —
-      // the real contract — is enforced here rather than by the SDK.
+      // the real contract — is enforced here rather than by the engine.
       const parsed = shared.input.safeParse(args);
       if (!parsed.success) {
         throw new Error(
@@ -106,15 +108,15 @@ export function wrapSharedTool(
       });
       const toolCtx: ToolCtx = {
         workspaceId,
-        // A hung executor otherwise pins the turn open: the SDK waits on
+        // A hung executor otherwise pins the turn open: the engine waits on
         // `execute` and the row stays `streaming`. Only *stops* an executor
         // that honours the signal; one that ignores it still frees the turn,
         // but its orphaned work runs on in the background.
         signal: withTimeoutSignal(
-          opts.abortSignal,
+          call?.abortSignal,
           shared.timeoutMs ?? settings.agent.toolTimeoutMs,
         ),
-        traceId: traceId ?? opts.toolCallId,
+        traceId: traceId ?? call?.toolCallId,
       };
       const result = await shared.execute(
         parsed.data as never,
@@ -134,13 +136,6 @@ export function wrapSharedTool(
         },
       );
     },
-    ...(shared.mutating
-      ? { needsApproval: () => settings.agent.confirmMutations }
-      : {}),
+    needsApproval: shared.mutating && settings.agent.confirmMutations,
   };
-
-  // Single widening cast (see the typing note above): the generic
-  // `SharedTool` bridge can't satisfy `tool()`'s literal-inference
-  // overloads structurally.
-  return tool(config as unknown as Parameters<typeof tool>[0]);
 }

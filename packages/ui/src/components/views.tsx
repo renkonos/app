@@ -82,7 +82,11 @@ const GRIP = "cursor-grab touch-none active:cursor-grabbing";
 const ViewActions = tw.div("flex items-center", {
   variants: {
     $float: {
-      true: `absolute inset-y-0 right-0 z-10 bg-linear-to-l from-muted from-75% to-transparent pr-0.75 pl-4 ${REVEAL_ON_TOUCH}`,
+      true: [
+        "absolute inset-y-0 right-0 z-10 bg-linear-to-l from-muted from-75%",
+        "to-transparent pr-0.75 pl-4",
+        REVEAL_ON_TOUCH,
+      ],
       false: REVEAL,
     },
   },
@@ -114,13 +118,22 @@ export const ViewGhost = ({ title }: ViewGhostProps) => (
 const HEAD_TITLE =
   "h-full min-w-0 flex-1 gap-1.5 border border-transparent px-2";
 
-const ViewToggle = tw(
-  Button,
-  `${HEAD_TITLE} justify-start rounded-none aria-expanded:bg-transparent
-  aria-expanded:hover:bg-muted aria-expanded:group-hover/head:bg-muted group-hover/head:bg-muted`,
-);
+const ViewToggle = tw(Button, [
+  HEAD_TITLE,
+  "justify-start rounded-none aria-expanded:bg-transparent",
+  "aria-expanded:hover:bg-muted aria-expanded:group-hover/head:bg-muted",
+  "group-hover/head:bg-muted",
+]);
 
-const ViewTitle = tw.div(`flex items-center ${HEAD_TITLE}`);
+const ViewTitle = tw.div(["flex items-center", HEAD_TITLE]);
+
+const Chevron = tw(ChevronRight, "size-3.5 transition-transform", {
+  variants: { $open: "rotate-90" },
+});
+
+const PinIcon = tw(Pin, "size-3.5", {
+  variants: { $pinned: "fill-current" },
+});
 
 type ViewPaneProps<Id extends string> = {
   readonly id: Id;
@@ -203,14 +216,7 @@ const ViewPaneHeading = ({
     </ViewTitle>
   ) : (
     <ViewToggle variant="ghost" aria-expanded={!collapsed} onClick={onToggle}>
-      <ChevronRight
-        aria-hidden
-        className={
-          collapsed
-            ? "size-3.5 transition-transform"
-            : "size-3.5 rotate-90 transition-transform"
-        }
-      />
+      <Chevron aria-hidden $open={!collapsed} />
       {spec.icon}
       <Eyebrow>{spec.title}</Eyebrow>
     </ViewToggle>
@@ -396,7 +402,7 @@ function SideHead({
             aria-pressed={pinned}
             onClick={() => setPinned(!pinned)}
           >
-            <Pin className={pinned ? "size-3.5 fill-current" : "size-3.5"} />
+            <PinIcon $pinned={pinned} />
           </IconAction>
         )}
         <IconAction label={`Collapse ${title}`} onClick={onClose}>

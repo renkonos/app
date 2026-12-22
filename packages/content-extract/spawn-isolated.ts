@@ -84,6 +84,13 @@ export function readIsolatedMemoryMb(): number | undefined {
 }
 
 /**
+ * A compiled binary has no CLI files on disk, so it restarts itself: its
+ * prelude (`scripts/compiled-prelude.ts`) runs the CLI that argv names.
+ */
+const isolatedRuntime = (): string =>
+  Bun.isStandaloneExecutable ? process.execPath : "bun";
+
+/**
  * Build argv for an isolated Bun child. When `RENKONOS_ISOLATED_MEMORY_MB` is
  * set and user systemd is present, wrap with `systemd-run --scope -p
  * MemoryMax=…M`. `ulimit -v` / `prlimit --as` break Bun startup on Linux, so
@@ -102,8 +109,8 @@ export const planIsolatedBunSpawn = async (
           "--quiet",
           "-p",
           `MemoryMax=${memoryMb}M`,
-          "bun",
+          isolatedRuntime(),
           ...bunArgs,
         ],
       }
-    : { argv: ["bun", ...bunArgs] };
+    : { argv: [isolatedRuntime(), ...bunArgs] };

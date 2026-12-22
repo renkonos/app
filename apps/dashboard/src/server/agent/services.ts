@@ -38,6 +38,7 @@ import {
   WorkspaceRepository,
 } from "@renkonos/storage";
 import { createWebSearchProvider, WebFetcherService } from "@renkonos/web";
+import { liveConversationIds } from "./live-runs";
 
 /**
  * Single composition root for the dashboard process.
@@ -309,22 +310,22 @@ export function getDashboardServices(): Promise<DashboardServices> {
  * (the client-side hydrator drops them, so the turn just vanishes on reload).
  * Best-effort: a reaper failure must never block boot.
  *
- * The threshold is generous by design — `reapOrphanedStreaming` keys off the
- * row's creation time, i.e. turn start, so it must exceed the longest
- * legitimate turn to avoid failing one that is still in flight.
+ * Runs of this process are skipped by name. The age is turn start, and a turn
+ * resumed after a long approval pause is old and still in flight.
  */
 async function reapOrphanedStreamingMessages(
-  settings: Settings,
+  olderThanMs: number,
 ): Promise<void> {
   const result = await new ConversationRepository().reapOrphanedStreaming({
-    olderThanMs: settings.agent.staleStreamingMs,
+    olderThanMs,
+    exceptConversationIds: liveConversationIds(),
   });
   match(
     result,
     (reaped) => {
       if (reaped > 0) {
         logger.info(
-          { reaped, olderThanMs: settings.agent.staleStreamingMs },
+          { reaped, olderThanMs },
           "dashboard: reaped orphaned streaming messages",
         );
       }
@@ -377,7 +378,7 @@ const REAPER_SWEEP_INTERVAL_MS = 5 * 60_000;
 /** Unref'd so the sweep never holds the process open. */
 function startOrphanedStreamingSweep(settings: Settings): void {
   const timer = setInterval(() => {
-    void reapOrphanedStreamingMessages(settings);
+    void reapOrphanedStreamingMessages(settings.agent.staleStreamingMs);
   }, REAPER_SWEEP_INTERVAL_MS);
   timer.unref?.();
 }
@@ -392,7 +393,11 @@ async function buildDashboardServices(): Promise<DashboardServices> {
   if (isErr(migrateResult)) {
     throw migrateResult.error;
   }
-  await reapOrphanedStreamingMessages(settings);
+  // At boot this process streams nothing, so every open row is an orphan. A dev
+  // server can share the database with a live one, so there the age decides.
+  await reapOrphanedStreamingMessages(
+    process.env.NODE_ENV === "production" ? 0 : settings.agent.staleStreamingMs,
+  );
   startOrphanedStreamingSweep(settings);
   await reapOrphanedPodcastEpisodes();
   const llmModelRepo = new LlmModelRepository();

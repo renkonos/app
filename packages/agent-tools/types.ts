@@ -94,7 +94,7 @@ export interface AgentToolServices {
  * Canonical shape for a RenkonOS capability.
  *
  * - `input` and `output` are Zod schemas; adapters may convert them to
- *   protocol-specific shapes (JSON Schema for AI SDK / MCP).
+ *   protocol-specific shapes (JSON Schema for the chat agent / MCP).
  * - `execute` is a pure function over `(args, services, ctx)`; protocol
  *   awareness lives in adapters.
  */

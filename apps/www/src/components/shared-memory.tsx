@@ -5,6 +5,7 @@
  * cites the note. Advances while watched, stops once the visitor picks a relay,
  * and opens fully drawn so the server render and reduced motion read complete.
  */
+import tw from "@styled-cva/react";
 import { LayoutDashboard } from "lucide-react";
 import {
   type CSSProperties,
@@ -23,6 +24,31 @@ import {
 } from "../content/landing";
 import { prefersStill, useVisible } from "../lib/motion";
 import { AgentLogo, type AgentLogoId } from "./agent-logos";
+
+const RowButton = tw.button(
+  [
+    "flex min-h-12 w-full items-center gap-3 border-l py-3 pr-2 pl-4",
+    "text-left text-sm transition-colors",
+  ],
+  {
+    variants: {
+      $active: {
+        true: "border-foreground text-foreground",
+        false: "border-border text-muted-foreground hover:text-foreground",
+      },
+    },
+  },
+);
+
+const Spoke = tw.line("transition-colors duration-500", {
+  variants: { $live: { true: "text-foreground/80", false: "text-border" } },
+});
+
+const NoteHole = tw.circle("transition-[fill,color] duration-700", {
+  variants: {
+    $note: { fresh: "text-maple-seal", kept: "text-foreground/45", empty: "" },
+  },
+});
 
 const CENTER = { x: 200, y: 125 } as const;
 const RING_R = 36;
@@ -236,12 +262,12 @@ const Spokes = ({ relay, beat }: BeatProps) => (
     {STATIONS.map((station) => {
       const live = roleOf(station.id, relay, beat) !== null;
       return (
-        <line
+        <Spoke
           key={station.id}
           {...spoke(station)}
           strokeWidth={live ? 1.25 : 1}
           strokeDasharray={live ? undefined : "2 4"}
-          className={`transition-colors duration-500 ${live ? "text-foreground/80" : "text-border"}`}
+          $live={live}
         />
       );
     })}
@@ -265,14 +291,14 @@ const MemoryMark = ({ index, beat }: MemoryMarkProps) => (
       const fresh = i === index && beat >= 1;
       const kept = i < index || fresh;
       return (
-        <circle
+        <NoteHole
           // biome-ignore lint/suspicious/noArrayIndexKey: holes are fixed positions.
           key={i}
           {...holeAt(i)}
           r={HOLE_R}
           strokeWidth={1}
           fill={kept ? "currentColor" : "none"}
-          className={`transition-[fill,color] duration-700 ${fresh ? "text-maple-seal" : kept ? "text-foreground/45" : ""}`}
+          $note={fresh ? "fresh" : kept ? "kept" : "empty"}
         />
       );
     })}
@@ -381,15 +407,11 @@ const RelayList = ({ index, select }: RelayListProps) => (
       const reader = stationOf(relay.reader);
       return (
         <li key={relay.id}>
-          <button
+          <RowButton
             type="button"
             onClick={() => select(i)}
             aria-pressed={i === index}
-            className={`flex min-h-12 w-full items-center gap-3 border-l py-3 pr-2 pl-4 text-left text-sm transition-colors ${
-              i === index
-                ? "border-foreground text-foreground"
-                : "border-border text-muted-foreground hover:text-foreground"
-            }`}
+            $active={i === index}
           >
             <span className="font-mono text-[11px] tabular-nums">0{i + 1}</span>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -402,7 +424,7 @@ const RelayList = ({ index, select }: RelayListProps) => (
               <StationMark id={reader.id} className="size-3.5" />
               {reader.name}
             </span>
-          </button>
+          </RowButton>
         </li>
       );
     })}
