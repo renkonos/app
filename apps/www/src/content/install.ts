@@ -11,7 +11,7 @@ export type InstallMethod = {
   verify: string;
 };
 
-/** Public prebuilt image on GHCR; pin to a `v*` tag in production. */
+/** Public prebuilt image on GHCR; pin to a version tag such as `0.3.1` in production. */
 export const REGISTRY_IMAGE = "ghcr.io/renkonos/app:latest";
 
 export const COMPOSE_FILE = "docker-compose.dist.yml";
@@ -32,8 +32,8 @@ docker compose -f ${COMPOSE_FILE} up -d`,
     verify: `# Check running containers and migration completion
 docker compose -f ${COMPOSE_FILE} ps
 
-# Verify dashboard HTTP status (expect 200)
-curl -s -o /dev/null -w '%{http_code}\\n' http://localhost:4860/
+# Verify the dashboard; it redirects to setup or sign-in (expect 200)
+curl -sL -o /dev/null -w '%{http_code}\\n' http://localhost:4860/
 
 # Verify the MCP server accepts your key (expect 200; a wrong key gives 401)
 curl -s -o /dev/null -w '%{http_code}\\n' -H "X-API-Key: <RENKONOS_API_KEY>" http://localhost:4861/`,
