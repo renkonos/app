@@ -1,3 +1,4 @@
+import { cn } from "@renkonos/ui";
 import { SETTINGS_LABEL_CLASS } from "./settings-styles";
 
 type SettingsRowProps = {
@@ -17,7 +18,10 @@ export const SettingsRow = ({ name, blurb, children }: SettingsRowProps) => (
   <div className="grid gap-4 py-5 first:pt-0 last:pb-0 xl:grid-cols-[190px_minmax(0,1fr)]">
     <div className="space-y-1">
       <div
-        className={`${SETTINGS_LABEL_CLASS} flex items-center gap-2 text-primary`}
+        className={cn(
+          SETTINGS_LABEL_CLASS,
+          "flex items-center gap-2 text-primary",
+        )}
       >
         {name}
       </div>

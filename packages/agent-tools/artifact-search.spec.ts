@@ -109,8 +109,7 @@ describe("toHit distance sanitization", () => {
   it("normalizes a non-finite distance to null instead of leaking Infinity", () => {
     const hit = toHit(lexicalOnlyResult);
     expect(hit.distance).toBeNull();
-    // Infinity isn't valid JSON and fails the AI SDK's stricter
-    // ModelMessage[] validation once this crosses into a tool result — the
+    // Infinity isn't valid JSON, and this crosses into a tool result — the
     // schema must accept the sanitized null.
     expect(
       artifactSearchOutput.shape.results.element.safeParse(hit).success,

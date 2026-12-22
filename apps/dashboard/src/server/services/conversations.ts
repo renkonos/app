@@ -1,6 +1,7 @@
 import { AgentModeSchema, WorkspaceIdSchema } from "@renkonos/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { cancelLiveRun } from "~/server/agent/live-runs";
 import { getDashboardServices } from "~/server/agent/services";
 import { authMiddleware } from "~/server/middleware/session";
 import type { ConversationDto, ConversationWithMessagesDto } from "./dto";
@@ -87,6 +88,7 @@ export const deleteConversation = createServerFn({ method: "POST" })
     await unwrapOrThrow(
       conversationRepo.delete(data.conversationId, data.workspaceId),
     );
+    cancelLiveRun(data.conversationId);
     return { ok: true as const };
   });
 

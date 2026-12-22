@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { UIMessage } from "ai";
-import { ARTIFACT_REFERENCE_PART } from "~/lib/artifact-reference-part";
+import type { UIMessage } from "@tanstack/ai";
 import {
   contextUsageSegments,
   conversationSources,
@@ -54,26 +53,19 @@ describe("conversationSources / lastTurnContextTokens", () => {
       {
         id: "u1",
         role: "user",
-        parts: [
-          {
-            type: ARTIFACT_REFERENCE_PART,
-            data: { artifactId: "a1", title: "Notes" },
-          },
-          {
-            type: ARTIFACT_REFERENCE_PART,
-            data: { artifactId: "a1", title: "Notes" },
-          },
-        ],
+        parts: [],
+        metadata: {
+          references: [
+            { artifactId: "a1", title: "Notes" },
+            { artifactId: "a1", title: "Notes" },
+          ],
+        },
       },
       {
         id: "u2",
         role: "user",
-        parts: [
-          {
-            type: ARTIFACT_REFERENCE_PART,
-            data: { artifactId: "a2", title: "Readme" },
-          },
-        ],
+        parts: [],
+        metadata: { references: [{ artifactId: "a2", title: "Readme" }] },
       },
     ] as UIMessage[];
 

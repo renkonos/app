@@ -131,7 +131,7 @@ const jsonConfigSnippet = (endpoint: string, key: string) =>
 const Snippet = ({ title, text, copyText, language }: SnippetProps) => (
   <div className="space-y-1.5">
     <div className="flex items-center justify-between gap-2">
-      <span className={`${SETTINGS_LABEL_CLASS} text-muted-foreground`}>
+      <span className={cn(SETTINGS_LABEL_CLASS, "text-muted-foreground")}>
         {title}
       </span>
       <CopyButton value={copyText} label={title} />

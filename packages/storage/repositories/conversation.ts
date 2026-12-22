@@ -14,17 +14,27 @@ import {
   type ToolCall,
   tryAsync,
 } from "@renkonos/core";
-import { and, asc, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  lt,
+  ne,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { parseFirstRowOr, Repository } from "../repo-kit";
 import { conversations, messages } from "../schema";
 
 /**
  * Statuses `markFailed` may overwrite. Excludes both terminal states, and
  * `failed` deliberately: the *first* failure recorded is the root cause, and
- * everything after it is cascade noise. The AI SDK calls `onFinish` after
- * `onError` with a degenerate empty-text event, so without this the generic
- * "stopped mid-tool-call" message would land second and bury the real reason
- * (e.g. a prompt schema validation error).
+ * everything after it is cascade noise. Without this a generic "stopped
+ * mid-tool-call" message could land second and bury the real reason (e.g. a
+ * prompt schema validation error).
  */
 const MARK_FAILABLE_STATUSES: readonly MessageStatus[] = [
   "pending",
@@ -107,7 +117,7 @@ export type ResolveCurrentApprovalInput = {
   /**
    * SDK-generated approval id. Stored on the message row for telemetry only —
    * lookup matches the single `awaiting_approval` row in the conversation
-   * (the AI SDK serializes pauses, so there is at most one).
+   * (a turn pauses once, so there is at most one).
    */
   approvalId?: string;
 };
@@ -135,6 +145,8 @@ const DEFAULT_STALE_STREAMING_MS = 60 * 60_000;
 export type ReaperOptions = {
   /** Streaming rows older than this many ms become `failed`. */
   olderThanMs?: number;
+  /** Conversations whose run is known to be alive. */
+  exceptConversationIds?: readonly string[];
 };
 type CreateConversationInput = {
   id?: string;
@@ -154,8 +166,8 @@ type ListForProfileOptions = {
  * inserts in different conversations.
  *
  * HITL: `messages.status` is the durable source of truth for
- * human-in-the-loop pauses (the AI SDK's in-memory `needsApproval` pause is
- * the runtime mechanism; this row is what survives reconnect/restart).
+ * human-in-the-loop pauses (the chat stream's interrupt is the runtime
+ * mechanism; this row is what survives reconnect/restart).
  */
 export class ConversationRepository extends Repository {
   /** Create a new (empty) conversation for a profile. */
@@ -396,9 +408,8 @@ export class ConversationRepository extends Repository {
    * the SDK's runtime approval id, not our server-generated message id.
    *
    * Assumption: at most one `awaiting_approval` row per conversation at a
-   * time. The AI SDK serializes pauses (one tool call at a time), so this
-   * holds for the current loop. If the loop ever pauses on multiple parallel
-   * tool calls, this needs JSON-path lookup against `tool_calls`.
+   * time. A turn can pause on several calls at once, but they share its row,
+   * and the client reports its decision once it has every answer.
    */
   resolveCurrentAwaitingApproval(
     input: ResolveCurrentApprovalInput,
@@ -540,12 +551,45 @@ export class ConversationRepository extends Repository {
     return tryAsync(
       this.db
         .update(messages)
-        .set({ status: "failed", error: "orphaned: process exited mid-stream" })
+        .set({
+          status: "failed",
+          error: "The server restarted before the model finished responding.",
+        })
         .where(
-          and(eq(messages.status, "streaming"), lt(messages.createdAt, cutoff)),
+          and(
+            eq(messages.status, "streaming"),
+            lt(messages.createdAt, cutoff),
+            notInArray(messages.conversationId, [
+              ...(options.exceptConversationIds ?? []),
+            ]),
+          ),
         )
         .returning({ id: messages.id }),
     ).map((rows) => rows.length);
+  }
+
+  /**
+   * Deletes everything after a message, for an answer that is made again.
+   * Resolves to whether the message is stored in this conversation.
+   */
+  deleteMessagesAfter(ref: MessageRef): ResultAsync<boolean, Error> {
+    const inConversation = and(
+      eq(messages.conversationId, ref.conversationId),
+      eq(messages.workspaceId, ref.workspaceId),
+    );
+    return tryAsync(
+      this.db.transaction(async (tx) => {
+        const [anchor] = await tx
+          .select({ position: messages.position })
+          .from(messages)
+          .where(and(eq(messages.id, ref.messageId), inConversation));
+        if (!anchor) return false;
+        await tx
+          .delete(messages)
+          .where(and(inConversation, gt(messages.position, anchor.position)));
+        return true;
+      }),
+    );
   }
 
   /** Hard delete a conversation; cascades to messages. */

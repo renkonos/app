@@ -83,6 +83,14 @@ jobs:
             --path-ignore-patterns='**/*.spec.ts' \
             --path-ignore-patterns='**/*.smoke.test.ts' \
             --path-ignore-patterns='**/*.e2e.test.ts'
+      # The release job is otherwise the first to compile these, and AOT is
+      # experimental. After the tests, which migrate the database.
+      - name: Release binaries work
+        env:
+          BINARY_TARGETS: bun-linux-x64
+        run: |
+          bun run build:binaries
+          bun run scripts/smoke-binaries.ts dist/binaries/linux-x64
 
   # What does this PR actually need — an image rebuild (`images`), the
   # Postgres-backed jobs (`ts`)? Actions has no job-level `paths:`, and a

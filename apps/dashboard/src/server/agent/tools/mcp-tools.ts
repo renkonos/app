@@ -12,7 +12,7 @@ import {
   withTimeoutSignal,
 } from "@renkonos/core";
 import { getMcpClient, listAllTools } from "@renkonos/mcp-client";
-import { dynamicTool, jsonSchema, type Tool, type ToolSet } from "ai";
+import type { JSONSchema, Tool } from "@tanstack/ai";
 
 export type McpToolBindingContext = {
   settings: Settings;
@@ -29,7 +29,7 @@ export type McpToolBindingContext = {
 
 /**
  * Flat namespacing: `mcp__<clientId>__<toolName>` keeps every remote tool a
- * top-level entry in the turn's `ToolSet` (no nested/grouped tool-of-tools
+ * top-level entry in the turn's tool list (no nested/grouped tool-of-tools
  * indirection for the model to reason through) while still avoiding name
  * collisions across multiple configured servers.
  */
@@ -142,11 +142,12 @@ function wrapMcpTool(
   // can self-declare into (ADR 0005).
   const trustedWrite = config.allowWrites.includes(mcpTool.name);
 
-  return dynamicTool({
+  return {
+    name: namespacedToolName(clientId, mcpTool.name),
     description:
       mcpTool.description ?? `${mcpTool.name} (remote tool via ${clientId})`,
-    inputSchema: jsonSchema(mcpTool.inputSchema ?? { type: "object" }),
-    execute: async (args, opts) => {
+    inputSchema: (mcpTool.inputSchema ?? { type: "object" }) as JSONSchema,
+    execute: async (args, call) => {
       assertMutationAllowed({
         toolName: mcpTool.name,
         // Unconditional, not `!trustedWrite`: `allowWrites` waives the
@@ -167,9 +168,8 @@ function wrapMcpTool(
         // unbounded. Without a signal the remote call also outlives an aborted
         // turn.
         {
-          // Remote tools are `dynamicTool`s and never pass through
-          // `wrapSharedTool`, so this is the only deadline they get.
-          signal: withTimeoutSignal(opts?.abortSignal, timeoutMs),
+          // Remote tools never pass through `wrapSharedTool`, so this is the only deadline they get.
+          signal: withTimeoutSignal(call?.abortSignal, timeoutMs),
           timeout: timeoutMs,
           resetTimeoutOnProgress: true,
           // Without a total ceiling the reset above is an open door: progress
@@ -192,8 +192,8 @@ function wrapMcpTool(
     // wrap-tool.ts's internal-tool gate): an un-allow-listed remote tool has
     // no declared mutation semantics we can trust, so approval is the only
     // real lever we have over its side effects.
-    ...(trustedWrite ? {} : { needsApproval: true }),
-  });
+    needsApproval: !trustedWrite,
+  };
 }
 
 /**
@@ -241,13 +241,10 @@ async function bindOneClient(
     );
     return [];
   }
-  return toolsResult.value.map(
-    (mcpTool) =>
-      [
-        namespacedToolName(clientId, mcpTool.name),
-        wrapMcpTool(clientId, client, mcpTool, config, ctx),
-      ] as const,
-  );
+  return toolsResult.value.map((mcpTool) => {
+    const tool = wrapMcpTool(clientId, client, mcpTool, config, ctx);
+    return [tool.name, tool] as const;
+  });
 }
 
 /**
@@ -259,7 +256,7 @@ async function bindOneClient(
  */
 export async function bindMcpTools(
   ctx: McpToolBindingContext,
-): Promise<ToolSet> {
+): Promise<Record<string, Tool>> {
   const entries = Object.entries(ctx.settings.mcpClients);
   if (entries.length === 0) return {};
 

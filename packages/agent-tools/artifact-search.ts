@@ -120,9 +120,8 @@ export const toHit = (r: SearchResult): ArtifactSearchHit => ({
   chunkIndex: r.chunk.index,
   content: r.chunk.content,
   // search-service uses +Infinity as a "no vector distance" sentinel for
-  // lexical/graph-only hits; Infinity isn't valid JSON and gets rejected by
-  // the AI SDK's ModelMessage[] validation once this crosses into a tool
-  // result, so normalize it to null here.
+  // lexical/graph-only hits; Infinity isn't valid JSON, and this crosses
+  // into a tool result, so normalize it to null here.
   distance: Number.isFinite(r.distance) ? r.distance : null,
   sourceTrust: readSourceTrust(r.artifact.metadata, r.artifact.type),
   lexicalScore: r.lexicalScore,

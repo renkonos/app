@@ -56,6 +56,9 @@ spawns `claude -p` instead of HTTP, and its `embed` returns
    in [`packages/inference/factory.ts`](../packages/inference/factory.ts). The
    `match(...).exhaustive()` call makes step 1 without step 4 a typecheck error.
 5. **Export it** from [`packages/inference/index.ts`](../packages/inference/index.ts).
+   The dashboard chat agent does not use this class: add the provider's TanStack
+   AI adapter to `modelFor` in
+   [`apps/dashboard/src/server/agent/model.ts`](../apps/dashboard/src/server/agent/model.ts).
 6. **Test it** — mirror `ollama-provider.spec.ts`: inject `fetchImpl`, assert on
    the wire payload, assert `Err` shapes. No live network in unit specs.
 

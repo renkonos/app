@@ -335,8 +335,7 @@ test("markFailed keeps the first failure and ignores the cascade", async () => {
     workspaceId,
   };
 
-  // The AI SDK calls `onFinish` after `onError` with a degenerate empty-text
-  // event, so the generic message really does arrive second in production.
+  // A generic follow-up failure must not bury the first one, the root cause.
   const first = await repo.markFailed({
     ...ref,
     error: "prompt schema invalid",
@@ -463,4 +462,54 @@ test("reapOrphanedStreaming fails only streaming rows older than the threshold",
     );
     expect(stored?.status).toBe("failed");
   }
+});
+
+test("reapOrphanedStreaming skips conversations with a live run", async () => {
+  const created = await repo.create({ workspaceId, title: "live" });
+  if (!isOk(created)) throw created.error;
+  const conversationId = created.value.id;
+  await repo.appendMessage({
+    conversationId,
+    workspaceId,
+    role: "assistant",
+    status: "streaming",
+  });
+
+  await repo.reapOrphanedStreaming({
+    olderThanMs: -1_000,
+    exceptConversationIds: [conversationId],
+  });
+  const found = await repo.getWithMessages(conversationId, workspaceId);
+  expect(isOk(found) && found.value?.messages[0]?.status).toBe("streaming");
+});
+
+test("deleteMessagesAfter keeps the message and refuses another conversation", async () => {
+  const a = await repo.create({ workspaceId, title: "a" });
+  const b = await repo.create({ workspaceId, title: "b" });
+  if (!isOk(a) || !isOk(b)) throw new Error("no conversation");
+  const add = (conversationId: string, role: "user" | "assistant") =>
+    repo.appendMessage({ conversationId, workspaceId, role, content: "x" });
+  const question = await add(a.value.id, "user");
+  await add(a.value.id, "assistant");
+  await add(b.value.id, "assistant");
+  if (!isOk(question)) throw question.error;
+  const count = async (id: string) => {
+    const found = await repo.getWithMessages(id, workspaceId);
+    return isOk(found) ? found.value?.messages.length : undefined;
+  };
+  const rewind = async (conversationId: string) => {
+    const messageId = question.value.id;
+    const result = await repo.deleteMessagesAfter({
+      messageId,
+      conversationId,
+      workspaceId,
+    });
+    return isOk(result) && result.value;
+  };
+
+  expect(await rewind(b.value.id)).toBe(false);
+  expect(await count(a.value.id)).toBe(2);
+  expect(await rewind(a.value.id)).toBe(true);
+  expect(await count(a.value.id)).toBe(1);
+  expect(await count(b.value.id)).toBe(1);
 });

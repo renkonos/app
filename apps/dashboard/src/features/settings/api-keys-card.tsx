@@ -1,5 +1,6 @@
 import type { ApiKey } from "@renkonos/core";
 import { Badge, Button } from "@renkonos/ui";
+import tw from "@styled-cva/react";
 import { useRouter } from "@tanstack/react-router";
 import { KeyRound, Plus } from "lucide-react";
 import * as React from "react";
@@ -16,6 +17,10 @@ import {
   ApiKeyScopeDialog,
   type ApiKeyScopeDraft,
 } from "./api-key-scope-dialog";
+
+const KeyName = tw.span("", {
+  variants: { $revoked: "text-muted-foreground line-through" },
+});
 
 type ApiKeysCardProps = {
   apiKeys: ApiKey[];
@@ -222,9 +227,7 @@ function ApiKeyRow({ apiKey, onEdit, onRevoke }: ApiKeyRowProps) {
     <div className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0 space-y-0.5">
         <div className="flex items-center gap-2 text-sm">
-          <span className={revoked ? "text-muted-foreground line-through" : ""}>
-            {apiKey.name}
-          </span>
+          <KeyName $revoked={revoked}>{apiKey.name}</KeyName>
           <span className="font-mono text-[11px] text-muted-foreground">
             {apiKey.keyPrefix}…
           </span>

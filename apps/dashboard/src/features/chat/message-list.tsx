@@ -1,5 +1,9 @@
-import { match, when } from "@onrails/pattern";
-import type { MessageModel, MessageUsage } from "@renkonos/core";
+import { match } from "@onrails/pattern";
+import type {
+  ArtifactReference,
+  MessageModel,
+  MessageUsage,
+} from "@renkonos/core";
 import {
   Avatar,
   AvatarFallback,
@@ -22,23 +26,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@renkonos/ui";
-import type {
-  DynamicToolUIPart,
-  ToolUIPart,
-  UIDataTypes,
-  UIMessage,
-  UIMessagePart,
-  UITools,
-} from "ai";
-import { isToolUIPart } from "ai";
-
-// Locally non-generic wrapper around `ai`'s `isToolUIPart`. The exported
-// version is generic over `TOOLS` which defeats `when()` narrowing in
-// `@onrails/pattern`; this concretizes it to the union we match on.
-const isToolPart = (
-  p: UIMessagePart<UIDataTypes, UITools>,
-): p is ToolUIPart | DynamicToolUIPart => isToolUIPart(p);
-
+import type { UIMessage } from "@tanstack/ai";
 import { Link } from "@tanstack/react-router";
 import {
   Bot,
@@ -52,10 +40,9 @@ import {
 import { type CSSProperties, Fragment, type ReactNode } from "react";
 
 import {
-  type ArtifactReferencePart,
-  isArtifactReferencePart,
-} from "~/lib/artifact-reference-part";
-import { isMessageErrorPart } from "~/lib/message-error-part";
+  readArtifactReferences,
+  readMessageError,
+} from "~/lib/message-metadata";
 import { useAppState } from "~/providers/app-state";
 import { CHAT_MARKDOWN_COMPONENTS } from "./citation-chip";
 import { linkCitations } from "./citation-links";
@@ -112,6 +99,7 @@ type ChatMessageItemProps = {
 };
 
 type MessagePartViewProps = {
+  message: UIMessage;
   part: Part;
   isUser: boolean;
   onApproval: ApprovalHandler;
@@ -127,16 +115,9 @@ type AssistantActionsProps = {
 };
 
 /**
- * Renders a chat message stream produced by `useChat`. Each `UIMessage` may
- * contain heterogeneous parts (`text`, `reasoning`, `tool-*`, `dynamic-tool`)
- * which we map 1:1 to dedicated UI primitives.
- *
- * Tool parts are the interesting case:
- *   - `state: "input-available"` / `"input-streaming"`: tool is running.
- *   - `state: "approval-requested"`: render an `ApprovalCard` inside the
- *     `ToolStepCard`. Resolving it calls `addToolApprovalResponse` upstream.
- *   - `state: "output-available"`: collapsed by default, expand to inspect.
- *   - `state: "output-error" | "output-denied"`: surfaced prominently.
+ * Renders a chat thread. Each `UIMessage` holds heterogeneous parts (`text`,
+ * `thinking`, `tool-call`) which we map 1:1 to dedicated UI primitives; the
+ * attached artifacts and a failed turn's error come from its metadata.
  */
 export function MessageList({
   messages,
@@ -214,7 +195,7 @@ const lastTextPartIndex = (message: UIMessage): number => {
   let last = -1;
   for (let i = 0; i < message.parts.length; i++) {
     const part = message.parts[i];
-    if (part?.type === "text" && part.text.trim()) last = i;
+    if (part?.type === "text" && part.content.trim()) last = i;
   }
   return last;
 };
@@ -253,12 +234,14 @@ function ChatMessageItem({
       >
         <MessageHeader isUser={isUser} usage={usage} model={model} />
 
+        <ArtifactReferences message={message} />
         {message.parts.map((part, idx) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and immutable per render
           <Fragment key={idx}>
             {idx === actionsAfterPart ? (
               <div className="relative mb-6 w-fit max-w-[min(48rem,100%)]">
                 <MessagePartView
+                  message={message}
                   part={part}
                   isUser={isUser}
                   onApproval={onApproval}
@@ -281,6 +264,7 @@ function ChatMessageItem({
               </div>
             ) : (
               <MessagePartView
+                message={message}
                 part={part}
                 isUser={isUser}
                 onApproval={onApproval}
@@ -289,6 +273,7 @@ function ChatMessageItem({
             )}
           </Fragment>
         ))}
+        <TurnError message={message} />
       </MessageContent>
     </Message>
   );
@@ -484,6 +469,7 @@ function MessageActionButton({
 }
 
 function MessagePartView({
+  message,
   part,
   isUser,
   onApproval,
@@ -492,7 +478,7 @@ function MessagePartView({
   return match(part)
     .returnType<ReactNode>()
     .with({ type: "text" }, (p) =>
-      !p.text.trim() ? null : (
+      !p.content.trim() ? null : (
         // User turns stay literal text in a tinted bubble; assistant turns
         // render markdown on `typeset-chat`, the tighter of the two rhythms.
         <Bubble
@@ -501,15 +487,15 @@ function MessagePartView({
           className="max-w-[min(48rem,100%)]"
         >
           <BubbleContent>
-            {isUser ? p.text : <AssistantMarkdown text={p.text} />}
+            {isUser ? p.content : <AssistantMarkdown text={p.content} />}
           </BubbleContent>
         </Bubble>
       ),
     )
-    .with({ type: "reasoning" }, (p) => (
+    .with({ type: "thinking" }, (p) => (
       <Reasoning
         className="w-full max-w-[min(48rem,100%)]"
-        isStreaming={isStreamingTail && p.state === "streaming"}
+        isStreaming={isStreamingTail && message.parts.at(-1) === part}
       >
         <ReasoningTrigger className="text-xs text-muted-foreground">
           Reasoning
@@ -519,34 +505,17 @@ function MessagePartView({
           className="mt-2"
           contentClassName="rounded-md bg-muted/40 px-3 py-2"
         >
-          {p.text}
+          {p.content}
         </ReasoningContent>
       </Reasoning>
     ))
-    .with({ type: "step-start" }, () => null)
-    .with({ type: "dynamic-tool" }, (p) => (
+    .with({ type: "tool-call" }, (p) => (
       <ToolStepCardForPart
-        toolName={p.toolName}
+        message={message}
         part={p}
         onApproval={onApproval}
         isLive={isStreamingTail}
       />
-    ))
-    .with(when(isToolPart), (p) => (
-      <ToolStepCardForPart
-        toolName={p.type.slice("tool-".length)}
-        part={p}
-        onApproval={onApproval}
-        isLive={isStreamingTail}
-      />
-    ))
-    .with(when(isArtifactReferencePart), (p) => (
-      <ArtifactReferenceChip part={p} />
-    ))
-    .with(when(isMessageErrorPart), (p) => (
-      <SystemMessage variant="error" fill className="max-w-[min(48rem,100%)]">
-        {p.data.message}
-      </SystemMessage>
     ))
     .otherwise(() => null);
 }
@@ -562,20 +531,37 @@ function AssistantMarkdown({ text }: AssistantMarkdownProps) {
   );
 }
 
-type ArtifactReferenceChipProps = { part: ArtifactReferencePart };
+type OfMessageProps = { message: UIMessage };
 
-function ArtifactReferenceChip({ part }: ArtifactReferenceChipProps) {
+/** Why a persisted turn failed, under whatever it managed to say. */
+function TurnError({ message }: OfMessageProps) {
+  const error = readMessageError(message);
+  return error ? (
+    <SystemMessage variant="error" fill className="max-w-[min(48rem,100%)]">
+      {error}
+    </SystemMessage>
+  ) : null;
+}
+
+const ArtifactReferences = ({ message }: OfMessageProps) =>
+  readArtifactReferences(message).map((reference) => (
+    <ArtifactReferenceChip key={reference.artifactId} reference={reference} />
+  ));
+
+type ArtifactReferenceChipProps = { reference: ArtifactReference };
+
+function ArtifactReferenceChip({ reference }: ArtifactReferenceChipProps) {
   const { workspaceId } = useAppState();
   return (
     <Link
       to="/w/$workspaceId/artifacts/$artifactId"
-      params={{ workspaceId, artifactId: part.data.artifactId }}
+      params={{ workspaceId, artifactId: reference.artifactId }}
       search={{ q: "", repo: "", view: "list", page: 1, limit: 25 }}
       className="inline-flex max-w-[min(48rem,100%)] items-center gap-1.5 rounded-full border border-border/60 bg-card/60 px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
-      title={`Referenced artifact: ${part.data.title}`}
+      title={`Referenced artifact: ${reference.title}`}
     >
       <FileText className="size-3.5 shrink-0 text-primary/60" aria-hidden />
-      <span className="truncate font-mono">{part.data.title}</span>
+      <span className="truncate font-mono">{reference.title}</span>
     </Link>
   );
 }

@@ -1,8 +1,17 @@
 import { Button } from "@renkonos/ui/ui/button";
+import tw from "@styled-cva/react";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { AGENT_SETUP_PROMPT } from "../content/agent-setup";
 import { AgentLogo, type AgentLogoId } from "./agent-logos";
+
+const PromptText = tw.pre(
+  [
+    "overflow-x-auto p-4 font-mono text-xs leading-relaxed",
+    "whitespace-pre-wrap text-foreground/90",
+  ],
+  { variants: { $folded: "max-h-40 overflow-y-hidden" } },
+);
 
 type CopyPromptButtonProps = {
   variant?: "default" | "outline";
@@ -70,13 +79,7 @@ export const AgentPromptCard = () => {
       </div>
 
       <div className="relative overflow-hidden rounded-md border border-border/60 bg-background/60">
-        <pre
-          className={`overflow-x-auto p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground/90 ${
-            open ? "" : "max-h-40 overflow-y-hidden"
-          }`}
-        >
-          {AGENT_SETUP_PROMPT}
-        </pre>
+        <PromptText $folded={!open}>{AGENT_SETUP_PROMPT}</PromptText>
         {open ? null : (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-background to-transparent" />
         )}

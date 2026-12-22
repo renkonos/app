@@ -7,7 +7,7 @@ import {
   MessageScrollerViewport,
   SystemMessage,
 } from "@renkonos/ui";
-import type { UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai";
 import { AudioLines, Gauge } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
@@ -34,8 +34,6 @@ type ActiveChatPaneProps = {
   conversationId: string;
   workspaceId: string;
   initialMessages: UIMessage[];
-  /** Loader still has a streaming assistant row (hard-refresh fallback). */
-  serverBusy?: boolean;
   modelInfo: AgentModelInfoDto;
   completionModels: LlmModelDto[];
   starterContext: StarterContext;
@@ -126,7 +124,7 @@ type ComposerDockProps = {
   voiceControls: ReactNode;
   dictationEnabled: boolean;
   onNewChat: () => void;
-  onSend: (text: string, references: ArtifactReference[]) => void;
+  onSend: (text: string, references: ArtifactReference[]) => boolean;
   onStop: () => void;
   onRetry: () => void;
 };
@@ -275,7 +273,6 @@ export function ActiveChatPane({
   conversationId,
   workspaceId,
   initialMessages,
-  serverBusy = false,
   modelInfo,
   completionModels,
   starterContext,
@@ -289,7 +286,6 @@ export function ActiveChatPane({
     conversationId,
     workspaceId,
     initialMessages,
-    serverBusy,
   });
   const seededRef = useRef(initialMessages.length > 0);
   const { messageVoice, voiceControls } = useChatVoice({
@@ -338,7 +334,7 @@ export function ActiveChatPane({
         dictationEnabled={isDictationSupported(dictationEnabled)}
         onNewChat={onNewChat}
         onSend={pane.send}
-        onStop={() => void pane.stop()}
+        onStop={pane.stop}
         onRetry={pane.retry}
       />
     </div>

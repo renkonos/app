@@ -1,4 +1,5 @@
 import { Button } from "@renkonos/ui/ui/button";
+import tw from "@styled-cva/react";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import {
   AVAILABILITY,
@@ -7,15 +8,19 @@ import {
   SECONDARY_CTA,
 } from "../content/cta";
 
+const CtaStack = tw.div("flex flex-col gap-3", {
+  variants: {
+    $align: { start: "items-start", center: "items-center text-center" },
+  },
+});
+
 type CtaButtonsProps = {
   align?: "start" | "center";
 };
 
 /** Both calls to action, with the availability line under them. */
 export const CtaButtons = ({ align = "start" }: CtaButtonsProps) => (
-  <div
-    className={`flex flex-col gap-3 ${align === "center" ? "items-center text-center" : "items-start"}`}
-  >
+  <CtaStack $align={align}>
     <div className="flex flex-wrap items-center gap-3">
       <Button
         render={<a {...linkAttributes(PRIMARY_CTA)} />}
@@ -40,5 +45,5 @@ export const CtaButtons = ({ align = "start" }: CtaButtonsProps) => (
     <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
       {AVAILABILITY}
     </p>
-  </div>
+  </CtaStack>
 );

@@ -15,9 +15,8 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 
 /**
- * Subset of `UIToolInvocation` states we render. The AI SDK's full union is
- * larger (e.g. `approval-responded`), but those collapse into one of the four
- * we display once the user has acted on them.
+ * What a card can show. `toolCallView` derives it from the message parts, whose
+ * own states are more (e.g. `approval-responded`).
  */
 type ToolStepState =
   | "input-streaming"
@@ -85,7 +84,10 @@ export function ToolStepCard({
   const hasCustomOutput = state === "output-available" && !!renderOutput;
   const isActionable =
     state === "approval-requested" || state === "output-error";
-  const [open, setOpen] = useState(isActionable || hasCustomOutput);
+  // Until the user picks, follow the state: a live call mounts before it pauses.
+  const [picked, setPicked] = useState<boolean>();
+  const open = picked ?? (isActionable || hasCustomOutput);
+  const Chevron = open ? ChevronDown : ChevronRight;
   /** Failed calls are noise once read — let the user clear them from the thread. */
   const [dismissed, setDismissed] = useState(false);
 
@@ -102,14 +104,10 @@ export function ToolStepCard({
       <div className="flex w-full items-center gap-2 pr-2">
         <button
           type="button"
-          onClick={() => setOpen((p) => !p)}
+          onClick={() => setPicked(!open)}
           className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
         >
-          {open ? (
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-          )}
+          <Chevron className="size-3.5 shrink-0 text-muted-foreground" />
           <Hammer className="size-3.5 shrink-0 text-primary" />
           <span className="truncate font-mono text-xs font-medium">
             {toolName}

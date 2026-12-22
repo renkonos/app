@@ -1,7 +1,7 @@
-import type { ChatStatus, UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import type { MessageListVoice } from "../message-list";
+import type { ChatStatus, MessageListVoice } from "../message-list";
 import { AutoSpeakToggle } from "./auto-speak-toggle";
 import { type SpeechController, useSpeech } from "./use-speech";
 

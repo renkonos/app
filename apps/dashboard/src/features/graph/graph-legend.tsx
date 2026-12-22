@@ -1,4 +1,5 @@
 import { V } from "@authaz/vorpal-ts/fn";
+import { cn } from "@renkonos/ui";
 import { type ReactNode, useMemo } from "react";
 import type { GraphLink, GraphNode } from "./types";
 
@@ -39,7 +40,7 @@ type EdgeClassRowProps = { label: string; count: number; dashClass: string };
 const EdgeClassRow = ({ label, count, dashClass }: EdgeClassRowProps) => (
   <div className="flex items-center gap-2 text-xs">
     <span
-      className={`h-px w-3 shrink-0 border-t border-dashed ${dashClass}`}
+      className={cn("h-px w-3 shrink-0 border-t border-dashed", dashClass)}
       aria-hidden
     />
     <span className="font-medium text-muted-foreground">{label}</span>

@@ -1,6 +1,6 @@
 import { Button, IconAction } from "@renkonos/ui";
+import type { UIMessage } from "@tanstack/ai";
 import { useNavigate } from "@tanstack/react-router";
-import type { UIMessage } from "ai";
 import { MessageSquare, PanelLeftIcon, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
@@ -13,7 +13,6 @@ import {
   conversationTitle,
 } from "./conversation-list";
 import { EmptyChatPane } from "./empty-chat-pane";
-import { hasInFlightAssistantTurn } from "./in-flight-turn";
 import type { ChatLoaderData } from "./load-chat-data";
 import { dtosToUIMessages } from "./message-mapping";
 import type { ChatSearchParams } from "./types";
@@ -48,7 +47,6 @@ type ChatPaneProps = {
   activeId: string | undefined;
   workspaceId: string;
   initialMessages: UIMessage[];
-  serverBusy: boolean;
   loaderData: ChatLoaderData;
   initialPrompt: string | undefined;
   isCreating: boolean;
@@ -60,7 +58,6 @@ const ChatPane = ({
   activeId,
   workspaceId,
   initialMessages,
-  serverBusy,
   loaderData,
   initialPrompt,
   isCreating,
@@ -80,7 +77,6 @@ const ChatPane = ({
       conversationId={activeId}
       workspaceId={workspaceId}
       initialMessages={initialMessages}
-      serverBusy={serverBusy}
       modelInfo={loaderData.modelInfo}
       completionModels={loaderData.completionModels}
       starterContext={loaderData.starterContext}
@@ -92,17 +88,8 @@ const ChatPane = ({
     />
   );
 
-const useLoaderChatView = (active: ChatLoaderData["active"]) =>
-  useMemo(
-    () =>
-      !active
-        ? { initialMessages: [] as UIMessage[], serverBusy: false }
-        : {
-            initialMessages: dtosToUIMessages(active.messages),
-            serverBusy: hasInFlightAssistantTurn(active.messages),
-          },
-    [active],
-  );
+const useInitialMessages = (active: ChatLoaderData["active"]): UIMessage[] =>
+  useMemo(() => dtosToUIMessages(active?.messages ?? []), [active]);
 
 function useConversationsShellView(listProps: ConversationListProps) {
   const view = useMemo(
@@ -134,7 +121,7 @@ export function ChatPage({ loaderData, search }: ChatPageProps) {
   const navigate = useNavigate();
   const { activeId, creating, conversations, onCreate, onDelete } =
     useChatPageActions(workspaceId, search, loaderData.conversations);
-  const { initialMessages, serverBusy } = useLoaderChatView(loaderData.active);
+  const initialMessages = useInitialMessages(loaderData.active);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   // The active pane seeds its pending references and its starter prompt from
@@ -185,7 +172,6 @@ export function ChatPage({ loaderData, search }: ChatPageProps) {
             activeId={activeId}
             workspaceId={workspaceId}
             initialMessages={initialMessages}
-            serverBusy={serverBusy}
             loaderData={loaderData}
             initialPrompt={search.prompt}
             isCreating={creating}

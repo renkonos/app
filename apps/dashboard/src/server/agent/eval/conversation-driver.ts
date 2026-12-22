@@ -1,7 +1,7 @@
 import { isErr } from "@onrails/result";
 import type { Message } from "@renkonos/core";
 import type { ConversationRepository } from "@renkonos/storage";
-import { consumeStream, type UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai";
 import { dtosToUIMessages } from "~/features/chat/message-mapping";
 import { type AgentTurnDeps, runAgentTurn } from "./../turn";
 import {
@@ -28,7 +28,7 @@ import {
  * turn is what makes that visible.
  *
  * Runs `runAgentTurn` in-process rather than over HTTP. The route
- * (`/api/chat/stream`) adds session auth and a UIMessage envelope check on top
+ * (`/api/chat/stream`) adds session auth and a request envelope check on top
  * of this call and nothing else, so driving it would cost a booted server and
  * buy no coverage of the loop.
  */
@@ -69,7 +69,7 @@ export type DriveConversationOptions = {
 const userMessage = (text: string): UIMessage => ({
   id: crypto.randomUUID(),
   role: "user",
-  parts: [{ type: "text", text }],
+  parts: [{ type: "text", content: text }],
 });
 
 /** Reload the persisted conversation, or throw with the repo's error. */
@@ -87,10 +87,8 @@ async function loadMessages(
 }
 
 /**
- * `onFinish` persists outside the stream's own completion promise, so a
- * reload immediately after draining can race the finalize write. Polling for
- * the row to leave `streaming` is the honest fix — the alternative, sleeping
- * a fixed interval, is the flake this harness would be blamed for.
+ * The turn saves its row before the stream closes, but a failed write is only
+ * logged, so the driver still waits for the row to leave `streaming`.
  */
 const SETTLE_TIMEOUT_MS = 10_000;
 const SETTLE_POLL_MS = 25;
@@ -157,9 +155,12 @@ export async function driveTurn(
     throw new Error(`turn ${index} failed: ${turn.error.message}`);
   }
 
-  // Draining is what fires `onFinish`, and therefore what persists the turn.
-  await consumeStream({ stream: turn.value.stream.fullStream });
-  const assistantText = await turn.value.stream.text;
+  // Draining the stream is what runs and persists the turn. A failure arrives
+  // as a chunk, so a scored conversation has to turn it back into a throw.
+  let failure: string | undefined;
+  for await (const chunk of turn.value.stream) {
+    if (chunk.type === "RUN_ERROR") failure = chunk.message;
+  }
 
   const after = await awaitSettled(
     opts.conversationRepo,
@@ -168,10 +169,16 @@ export async function driveTurn(
     before.length,
   );
 
+  if (failure !== undefined)
+    throw new Error(`turn ${index} failed: ${failure}`);
+
   return {
     index,
     userText,
-    assistantText,
+    assistantText:
+      after
+        .filter((m) => m.position > highWaterMark && m.role === "assistant")
+        .at(-1)?.content ?? "",
     toolNames: toolNamesOf(after, highWaterMark),
     historyLength: history.length,
     violations: checkConversationInvariants(after),

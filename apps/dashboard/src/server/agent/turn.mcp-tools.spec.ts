@@ -1,9 +1,4 @@
 import { describe, expect, it, mock } from "bun:test";
-import type {
-  LanguageModelV3FinishReason,
-  LanguageModelV3StreamPart,
-  LanguageModelV3Usage,
-} from "@ai-sdk/provider";
 import { isErr, okAsync } from "@onrails/result";
 import type { AgentToolServices } from "@renkonos/agent-tools";
 import { DEFAULT_WORKSPACE_ID, SettingsSchema } from "@renkonos/core";
@@ -23,8 +18,7 @@ import type {
   LlmModelRepository,
   WorkspaceRepository,
 } from "@renkonos/storage";
-import { consumeStream, simulateReadableStream } from "ai";
-import { MockLanguageModelV3 } from "ai/test";
+import { fakeText } from "@tanstack/ai/testing";
 
 class FakeClient {
   async connect(): Promise<void> {}
@@ -52,19 +46,6 @@ mock.module("@modelcontextprotocol/client", () => ({
 // transitive `@renkonos/mcp-client` -> `Client` import resolves to the fake.
 const { runAgentTurn } = await import("./turn");
 type AgentTurnDeps = import("./turn").AgentTurnDeps;
-
-const fakeUsage: LanguageModelV3Usage = {
-  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 1, text: 1, reasoning: 0 },
-};
-
-const finishPart = (
-  unified: LanguageModelV3FinishReason["unified"],
-): LanguageModelV3StreamPart => ({
-  type: "finish",
-  usage: fakeUsage,
-  finishReason: { unified, raw: unified },
-});
 
 const makeStubServices = (): AgentToolServices => ({
   ingestionService: {} as IngestionService,
@@ -101,7 +82,7 @@ const makeStubRepo = (): ConversationRepository =>
   }) as unknown as ConversationRepository;
 
 describe("runAgentTurn: remote MCP tool calls", () => {
-  it("classifies a dynamicTool()-bound MCP call as a dynamicToolCall and persists it", async () => {
+  it("runs a remote MCP tool and persists the call with its result", async () => {
     const settings = SettingsSchema.parse({
       agent: { maxIterations: 2, confirmMutations: false },
       mcpClients: {
@@ -114,50 +95,22 @@ describe("runAgentTurn: remote MCP tool calls", () => {
       },
     });
 
-    let callCount = 0;
-    const model = new MockLanguageModelV3({
-      doStream: async () => {
-        callCount += 1;
-        return callCount === 1
-          ? {
-              stream: simulateReadableStream<LanguageModelV3StreamPart>({
-                chunks: [
-                  { type: "stream-start", warnings: [] },
-                  {
-                    type: "tool-input-start",
-                    id: "call-1",
-                    toolName: "mcp__mcp1__remote_tool",
-                  },
-                  {
-                    type: "tool-call",
-                    toolCallId: "call-1",
-                    toolName: "mcp__mcp1__remote_tool",
-                    input: "{}",
-                  },
-                  finishPart("tool-calls"),
-                ],
-              }),
-            }
-          : {
-              stream: simulateReadableStream<LanguageModelV3StreamPart>({
-                chunks: [
-                  { type: "stream-start", warnings: [] },
-                  { type: "text-start", id: "t1" },
-                  { type: "text-delta", id: "t1", delta: "Done." },
-                  { type: "text-end", id: "t1" },
-                  finishPart("stop"),
-                ],
-              }),
-            };
+    const adapter = fakeText();
+    adapter.setResponses([
+      {
+        toolCalls: [
+          { name: "mcp__mcp1__remote_tool", input: {}, id: "call-1" },
+        ],
       },
-    });
+      { text: "Done." },
+    ]);
 
     const repo = makeStubRepo();
     const deps: AgentTurnDeps = {
       settings,
       toolServices: makeStubServices(),
       conversationRepo: repo,
-      model,
+      model: { adapter },
       llmModelRepo: {} as LlmModelRepository,
     };
 
@@ -166,15 +119,14 @@ describe("runAgentTurn: remote MCP tool calls", () => {
         conversationId: crypto.randomUUID(),
         workspaceId: DEFAULT_WORKSPACE_ID,
         uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
+          { id: "u1", role: "user", parts: [{ type: "text", content: "hi" }] },
         ],
       },
       deps,
     );
     if (isErr(turn)) throw new Error("expected Ok turn");
 
-    await consumeStream({ stream: turn.value.stream.fullStream });
-    await turn.value.stream.text;
+    for await (const _ of turn.value.stream);
 
     expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
     const finalizeArg = (

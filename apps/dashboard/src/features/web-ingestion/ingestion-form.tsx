@@ -1,3 +1,5 @@
+import { useField, useFormContainer } from "@re-reduced/form/react";
+import { useSelect } from "@re-reduced/react";
 import {
   Button,
   Card,
@@ -6,15 +8,14 @@ import {
   CardHeader,
   CardTitle,
   FieldGroup,
-  RenkonSpinner,
 } from "@renkonos/ui";
-import { useStore } from "@tanstack/react-form";
 import { Globe, Send } from "lucide-react";
+import type { FormEvent } from "react";
 import type { IngestionFormValues } from "./form-schema";
 import { IngestionFormAdvanced } from "./ingestion-form-advanced";
 import { IngestionFormBasicFields } from "./ingestion-form-basic-fields";
+import { ingestionForm } from "./ingestion-form-container";
 import { ModelGuardAlert } from "./model-guard-alert";
-import { useIngestionForm } from "./use-ingestion-form";
 import { useIngestionFormQueries } from "./use-ingestion-form-queries";
 import { useIngestionReadiness } from "./use-ingestion-readiness";
 
@@ -29,13 +30,18 @@ export function IngestionForm({ workspaceId, onSubmit }: IngestionFormProps) {
     embeddingModelOptions,
     defaultEmbeddingProvider,
   } = useIngestionFormQueries();
-  const form = useIngestionForm(onSubmit);
-  const extractGraph = useStore(
-    form.store,
-    (state) => state.values.extractGraph,
-  );
+  const form = useFormContainer(ingestionForm);
+  const canSubmit = useSelect(form, (_s, derived) => derived.canSubmit.value);
+  const { value: extractGraph } = useField(form, "extractGraph");
   const readiness = useIngestionReadiness(workspaceId, extractGraph);
   const blocked = readiness.data?.ready === false;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    form.actions.validateForm();
+    if (form.$derived.isValid.peek()) void onSubmit(form.get("values"));
+  };
 
   return (
     <Card className="surface-panel overflow-hidden">
@@ -50,13 +56,7 @@ export function IngestionForm({ workspaceId, onSubmit }: IngestionFormProps) {
         </CardDescription>
       </CardHeader>
       <CardContent className="p-6">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            form.handleSubmit();
-          }}
-        >
+        <form onSubmit={submit}>
           <FieldGroup>
             <IngestionFormBasicFields form={form} />
             <IngestionFormAdvanced
@@ -68,24 +68,14 @@ export function IngestionForm({ workspaceId, onSubmit }: IngestionFormProps) {
             {blocked && readiness.data?.ready === false && (
               <ModelGuardAlert message={readiness.data.message} />
             )}
-            <form.Subscribe
-              selector={(state) => [state.canSubmit, state.isSubmitting]}
+            <Button
+              type="submit"
+              disabled={!canSubmit || blocked}
+              className="w-full sm:w-auto"
             >
-              {([canSubmit, isSubmitting]) => (
-                <Button
-                  type="submit"
-                  disabled={!canSubmit || isSubmitting || blocked}
-                  className="w-full sm:w-auto"
-                >
-                  {isSubmitting ? (
-                    <RenkonSpinner data-icon="inline-start" />
-                  ) : (
-                    <Send data-icon="inline-start" />
-                  )}
-                  Start ingestion
-                </Button>
-              )}
-            </form.Subscribe>
+              <Send data-icon="inline-start" />
+              Start ingestion
+            </Button>
           </FieldGroup>
         </form>
       </CardContent>

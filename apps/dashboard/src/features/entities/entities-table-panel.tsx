@@ -1,5 +1,6 @@
 import {
   Badge,
+  cn,
   Table,
   TableBody,
   TableCell,
@@ -60,7 +61,9 @@ export const EntitiesTablePanel = ({
           <TableRow className="border-b border-border/60 hover:bg-transparent">
             <TableHead className={HEAD_CLASS}>Name</TableHead>
             <TableHead className={HEAD_CLASS}>Type</TableHead>
-            <TableHead className={`${HEAD_CLASS} text-right`}>Added</TableHead>
+            <TableHead className={cn(HEAD_CLASS, "text-right")}>
+              Added
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

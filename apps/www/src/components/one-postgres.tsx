@@ -5,6 +5,7 @@
  * steps through them on its own while watched, and holds under reduced motion.
  * The active layer's glyph re-inks itself each time it comes up.
  */
+import tw from "@styled-cva/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   STORE_LAYERS,
@@ -12,6 +13,39 @@ import {
   type StoreLayerId,
 } from "../content/landing";
 import { ink, prefersStill, useVisible } from "../lib/motion";
+
+const LayerGroup = tw.g("cursor-default transition-colors duration-500", {
+  variants: {
+    $active: {
+      true: "text-foreground",
+      false: "text-muted-foreground",
+    },
+  },
+});
+
+const LayerFill = tw.path("transition-opacity duration-500", {
+  variants: {
+    $active: {
+      true: "opacity-[0.07]",
+      false: "opacity-0",
+    },
+  },
+});
+
+const LayerButton = tw.button(
+  [
+    "border-b py-1 font-mono text-[11px] tracking-[0.12em] uppercase",
+    "transition-colors",
+  ],
+  {
+    variants: {
+      $active: {
+        true: "border-foreground text-foreground",
+        false: "border-transparent text-muted-foreground hover:text-foreground",
+      },
+    },
+  },
+);
 
 const CX = 140;
 const RX = 92;
@@ -113,17 +147,17 @@ const Band = ({ layer, index, active, inked, onPoint }: BandProps) => {
   const Glyph = GLYPHS[layer.id];
   const mid = bandTop(index) + BAND / 2 + RY / 2;
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: hover mirrors the buttons below, which carry the semantics.
-    <g
+    // Hover mirrors the buttons below, which carry the semantics.
+    <LayerGroup
       data-inked={inked}
       onMouseEnter={() => onPoint(layer.id)}
-      className={`cursor-default transition-colors duration-500 ${active ? "text-foreground" : "text-muted-foreground"}`}
+      $active={active}
     >
-      <path
+      <LayerFill
         d={bandFace(index)}
         fill="currentColor"
         stroke="none"
-        className={`transition-opacity duration-500 ${active ? "opacity-[0.07]" : "opacity-0"}`}
+        $active={active}
       />
       <Glyph y={mid} />
       <line
@@ -152,7 +186,7 @@ const Band = ({ layer, index, active, inked, onPoint }: BandProps) => {
       >
         {layer.replaces}
       </text>
-    </g>
+    </LayerGroup>
   );
 };
 
@@ -187,19 +221,15 @@ const LayerPicker = ({ active, point }: LayerPickerProps) => (
   <div className="flex flex-col gap-2">
     <div className="flex gap-5">
       {STORE_LAYERS.map((item) => (
-        <button
+        <LayerButton
           key={item.id}
           type="button"
           onClick={() => point(item.id)}
           aria-pressed={item.id === active.id}
-          className={`border-b py-1 font-mono text-[11px] tracking-[0.12em] uppercase transition-colors ${
-            item.id === active.id
-              ? "border-foreground text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
+          $active={item.id === active.id}
         >
           {item.name}
-        </button>
+        </LayerButton>
       ))}
     </div>
     <p className="min-h-[2lh] max-w-md text-sm leading-relaxed text-muted-foreground">

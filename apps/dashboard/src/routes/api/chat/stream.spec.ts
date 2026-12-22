@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { ok, okAsync } from "@onrails/result";
+import type { StreamChunk } from "@tanstack/ai";
+import { liveRunId, startLiveRun } from "~/server/agent/live-runs";
 import type { RouteServices } from "~/server/agent/route-services";
 import type { DashboardServices } from "~/server/agent/services";
+import type { RunAgentTurnOptions } from "~/server/agent/turn";
 import { createChatApproveHandler } from "./approve";
+import { createChatCancelHandler } from "./cancel";
 import { createChatStreamHandler } from "./stream";
 
 const search = mock(() => okAsync([]));
@@ -75,21 +79,37 @@ async function buildDashboardServices(): Promise<DashboardServices> {
   };
 }
 
-const stubTurnRunner = mock(async () =>
-  ok({
-    stream: {
-      toUIMessageStreamResponse: () =>
-        new Response(
-          `data: {"type":"text-delta","id":"t1","delta":"ack"}\n\n`,
-          {
-            status: 200,
-            headers: { "content-type": "text/event-stream" },
-          },
-        ),
-    },
-    model: { provider: "ollama" as const, modelId: "qwen3:8b" },
-  }),
+async function* ackStream() {
+  yield {
+    type: "TEXT_MESSAGE_CONTENT",
+    messageId: "m1",
+    delta: "ack",
+  } as StreamChunk;
+}
+
+const stubTurnRunner = mock(async (_opts: RunAgentTurnOptions) =>
+  ok({ stream: ackStream() }),
 );
+
+/** The AG-UI body the chat client posts. */
+const chatBody = (overrides: object = {}) =>
+  JSON.stringify({
+    threadId: crypto.randomUUID(),
+    runId: "run-1",
+    messages: [
+      {
+        id: "u1",
+        role: "user",
+        content: "hi",
+        parts: [{ type: "text", content: "hi" }],
+      },
+    ],
+    tools: [],
+    context: [],
+    state: {},
+    forwardedProps: { workspaceId: "default" },
+    ...overrides,
+  });
 
 let testRouteServices: RouteServices;
 beforeEach(async () => {
@@ -146,13 +166,7 @@ describe("/api/chat/stream POST", () => {
     const res = await handler({
       request: new Request("http://localhost/api/chat/stream", {
         method: "POST",
-        body: JSON.stringify({
-          conversationId: crypto.randomUUID(),
-          workspaceId: "default",
-          messages: [
-            { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-          ],
-        }),
+        body: chatBody(),
       }),
     });
     expect(res.status).toBe(401);
@@ -175,13 +189,7 @@ describe("/api/chat/stream POST", () => {
     const res = await handler({
       request: new Request("http://localhost/api/chat/stream", {
         method: "POST",
-        body: JSON.stringify({
-          conversationId: crypto.randomUUID(),
-          workspaceId: "default",
-          messages: [
-            { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-          ],
-        }),
+        body: chatBody(),
       }),
     });
     expect(res.status).toBe(503);
@@ -207,13 +215,7 @@ describe("/api/chat/stream POST", () => {
     const res = await handler({
       request: new Request("http://localhost/api/chat/stream", {
         method: "POST",
-        body: JSON.stringify({
-          conversationId: crypto.randomUUID(),
-          workspaceId: "default",
-          messages: [
-            { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-          ],
-        }),
+        body: chatBody(),
       }),
     });
     expect(res.status).toBe(500);
@@ -221,22 +223,12 @@ describe("/api/chat/stream POST", () => {
     expect(body.error).toBe("turn_not_persisted");
   });
 
-  it("returns a UI message stream response on a valid request", async () => {
+  it("streams the turn on a valid request", async () => {
     const handler = createChatStreamHandler(testRouteServices);
     const res = await handler({
       request: new Request("http://localhost/api/chat/stream", {
         method: "POST",
-        body: JSON.stringify({
-          conversationId: crypto.randomUUID(),
-          workspaceId: "default",
-          messages: [
-            {
-              id: "u1",
-              role: "user",
-              parts: [{ type: "text", text: "hi" }],
-            },
-          ],
-        }),
+        body: chatBody(),
       }),
     });
 
@@ -244,19 +236,115 @@ describe("/api/chat/stream POST", () => {
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     expect(stubTurnRunner).toHaveBeenCalledTimes(1);
 
-    const reader = res.body?.getReader();
-    expect(reader).toBeDefined();
-    const decoder = new TextDecoder();
-    let buf = "";
-    if (reader) {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value);
-        if (buf.includes("text-delta")) break;
-      }
-    }
-    expect(buf).toContain("text-delta");
+    expect(await res.text()).toContain('"delta":"ack"');
+  });
+
+  it("rejects a body without a workspace with HTTP 400", async () => {
+    const handler = createChatStreamHandler(testRouteServices);
+    const res = await handler({
+      request: new Request("http://localhost/api/chat/stream", {
+        method: "POST",
+        body: chatBody({ forwardedProps: {} }),
+      }),
+    });
+    expect(res.status).toBe(400);
+    expect(stubTurnRunner).not.toHaveBeenCalled();
+  });
+
+  it("keeps the turn running when the client goes away", async () => {
+    const handler = createChatStreamHandler(testRouteServices);
+    const res = await handler({
+      request: new Request("http://localhost/api/chat/stream", {
+        method: "POST",
+        body: chatBody(),
+      }),
+    });
+    await res.body?.cancel();
+    expect(stubTurnRunner.mock.calls[0]?.[0].signal?.aborted).toBe(false);
+  });
+
+  it("answers a reconnect from the log and does not run the turn again", async () => {
+    const handler = createChatStreamHandler(testRouteServices);
+    const post = (headers: Record<string, string>) =>
+      handler({
+        request: new Request("http://localhost/api/chat/stream", {
+          method: "POST",
+          headers,
+          body: chatBody({ runId: "run-reconnect" }),
+        }),
+      });
+    const first = await (await post({})).text();
+    const offset = first.match(/^id: (.+)$/m)?.[1] ?? "";
+    const rest = await (await post({ "last-event-id": offset })).text();
+    expect(rest).toContain('"delta":"ack"');
+    expect(stubTurnRunner).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a second run in a conversation that is answering", async () => {
+    const threadId = crypto.randomUUID();
+    const live = startLiveRun(threadId, "run-other-tab");
+    const handler = createChatStreamHandler(testRouteServices);
+    const post = () =>
+      handler({
+        request: new Request("http://localhost/api/chat/stream", {
+          method: "POST",
+          body: chatBody({ threadId, runId: crypto.randomUUID() }),
+        }),
+      });
+    expect((await post()).status).toBe(409);
+    expect(stubTurnRunner).not.toHaveBeenCalled();
+    live?.release();
+    expect((await post()).status).toBe(200);
+  });
+
+  it("frees the conversation when the turn does not start", async () => {
+    const threadId = crypto.randomUUID();
+    const handler = createChatStreamHandler({
+      ...testRouteServices,
+      runAgentTurn: () => Promise.reject(new Error("boom")),
+    });
+    await expect(
+      handler({
+        request: new Request("http://localhost/api/chat/stream", {
+          method: "POST",
+          body: chatBody({ threadId }),
+        }),
+      }),
+    ).rejects.toThrow("boom");
+    expect(liveRunId(threadId)).toBeNull();
+  });
+});
+
+describe("/api/chat/cancel POST", () => {
+  const cancel = (body: object) =>
+    createChatCancelHandler(testRouteServices)({
+      request: new Request("http://localhost/api/chat/cancel", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    });
+
+  it("stops the named run and leaves a newer one alone", async () => {
+    const threadId = crypto.randomUUID();
+    const run = startLiveRun(threadId, "new");
+    await cancel({ threadId, runId: "old" });
+    expect(run?.signal.aborted).toBe(false);
+    expect(await (await cancel({ threadId, runId: "new" })).json()).toEqual({
+      canceled: true,
+    });
+    expect(run?.signal.aborted).toBe(true);
+  });
+
+  it("needs a session", async () => {
+    const res = await createChatCancelHandler({
+      getSessionUserId: async () => null,
+    })({
+      request: new Request("http://localhost/api/chat/cancel", {
+        method: "POST",
+        body: "{}",
+      }),
+    });
+    expect(res.status).toBe(401);
   });
 });
 

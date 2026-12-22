@@ -1,10 +1,10 @@
 import { type MessageModel, MessageModelSchema } from "@renkonos/core";
-import type { UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai";
 
 /**
  * Extracts per-message model attribution from a UIMessage's untyped
  * `metadata` bag. Both sources attach `{ model: MessageModel }` — the live
- * stream via `messageMetadata` on the start part, hydration via
+ * stream on its first text chunk, hydration via
  * `dtoToUIMessage` from the persisted row. Anything malformed degrades to
  * null (older rows predating attribution simply show no model).
  */

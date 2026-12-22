@@ -1,4 +1,4 @@
-import type { ChatStatus, UIMessage } from "ai";
+import type { UIMessage } from "@tanstack/ai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AUDIO_DEVICE_PREFERENCES_CHANGED_EVENT,
@@ -8,6 +8,7 @@ import {
   readAutoSpeakDefault,
   saveAutoSpeakDefault,
 } from "~/lib/voice-settings";
+import type { ChatStatus } from "../message-list";
 import { extractAssistantText } from "./assistant-text";
 import { type AudioQueue, createAudioQueue } from "./audio-queue";
 import { flushRemainder, takeSentences } from "./sentence-chunker";

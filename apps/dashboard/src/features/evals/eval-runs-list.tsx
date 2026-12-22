@@ -14,6 +14,7 @@ import {
   relativeWhen,
   runHasTargetEnvMismatch,
 } from "./eval-format";
+import { PillValue } from "./eval-pill-value";
 import { EvalStatusBadge } from "./eval-status-badge";
 
 export type LiveEvalPin = {
@@ -114,15 +115,7 @@ const RunRow = ({
             {metricPills.map((pill, i) => (
               <div key={pill.label} className="flex items-center gap-1">
                 <span className="text-muted-foreground">{pill.label}:</span>
-                <span
-                  className={
-                    pill.highlight
-                      ? "font-semibold text-foreground"
-                      : "text-foreground/90"
-                  }
-                >
-                  {pill.value}
-                </span>
+                <PillValue $highlight={pill.highlight}>{pill.value}</PillValue>
                 {i < metricPills.length - 1 && (
                   <span className="ml-1 text-border">·</span>
                 )}

@@ -226,14 +226,13 @@ export const SettingsSchema = z.object({
     .object({
       /**
        * Hard cap on the number of LLM steps the chat agent will take per
-       * user turn. Each step may include zero or more tool calls. Used by
-       * the AI SDK's `stopWhen: stepCountIs(N)` guard.
+       * user turn. Each step may include zero or more tool calls.
        */
       maxIterations: z.number().int().positive().default(10),
       /**
        * When true, mutating tools (ingest/extract/merge) pause for explicit
-       * user approval before executing. Implemented via the AI SDK's
-       * `needsApproval` hook; durable HITL state is `messages.status =
+       * user approval before executing. Implemented via the tools'
+       * `needsApproval` flag; durable HITL state is `messages.status =
        * 'awaiting_approval'`.
        */
       confirmMutations: z.boolean().default(true),

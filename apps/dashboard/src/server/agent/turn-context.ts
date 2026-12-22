@@ -8,14 +8,16 @@ import {
   type Settings,
 } from "@renkonos/core";
 import type { QueryTraceRepository } from "@renkonos/storage";
-import { convertToModelMessages, type ToolSet, type UIMessage } from "ai";
 import {
-  readArtifactReferences,
-  stripArtifactReferenceParts,
-} from "~/lib/artifact-reference-part";
+  convertMessagesToModelMessages,
+  type ModelMessage,
+  type Tool,
+} from "@tanstack/ai";
+import { readArtifactReferences } from "~/lib/message-metadata";
 import { compactModelMessages } from "./context-compaction";
 import { resolveContextWindow } from "./context-window";
 import { EVAL_REVIEWER_SYSTEM_PROMPT } from "./eval-reviewer-prompt";
+import { messageText } from "./message-text";
 import type { AgentModelDescriptor } from "./model";
 import { buildChatTools } from "./tools";
 import { bindMcpTools } from "./tools/mcp-tools";
@@ -127,10 +129,10 @@ async function buildTurnTools(
   opts: RunAgentTurnOptions,
   deps: AgentTurnDeps,
   traceId: string,
-): Promise<ToolSet> {
+): Promise<Tool[]> {
   const { settings } = deps;
   const mutationGate = { retrievalSeen: false };
-  return {
+  return Object.values({
     ...buildChatTools({
       workspaceId: opts.workspaceId,
       settings,
@@ -139,12 +141,11 @@ async function buildTurnTools(
       traceId,
     }),
     ...(await bindMcpTools({ settings, mutationGate })),
-  };
+  });
 }
 
 type BuildModelMessagesInput = {
-  uiMessages: UIMessage[];
-  tools: ToolSet;
+  history: ModelMessage[];
   settings: Settings;
   contextLength: number | null;
   traceId: string;
@@ -153,32 +154,29 @@ type BuildModelMessagesInput = {
 };
 
 /**
- * Converts the posted history into model messages, then bounds it.
+ * Bounds the history to the model's window.
  *
  * Compaction happens here rather than at the call site so everything
- * downstream — `streamText` and the trace's `promptHash` — describes the
+ * downstream — the model call and the trace's `promptHash` — describes the
  * prompt actually sent, not the full history the client posted.
  */
 type BuiltModelMessages = {
-  messages: Awaited<ReturnType<typeof convertToModelMessages>>;
+  messages: ModelMessage[];
   /** Compaction's own estimate of what was actually sent (#351). */
   promptTokenEstimate: number;
 };
 
-async function buildModelMessages(
+function buildModelMessages(
   input: BuildModelMessagesInput,
-): Promise<BuiltModelMessages> {
+): BuiltModelMessages {
   const { settings } = input;
-  const outcome = compactModelMessages(
-    await convertToModelMessages(input.uiMessages, { tools: input.tools }),
-    {
-      contextLength: input.contextLength,
-      threshold: settings.agent.compactionThreshold,
-      targetRatio: settings.agent.compactionTargetRatio,
-      reserveTokens: settings.agent.compactionReserveTokens,
-      keepRecentToolResults: settings.agent.keepRecentToolResults,
-    },
-  );
+  const outcome = compactModelMessages(input.history, {
+    contextLength: input.contextLength,
+    threshold: settings.agent.compactionThreshold,
+    targetRatio: settings.agent.compactionTargetRatio,
+    reserveTokens: settings.agent.compactionReserveTokens,
+    keepRecentToolResults: settings.agent.keepRecentToolResults,
+  });
   recordCompactionTrace(input.queryTraceRepo, {
     traceId: input.traceId,
     workspaceId: input.workspaceId,
@@ -225,24 +223,19 @@ export async function prepareAgentTurnContext(
   // retrievals correlate with this turn's generation event.
   const traceId = crypto.randomUUID();
   const tools = await buildTurnTools(opts, deps, traceId);
-  const references = extractLastUserReferences(opts.uiMessages);
-  // Model gets references as a system note — strip raw data parts first.
-  const modelUiMessages = references.length
-    ? opts.uiMessages.map(stripArtifactReferenceParts)
-    : opts.uiMessages;
+  const history = convertMessagesToModelMessages(opts.uiMessages);
   const { contextLength, workspaceTypes, workspaceTimezone, conversation } =
     await loadTurnSideData(opts, deps);
   warnIfOllamaContextUnset(modelDescriptor, contextLength);
-  const { messages, promptTokenEstimate } = await buildModelMessages({
-    uiMessages: modelUiMessages,
-    tools,
+  const { messages, promptTokenEstimate } = buildModelMessages({
+    history,
     settings,
     contextLength,
     traceId,
     workspaceId: opts.workspaceId,
     queryTraceRepo: deps.queryTraceRepo,
   });
-  const userText = extractLastUserText(opts.uiMessages);
+  const userText = extractLastUserText(history);
   const row = await resolveTurnRow(conversationRepo, opts);
   const basePrompt = basePromptForAgentMode(conversation?.agentMode);
 
@@ -254,7 +247,7 @@ export async function prepareAgentTurnContext(
     tools,
     messages,
     userText,
-    references,
+    references: extractLastUserReferences(history),
     workspaceTypes,
     workspaceTimezone,
     titleSeed: userText.slice(0, 60).trim(),
@@ -270,25 +263,18 @@ export async function prepareAgentTurnContext(
   };
 }
 
-const extractText = (msg: UIMessage): string =>
-  msg.parts
-    .map((p) => (p.type === "text" ? p.text : ""))
-    .filter(Boolean)
-    .join("\n")
-    .trim();
+const isUserWithText = (message: ModelMessage): boolean =>
+  message.role === "user" && messageText(message).trim().length > 0;
 
-const isUserWithText = (msg: UIMessage): boolean =>
-  msg.role === "user" && extractText(msg).length > 0;
-
-function extractLastUserText(uiMessages: UIMessage[]): string {
-  const last = V.last(isUserWithText, uiMessages);
-  return last ? extractText(last) : "";
+function extractLastUserText(history: ModelMessage[]): string {
+  const last = V.last(isUserWithText, history);
+  return last ? messageText(last).trim() : "";
 }
 
 /** Artifact references attached to the most recent user message. */
 function extractLastUserReferences(
-  uiMessages: UIMessage[],
+  history: ModelMessage[],
 ): ArtifactReference[] {
-  const last = V.last((m: UIMessage) => m.role === "user", uiMessages);
+  const last = V.last((m: ModelMessage) => m.role === "user", history);
   return last ? readArtifactReferences(last) : [];
 }

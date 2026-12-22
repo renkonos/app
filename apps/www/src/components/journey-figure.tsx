@@ -5,6 +5,7 @@
  * single point of emphasis (the asOf cut). While `inked`, the figure replays
  * its story: strokes draw, marks fade up in order, dashed connectors flow.
  */
+import tw from "@styled-cva/react";
 import type { ReactNode } from "react";
 import type { JourneyStepId } from "../content/landing";
 import { ink } from "../lib/motion";
@@ -70,6 +71,17 @@ const TONES = {
   seal: "text-maple-seal",
 } as const;
 
+const LabelText = tw.text("font-mono text-[10.5px]", {
+  variants: { $tone: TONES },
+});
+
+const StationDot = tw.circle("", {
+  variants: {
+    $muted: { true: "text-muted-foreground", false: "text-foreground" },
+  },
+  defaultVariants: { $muted: false },
+});
+
 const Label = ({
   x,
   y,
@@ -77,16 +89,16 @@ const Label = ({
   anchor = "start",
   tone = "ink",
 }: LabelProps) => (
-  <text
+  <LabelText
     x={x}
     y={y}
     textAnchor={anchor}
     stroke="none"
     fill="currentColor"
-    className={`font-mono text-[10.5px] ${TONES[tone]}`}
+    $tone={tone}
   >
     {children}
-  </text>
+  </LabelText>
 );
 
 /* Glyphs: 12×14 marks for a source's kind. */
@@ -375,11 +387,11 @@ const Link = () => (
     </Label>
     {NEIGHBOURS.map((node) => (
       <g key={`node-${node.name}`}>
-        <circle
+        <StationDot
           cx={node.x}
           cy={node.y}
           r={6}
-          className={node.muted ? "text-muted-foreground" : "text-foreground"}
+          $muted={node.muted}
           fill="var(--card)"
         />
         <Label

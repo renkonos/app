@@ -1,9 +1,4 @@
 import { describe, expect, it, mock } from "bun:test";
-import type {
-  LanguageModelV3FinishReason,
-  LanguageModelV3StreamPart,
-  LanguageModelV3Usage,
-} from "@ai-sdk/provider";
 import { errAsync, isErr, okAsync } from "@onrails/result";
 import type { AgentToolServices } from "@renkonos/agent-tools";
 import { DEFAULT_WORKSPACE_ID, SettingsSchema } from "@renkonos/core";
@@ -23,27 +18,47 @@ import type {
   LlmModelRepository,
   WorkspaceRepository,
 } from "@renkonos/storage";
-import { consumeStream, simulateReadableStream, type UIMessage } from "ai";
-import { MockLanguageModelV3 } from "ai/test";
+import type { ModelMessage, StreamChunk, UIMessage } from "@tanstack/ai";
+import { type FakeResponseStep, fakeText } from "@tanstack/ai/testing";
 import { ELIDED_TOOL_RESULT } from "./context-compaction";
+import type { AgentModel } from "./model";
 import { type AgentTurnDeps, runAgentTurn, TURN_CANCELED_ERROR } from "./turn";
 
-const fakeUsage: LanguageModelV3Usage = {
-  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 1, text: 1, reasoning: 0 },
+/** A model that gives these answers, one per call. */
+const scripted = (...steps: FakeResponseStep[]): AgentModel => {
+  const adapter = fakeText();
+  adapter.setResponses(steps);
+  return { adapter };
 };
 
-const finishPart = (
-  unified: LanguageModelV3FinishReason["unified"],
-): LanguageModelV3StreamPart => ({
-  type: "finish",
-  usage: fakeUsage,
-  finishReason: { unified, raw: unified },
+const SEARCH_CALL = {
+  toolCalls: [{ name: "artifact_search", input: { query: "x" }, id: "call-1" }],
+};
+
+const userMessage = (content: string): UIMessage => ({
+  id: "u1",
+  role: "user",
+  parts: [{ type: "text", content }],
 });
 
-const stopFinish = (): LanguageModelV3StreamPart => finishPart("stop");
-const toolCallFinish = (): LanguageModelV3StreamPart =>
-  finishPart("tool-calls");
+const turnOf = (content: string) => ({
+  conversationId: crypto.randomUUID(),
+  workspaceId: DEFAULT_WORKSPACE_ID,
+  uiMessages: [userMessage(content)],
+});
+
+/** Reads the whole stream and returns the text the user saw. */
+const drain = async (stream: AsyncIterable<StreamChunk>): Promise<string> => {
+  let text = "";
+  for await (const chunk of stream) {
+    if (chunk.type === "TEXT_MESSAGE_CONTENT") text += chunk.delta;
+  }
+  return text;
+};
+
+/** The input of a stubbed repository method's first call. */
+const firstInput = <T>(method: unknown): T =>
+  (method as ReturnType<typeof mock>).mock.calls[0]?.[0] as T;
 
 const makeStubServices = (): AgentToolServices => ({
   ingestionService: {} as IngestionService,
@@ -74,6 +89,7 @@ const makeStubServices = (): AgentToolServices => ({
 
 function makeStubRepo(): ConversationRepository {
   const append = mock(() => okAsync({ id: "stub", position: 1 }));
+  const deleteMessagesAfter = mock(() => okAsync(false));
   const finalize = mock(() => okAsync({ id: "stub" }));
   const markFailed = mock(() => okAsync(undefined));
   const markAwaitingApproval = mock(() => okAsync(undefined));
@@ -83,6 +99,7 @@ function makeStubRepo(): ConversationRepository {
   const getWithMessages = mock(() => okAsync(null));
   return {
     appendMessage: append,
+    deleteMessagesAfter,
     finalizeAssistant: finalize,
     markFailed,
     markAwaitingApproval,
@@ -98,7 +115,7 @@ const settings = SettingsSchema.parse({
 });
 
 const makeDeps = (
-  model: MockLanguageModelV3,
+  model: AgentModel,
   repo: ConversationRepository,
 ): AgentTurnDeps => ({
   settings,
@@ -123,90 +140,83 @@ async function runTurnOrThrow(
 
 describe("runAgentTurn", () => {
   it("streams text and persists user + assistant messages on a tool-free turn", async () => {
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "Hello, " },
-            { type: "text-delta", id: "t1", delta: "world." },
-            { type: "text-end", id: "t1" },
-            stopFinish(),
-          ],
-        }),
-      }),
-    });
-
     const repo = makeStubRepo();
-
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      makeDeps(model, repo),
+    const stream = await runTurnOrThrow(
+      turnOf("hi"),
+      makeDeps(scripted({ text: "Hello, world." }), repo),
     );
-
-    // Drain the stream so onFinish + the finalize boundary fire.
-    await consumeStream({ stream: result.fullStream });
-
-    const text = await result.text;
-    expect(text).toBe("Hello, world.");
-
-    expect(repo.appendMessage).toHaveBeenCalled();
+    expect(await drain(stream)).toBe("Hello, world.");
+    expect(repo.appendMessage).toHaveBeenCalledTimes(2);
     expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
   });
+
+  it("streams every step under the assistant row's id, with model and usage", async () => {
+    const repo = makeStubRepo();
+    const stream = await runTurnOrThrow(turnOf("search x"), {
+      ...makeDeps(
+        scripted({ text: "Checking", ...SEARCH_CALL }, { text: "Found it." }),
+        repo,
+      ),
+      settings: SettingsSchema.parse({
+        agent: { maxIterations: 3, confirmMutations: false },
+      }),
+    });
+    const savedAtEnd: number[] = [];
+    const chunks: StreamChunk[] = [];
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+      // The client reloads the row as soon as it sees the run end.
+      if (chunk.type === "RUN_FINISHED" && !chunk.outcome)
+        savedAtEnd.push(
+          (repo.finalizeAssistant as unknown as ReturnType<typeof mock>).mock
+            .calls.length,
+        );
+    }
+    expect(savedAtEnd.at(-1)).toBe(1);
+
+    const { messageId, content } = firstInput<FinalizeInput>(
+      repo.finalizeAssistant,
+    );
+    const ids = chunks.flatMap((c) => ("messageId" in c ? [c.messageId] : []));
+    expect(new Set(ids)).toEqual(new Set([messageId]));
+    // Only the last step is the answer; the preamble is not saved with it.
+    expect(content).toBe("Found it.");
+    expect(chunks.at(-1)).toMatchObject({
+      type: "RUN_FINISHED",
+      metadata: { usage: { contextLength: null } },
+    });
+  });
 });
+
+/** The `finalizeAssistant` fields these specs read. */
+type FinalizeInput = {
+  messageId: string;
+  status: string;
+  content: string;
+  error?: string;
+  toolCalls: unknown;
+  usage: unknown;
+  model: unknown;
+};
 
 /** The single `appendMessage` field the durability stubs branch on. */
 type AppendedRole = { role: string };
 
 describe("runAgentTurn: assistant row durability", () => {
-  const textModel = () =>
-    new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "hi" },
-            { type: "text-end", id: "t1" },
-            stopFinish(),
-          ],
-        }),
-      }),
-    });
+  const textModel = () => scripted({ text: "hi" });
+  const userTurn = () => turnOf("hi");
 
-  const userTurn = () => ({
-    conversationId: crypto.randomUUID(),
-    workspaceId: DEFAULT_WORKSPACE_ID,
-    uiMessages: [
-      { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-    ] as UIMessage[],
-  });
-
-  /** The client's approval-resume re-POST: same array, approval baked in. */
+  /** The client's approval-resume re-POST: same array, plus the answer. */
   const resumeTurn = () => ({
-    conversationId: crypto.randomUUID(),
-    workspaceId: DEFAULT_WORKSPACE_ID,
-    uiMessages: [
-      { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
+    ...turnOf("hi"),
+    parentRunId: "paused-run",
+    resume: [
       {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-search",
-            state: "approval-responded",
-            approval: { approved: true },
-          },
-        ],
+        interruptId: "approval_call-1",
+        status: "resolved" as const,
+        payload: { approved: true },
       },
-    ] as unknown as UIMessage[],
+    ],
   });
 
   /** Stubs the resume lookup onto a paused row the turn will try to adopt. */
@@ -282,754 +292,374 @@ describe("runAgentTurn: assistant row durability", () => {
       userTurn(),
       makeDeps(textModel(), repo),
     );
-    await consumeStream({ stream: stream.fullStream });
-
-    expect(await stream.text).toBe("hi");
+    expect(await drain(stream)).toBe("hi");
     expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("runAgentTurn: usage capture", () => {
-  it("persists token usage (and catalog contextLength) on finalize", async () => {
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "hi" },
-            { type: "text-end", id: "t1" },
-            stopFinish(),
-          ],
-        }),
-      }),
-    });
-
+  it("persists token usage summed over the steps (and catalog contextLength)", async () => {
     const repo = makeStubRepo();
     const findByProviderAndModelId = mock(() =>
       okAsync({ contextLength: 32768 }),
     );
-
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      {
-        ...makeDeps(model, repo),
-        llmModelRepo: {
-          findByProviderAndModelId,
-        } as unknown as LlmModelRepository,
-        modelDescriptor: {
-          provider: "ollama",
-          modelId: "qwen3:8b",
-          knownBadToolCalling: false,
+    const { adapter } = scripted({ ...SEARCH_CALL }, { text: "hi" });
+    const usages: number[] = [];
+    const stream = await runTurnOrThrow(turnOf("hi"), {
+      ...makeDeps(
+        {
+          adapter,
+          middleware: [
+            {
+              name: "spy",
+              onUsage: (_ctx, usage) => {
+                usages.push(usage.totalTokens);
+              },
+            },
+          ],
         },
+        repo,
+      ),
+      settings: SettingsSchema.parse({
+        agent: { maxIterations: 3, confirmMutations: false },
+      }),
+      llmModelRepo: {
+        findByProviderAndModelId,
+      } as unknown as LlmModelRepository,
+      modelDescriptor: {
+        provider: "ollama",
+        modelId: "qwen3:8b",
+        knownBadToolCalling: false,
       },
-    );
-
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
+    });
+    await drain(stream);
 
     expect(findByProviderAndModelId).toHaveBeenCalledWith("ollama", "qwen3:8b");
-    const finalizeArg = (
-      repo.finalizeAssistant as unknown as ReturnType<typeof mock>
-    ).mock.calls[0]?.[0] as { usage: unknown; model: unknown };
-    expect(finalizeArg.usage).toEqual({
-      inputTokens: 1,
-      outputTokens: 1,
-      totalTokens: 2,
+    const saved = firstInput<FinalizeInput>(repo.finalizeAssistant);
+    expect(usages).toHaveLength(2);
+    expect(saved.usage).toMatchObject({
+      totalTokens: usages.reduce((a, b) => a + b, 0),
       contextLength: 32768,
     });
-    expect(finalizeArg.model).toEqual({
-      provider: "ollama",
-      modelId: "qwen3:8b",
-    });
+    expect(saved.model).toEqual({ provider: "ollama", modelId: "qwen3:8b" });
   });
 });
 
-describe("runAgentTurn: iteration, abort, and approval flows", () => {
-  it("respects the maxIterations cap (stopWhen) so a tool-call loop terminates", async () => {
-    let callCount = 0;
-    const model = new MockLanguageModelV3({
-      doStream: async () => {
-        callCount += 1;
-        // Always emit a tool call. With maxIterations=1, the SDK should
-        // run exactly one tool then stop instead of looping.
-        return {
-          stream: simulateReadableStream<LanguageModelV3StreamPart>({
-            chunks: [
-              { type: "stream-start", warnings: [] },
-              {
-                type: "tool-input-start",
-                id: "call-1",
-                toolName: "artifact_search",
-              },
-              {
-                type: "tool-call",
-                toolCallId: "call-1",
-                toolName: "artifact_search",
-                input: JSON.stringify({ query: "x" }),
-              },
-              toolCallFinish(),
-            ],
-          }),
-        };
-      },
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          {
-            id: "u1",
-            role: "user",
-            parts: [{ type: "text", text: "search x" }],
-          },
-        ],
-      },
-      makeDeps(model, repo),
+describe("runAgentTurn: iteration and abort", () => {
+  it("respects the maxIterations cap so a tool-call loop terminates", async () => {
+    // Asks for a tool on every call; the cap of 1 must stop it after one.
+    const adapter = fakeText();
+    adapter.setResponses([SEARCH_CALL, SEARCH_CALL, SEARCH_CALL]);
+    await drain(
+      await runTurnOrThrow(
+        turnOf("search x"),
+        makeDeps({ adapter }, makeStubRepo()),
+      ),
     );
-
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
-    await result.finishReason;
-    expect(callCount).toBe(1);
+    expect(adapter.state.callCount).toBe(1);
   });
 
   it("forces the final step to answer in text instead of truncating on a tool call", async () => {
-    const maxIterationsSettings = SettingsSchema.parse({
-      agent: { maxIterations: 2, confirmMutations: false },
-    });
-    let callCount = 0;
-    const model = new MockLanguageModelV3({
-      doStream: async ({ tools }) => {
-        callCount += 1;
-        // Models the Ollama reality: `tool_choice` is silently ignored, so
-        // the mock keeps calling tools whenever any are present. Only the
-        // forced final step's `activeTools: []` (no tools in the request)
-        // makes it answer in text.
-        return !tools || tools.length === 0
-          ? {
-              stream: simulateReadableStream<LanguageModelV3StreamPart>({
-                chunks: [
-                  { type: "stream-start", warnings: [] },
-                  { type: "text-start", id: "t1" },
-                  { type: "text-delta", id: "t1", delta: "Found it." },
-                  { type: "text-end", id: "t1" },
-                  stopFinish(),
-                ],
-              }),
-            }
-          : {
-              stream: simulateReadableStream<LanguageModelV3StreamPart>({
-                chunks: [
-                  { type: "stream-start", warnings: [] },
-                  {
-                    type: "tool-input-start",
-                    id: "call-1",
-                    toolName: "artifact_search",
-                  },
-                  {
-                    type: "tool-call",
-                    toolCallId: "call-1",
-                    toolName: "artifact_search",
-                    input: JSON.stringify({ query: "x" }),
-                  },
-                  toolCallFinish(),
-                ],
-              }),
-            };
-      },
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          {
-            id: "u1",
-            role: "user",
-            parts: [{ type: "text", text: "search x" }],
-          },
-        ],
-      },
-      {
-        ...makeDeps(model, repo),
-        settings: maxIterationsSettings,
-      },
+    // Models the Ollama reality: `tool_choice` is silently ignored, so it keeps
+    // calling tools whenever the request has any.
+    const step: FakeResponseStep = ({ request }) =>
+      request.tools?.length ? SEARCH_CALL : { text: "Found it." };
+    const adapter = fakeText();
+    adapter.setResponses([step, step, step]);
+    const text = await drain(
+      await runTurnOrThrow(turnOf("search x"), {
+        ...makeDeps({ adapter }, makeStubRepo()),
+        settings: SettingsSchema.parse({
+          agent: { maxIterations: 2, confirmMutations: false },
+        }),
+      }),
     );
-
-    await consumeStream({ stream: result.fullStream });
-    const text = await result.text;
-    await result.finishReason;
-    expect(callCount).toBe(2);
+    expect(adapter.state.callCount).toBe(2);
     expect(text).toBe("Found it.");
   });
 
-  it("propagates the abort signal through to the model's doStream", async () => {
+  it("aborts the model call when the caller aborts", async () => {
     const controller = new AbortController();
-    const seenSignal: { signal?: AbortSignal } = {};
-    const model = new MockLanguageModelV3({
-      doStream: async ({ abortSignal }) => {
-        seenSignal.signal = abortSignal;
-        return {
-          stream: simulateReadableStream<LanguageModelV3StreamPart>({
-            chunks: [
-              { type: "stream-start", warnings: [] },
-              { type: "text-start", id: "t1" },
-              { type: "text-delta", id: "t1", delta: "ok" },
-              { type: "text-end", id: "t1" },
-              stopFinish(),
-            ],
-          }),
-        };
-      },
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-        signal: controller.signal,
-      },
-      makeDeps(model, repo),
+    let seen: AbortSignal | null | undefined;
+    const stream = await runTurnOrThrow(
+      { ...turnOf("hi"), signal: controller.signal },
+      makeDeps(
+        scripted(({ request }) => {
+          seen = request.request?.signal;
+          return { text: "one two three" };
+        }),
+        makeStubRepo(),
+      ),
     );
-
-    await consumeStream({ stream: result.fullStream });
-    expect(seenSignal.signal).toBeDefined();
-    expect(seenSignal.signal).toBe(controller.signal);
+    for await (const chunk of stream) {
+      if (chunk.type === "TEXT_MESSAGE_CONTENT") controller.abort();
+    }
+    expect(seen?.aborted).toBe(true);
   });
 });
 
-type StreamPart = { type: string };
-
-/**
- * `smoothStream` waits 10ms after each displayed word before it pulls the next
- * part, so a part held behind a word reaches the accumulator only after that.
- * 10x margin; the old 20ms budget, counted from turn start, flaked on CI.
- */
-const SMOOTH_SETTLE_MS = 100;
-
-/** Reads the turn's stream and aborts `settleMs` after `ready` matches a part. */
-const abortAfter = async (
-  stream: AsyncIterable<StreamPart>,
-  controller: AbortController,
-  ready: (part: StreamPart) => boolean,
-  settleMs = 0,
-): Promise<void> => {
-  try {
-    for await (const part of stream) {
-      if (ready(part) && !controller.signal.aborted) {
-        await Bun.sleep(settleMs);
-        controller.abort();
-      }
-    }
-  } catch {
-    // The abort errors the stream; that is the point.
-  }
-};
-
-/** Polls until `fn` has a call; the turn finalizes after the abort settles. */
-const waitForCall = async (fn: ReturnType<typeof mock>): Promise<void> => {
-  for (let i = 0; i < 200 && fn.mock.calls.length === 0; i++) {
-    await Bun.sleep(10);
-  }
-};
-
 describe("runAgentTurn: cancellation and stale resume", () => {
-  // Regression guard for transform ordering: `smoothStream` must sit *after*
-  // the accumulator. Smoothing first buffers the trailing partial word, so a
-  // turn cancelled mid-word persists "Partial" instead of "Partial answer".
+  // The turn folds a delta before it is cut into words for display. Folding
+  // after that would lose the words still waiting when the user cancels.
   it("persists the partial answer as failed when the turn is aborted mid-stream", async () => {
     const controller = new AbortController();
-    // Emits two deltas, then stays open until the abort signal errors it —
-    // mirroring a real provider whose fetch rejects with `AbortError`, which is
-    // how the SDK recognises a cancellation. A `simulateReadableStream` would
-    // instead close on its own and race the abort into `onFinish`.
-    const model = new MockLanguageModelV3({
-      doStream: async ({ abortSignal }) => ({
-        stream: new ReadableStream<LanguageModelV3StreamPart>({
-          start(sink) {
-            sink.enqueue({ type: "stream-start", warnings: [] });
-            sink.enqueue({ type: "text-start", id: "t1" });
-            sink.enqueue({ type: "text-delta", id: "t1", delta: "Partial " });
-            sink.enqueue({ type: "text-delta", id: "t1", delta: "answer" });
-            abortSignal?.addEventListener("abort", () => {
-              sink.error(new DOMException("Aborted", "AbortError"));
-            });
-          },
-        }),
-      }),
-    });
-
     const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-        signal: controller.signal,
-      },
-      makeDeps(model, repo),
+    const stream = await runTurnOrThrow(
+      { ...turnOf("hi"), signal: controller.signal },
+      // The fake sends 4 characters at a time, so "a b " is its first delta.
+      makeDeps(scripted({ text: "a b c d e f" }), repo),
     );
+    let seen = "";
+    for await (const chunk of stream) {
+      if (chunk.type !== "TEXT_MESSAGE_CONTENT") continue;
+      seen += chunk.delta;
+      controller.abort();
+    }
 
-    // The source never closes, so reading ends only via the abort. Smoothing
-    // holds back "answer"; it reaches the accumulator after the first word.
-    await abortAfter(
-      result.fullStream,
-      controller,
-      (part) => part.type === "text-delta",
-      SMOOTH_SETTLE_MS,
-    );
-
-    const finalize = repo.finalizeAssistant as unknown as ReturnType<
-      typeof mock
-    >;
-    await waitForCall(finalize);
-    expect(finalize).toHaveBeenCalledTimes(1);
-    const arg = finalize.mock.calls[0]?.[0] as {
-      status: string;
-      content: string;
-      error?: string;
-    };
-    expect(arg.status).toBe("failed");
-    expect(arg.error).toBe(TURN_CANCELED_ERROR);
-    // The tokens the user already saw survive the cancellation.
-    expect(arg.content).toBe("Partial answer");
+    expect(seen).toBe("a ");
+    expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
+    const saved = firstInput<FinalizeInput>(repo.finalizeAssistant);
+    expect(saved.status).toBe("failed");
+    expect(saved.error).toBe(TURN_CANCELED_ERROR);
+    expect(saved.content.trim()).toBe("a b");
   });
 
   it("keeps the tool steps the user watched run when the turn is cancelled", async () => {
     const controller = new AbortController();
-    const model = new MockLanguageModelV3({
-      doStream: async ({ abortSignal }) => ({
-        stream: new ReadableStream<LanguageModelV3StreamPart>({
-          start(sink) {
-            sink.enqueue({ type: "stream-start", warnings: [] });
-            sink.enqueue({
-              type: "tool-call",
-              toolCallId: "tc-1",
-              toolName: "artifact_search",
-              input: JSON.stringify({ query: "x" }),
-            });
-            abortSignal?.addEventListener("abort", () => {
-              sink.error(new DOMException("Aborted", "AbortError"));
-            });
-          },
-        }),
-      }),
-    });
-
     const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-        signal: controller.signal,
-      },
-      makeDeps(model, repo),
+    const stream = await runTurnOrThrow(
+      { ...turnOf("hi"), signal: controller.signal },
+      makeDeps(scripted(SEARCH_CALL), repo),
     );
-
-    await abortAfter(
-      result.fullStream,
-      controller,
-      (part) => part.type === "tool-call",
-    );
-
-    const finalize = repo.finalizeAssistant as unknown as ReturnType<
-      typeof mock
-    >;
-    await waitForCall(finalize);
-    const arg = finalize.mock.calls[0]?.[0] as { toolCalls: unknown };
+    for await (const chunk of stream) {
+      if (chunk.type === "TOOL_CALL_END") controller.abort();
+    }
     // `null` here would erase the step from the transcript on reload — the
     // call did happen, and the user saw it.
-    expect(arg.toolCalls).toMatchObject([
-      { id: "tc-1", name: "artifact_search" },
+    expect(
+      firstInput<FinalizeInput>(repo.finalizeAssistant).toolCalls,
+    ).toMatchObject([
+      { id: "call-1", name: "artifact_search", arguments: { query: "x" } },
     ]);
   });
 
-  it("appends a fresh placeholder rather than clobbering a completed row on a stale resume", async () => {
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "Fresh." },
-            { type: "text-end", id: "t1" },
-            stopFinish(),
-          ],
-        }),
-      }),
-    });
-
-    const conversationId = crypto.randomUUID();
-    const completedRowId = crypto.randomUUID();
+  it("settles the row when the client leaves before it reads anything", async () => {
+    const controller = new AbortController();
     const repo = makeStubRepo();
-    (
-      repo.getWithMessages as unknown as ReturnType<typeof mock>
-    ).mockImplementation(() =>
-      okAsync({
-        id: conversationId,
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        title: "t",
-        messages: [
-          { id: "user-row", role: "user", status: "completed" },
-          { id: completedRowId, role: "assistant", status: "completed" },
-        ],
-      }),
+    await runTurnOrThrow(
+      { ...turnOf("hi"), signal: controller.signal },
+      makeDeps(scripted({ text: "hi" }), repo),
     );
-
-    const result = await runTurnOrThrow(
-      {
-        conversationId,
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "x" }] },
-          {
-            id: "a1",
-            role: "assistant",
-            parts: [
-              {
-                type: "tool-artifact_search",
-                toolCallId: "call-1",
-                state: "approval-responded",
-                input: { query: "x" },
-                approval: { id: "appr-1", approved: true },
-              } as unknown as UIMessage["parts"][number],
-            ],
-          },
-        ],
-      },
-      makeDeps(model, repo),
+    controller.abort();
+    expect(firstInput<FinalizeInput>(repo.finalizeAssistant).error).toBe(
+      TURN_CANCELED_ERROR,
     );
+  });
 
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
-
-    const finalizeArg = (
-      repo.finalizeAssistant as unknown as ReturnType<typeof mock>
-    ).mock.calls[0]?.[0] as { messageId: string };
-    expect(finalizeArg.messageId).not.toBe(completedRowId);
+  it("does not turn a finished answer into a cancelled one", async () => {
+    const controller = new AbortController();
+    const repo = makeStubRepo();
+    await drain(
+      await runTurnOrThrow(
+        { ...turnOf("hi"), signal: controller.signal },
+        makeDeps(scripted({ text: "hi" }), repo),
+      ),
+    );
+    controller.abort();
+    expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
+    expect(firstInput<FinalizeInput>(repo.finalizeAssistant).status).toBe(
+      "completed",
+    );
   });
 });
 
-describe("runAgentTurn: approval resume", () => {
-  it("approval resume: skips the duplicate user append and reuses the paused assistant row", async () => {
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "Done." },
-            { type: "text-end", id: "t1" },
-            stopFinish(),
-          ],
-        }),
-      }),
-    });
+type AssistantRow = { id: string; status: string };
 
-    const conversationId = crypto.randomUUID();
-    const assistantRowId = crypto.randomUUID();
-    const repo = makeStubRepo();
-    (
-      repo.getWithMessages as unknown as ReturnType<typeof mock>
-    ).mockImplementation(() =>
-      okAsync({
-        id: conversationId,
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        title: "ingest this",
-        messages: [
-          { id: "user-row", role: "user", status: "completed" },
-          // `/api/chat/approve` already flipped the paused row to `pending`
-          // before the client re-POSTed, which is what resume must match on.
-          { id: assistantRowId, role: "assistant", status: "pending" },
-        ],
-      }),
-    );
+describe("runAgentTurn: approval pause and resume", () => {
+  const rememberCall = {
+    toolCalls: [
+      { name: "memory_remember", input: { text: "x" }, id: "call-1" },
+    ],
+  };
 
-    // The resume re-POST: same messages array, last assistant message now
-    // carries the approval response on its paused tool part.
-    const uiMessages: UIMessage[] = [
-      {
-        id: "u1",
-        role: "user",
-        parts: [{ type: "text", text: "ingest this" }],
-      },
+  /** The re-POST after the user answered: the paused call has no result yet. */
+  const answered = (approved: boolean) => ({
+    ...turnOf("remember x"),
+    parentRunId: "paused-run",
+    uiMessages: [
+      userMessage("remember x"),
       {
         id: "a1",
         role: "assistant",
         parts: [
           {
-            type: "tool-artifact_search",
-            toolCallId: "call-1",
-            state: "approval-responded",
-            input: { query: "x" },
-            approval: { id: "appr-1", approved: true },
-          } as unknown as UIMessage["parts"][number],
+            type: "tool-call",
+            id: "call-1",
+            name: "memory_remember",
+            arguments: '{"text":"x"}',
+            state: "approval-requested",
+            approval: { id: "approval_call-1", needsApproval: true },
+          },
         ],
       },
-    ];
-
-    const result = await runTurnOrThrow(
+    ] as UIMessage[],
+    resume: [
       {
-        conversationId,
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages,
+        interruptId: "approval_call-1",
+        status: "resolved" as const,
+        payload: { approved },
       },
-      makeDeps(model, repo),
-    );
+    ],
+  });
 
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
+  const withRows = (assistant: AssistantRow) => {
+    const repo = makeStubRepo();
+    repo.getWithMessages = mock(() =>
+      okAsync({
+        id: "c1",
+        messages: [
+          { id: "user-row", role: "user", status: "completed" },
+          { role: "assistant", ...assistant },
+        ],
+      }),
+    ) as unknown as ConversationRepository["getWithMessages"];
+    return repo;
+  };
+
+  const confirming = (model: AgentModel, repo: ConversationRepository) => ({
+    ...makeDeps(model, repo),
+    settings: SettingsSchema.parse({
+      agent: { maxIterations: 3, confirmMutations: true },
+    }),
+  });
+
+  it("does not clobber an awaiting_approval turn when a mutating tool pauses for confirmation", async () => {
+    const repo = makeStubRepo();
+    await drain(
+      await runTurnOrThrow(
+        turnOf("remember x"),
+        confirming(scripted(rememberCall), repo),
+      ),
+    );
+    // The id is what lets a refreshed page answer the approval.
+    expect(firstInput(repo.markAwaitingApproval)).toMatchObject({
+      toolCalls: [{ id: "call-1", approvalId: "approval_call-1" }],
+    });
+    expect(repo.finalizeAssistant).not.toHaveBeenCalled();
+    expect(repo.markFailed).not.toHaveBeenCalled();
+  });
+
+  it("skips the duplicate user append and reuses the paused assistant row", async () => {
+    // `/api/chat/approve` already flipped the paused row to `rejected` before
+    // the client re-POSTed, which is what the resume must match on.
+    const repo = withRows({ id: "paused-row", status: "rejected" });
+    await drain(
+      await runTurnOrThrow(
+        answered(false),
+        confirming(scripted({ text: "Done." }), repo),
+      ),
+    );
 
     // No duplicate user row and no second assistant placeholder.
     expect(repo.appendMessage).not.toHaveBeenCalled();
     // Title was seeded on the original turn; the resume must not re-seed.
     expect(repo.setTitle).not.toHaveBeenCalled();
-    // The resumed stream finalizes into the original assistant row.
-    expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
-    const finalizeArg = (
-      repo.finalizeAssistant as unknown as ReturnType<typeof mock>
-    ).mock.calls[0]?.[0] as { messageId: string };
-    expect(finalizeArg.messageId).toBe(assistantRowId);
+    // The first request announced the call; its denial must still be saved.
+    expect(firstInput(repo.finalizeAssistant)).toMatchObject({
+      messageId: "paused-row",
+      content: "Done.",
+      toolCalls: [{ id: "call-1", name: "memory_remember", state: "denied" }],
+    });
+  });
+
+  it("runs the tool only after the user approved it", async () => {
+    const repo = withRows({ id: "paused-row", status: "pending" });
+    await drain(
+      await runTurnOrThrow(
+        answered(true),
+        confirming(scripted({ text: "Done." }), repo),
+      ),
+    );
+    // The stub services cannot store a memory, so the call ran and failed.
+    expect(firstInput(repo.finalizeAssistant)).toMatchObject({
+      toolCalls: [{ id: "call-1", state: "error" }],
+    });
+  });
+
+  it("appends a fresh placeholder rather than clobbering a completed row on a stale resume", async () => {
+    const repo = withRows({ id: "completed-row", status: "completed" });
+    await drain(
+      await runTurnOrThrow(
+        answered(false),
+        confirming(scripted({ text: "Fresh." }), repo),
+      ),
+    );
+    expect(
+      firstInput<FinalizeInput>(repo.finalizeAssistant).messageId,
+    ).not.toBe("completed-row");
   });
 });
 
-describe("runAgentTurn: empty-completion and approval-pause edge cases", () => {
+describe("runAgentTurn: failed endings", () => {
+  const failWith = async (...steps: FakeResponseStep[]) => {
+    const repo = makeStubRepo();
+    await drain(
+      await runTurnOrThrow(turnOf("hi"), makeDeps(scripted(...steps), repo)),
+    );
+    expect(repo.markFailed).toHaveBeenCalledTimes(1);
+    expect(repo.finalizeAssistant).not.toHaveBeenCalled();
+    return firstInput<{ error: string }>(repo.markFailed).error;
+  };
+
   it("marks the turn failed instead of silently persisting an empty completion", async () => {
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [{ type: "stream-start", warnings: [] }, stopFinish()],
-        }),
-      }),
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      makeDeps(model, repo),
+    expect(await failWith({ text: "" })).toContain(
+      "finished without producing a response",
     );
-
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
-
-    expect(repo.markFailed).toHaveBeenCalledTimes(1);
-    expect(repo.finalizeAssistant).not.toHaveBeenCalled();
   });
 
-  it("marks the turn failed instead of persisting preamble text when the loop stalls on unresolved tool calls", async () => {
-    const cappedSettings = SettingsSchema.parse({
-      agent: { maxIterations: 1, confirmMutations: false },
-    });
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            {
-              type: "text-delta",
-              id: "t1",
-              delta: "Let me check that.",
-            },
-            { type: "text-end", id: "t1" },
-            {
-              type: "tool-input-start",
-              id: "call-1",
-              toolName: "artifact_search",
-            },
-            {
-              type: "tool-call",
-              toolCallId: "call-1",
-              toolName: "artifact_search",
-              input: JSON.stringify({ query: "x" }),
-            },
-            toolCallFinish(),
-          ],
-        }),
-      }),
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      { ...makeDeps(model, repo), settings: cappedSettings },
-    );
-
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
-
-    expect(repo.markFailed).toHaveBeenCalledTimes(1);
-    expect(repo.finalizeAssistant).not.toHaveBeenCalled();
+  it("marks the turn failed instead of persisting preamble text when the loop stalls on tool calls", async () => {
+    expect(
+      await failWith({ text: "Let me check that.", ...SEARCH_CALL }),
+    ).toContain("stopped mid-tool-call");
   });
 
-  it("preserves the real stream error instead of the generic stalled message when onFinish also fires", async () => {
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            {
-              type: "error",
-              error: new Error(
-                "Invalid prompt: The messages do not match the ModelMessage[] schema.",
-              ),
-            },
-          ],
-        }),
-      }),
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      makeDeps(model, repo),
+  it("keeps the model's own error message", async () => {
+    expect(await failWith({ error: "model not found" })).toBe(
+      "model not found",
     );
-
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
-
-    expect(repo.markFailed).toHaveBeenCalledTimes(1);
-    expect(repo.markFailed).toHaveBeenCalledWith(
-      expect.objectContaining({
-        error:
-          "Invalid prompt: The messages do not match the ModelMessage[] schema.",
-      }),
-    );
-    expect(repo.finalizeAssistant).not.toHaveBeenCalled();
-  });
-
-  it("does not clobber an awaiting_approval turn when a mutating tool pauses for confirmation", async () => {
-    const approvalSettings = SettingsSchema.parse({
-      agent: { maxIterations: 1, confirmMutations: true },
-    });
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            {
-              type: "tool-input-start",
-              id: "call-1",
-              toolName: "memory_remember",
-            },
-            {
-              type: "tool-call",
-              toolCallId: "call-1",
-              toolName: "memory_remember",
-              input: JSON.stringify({ text: "remember this" }),
-            },
-            toolCallFinish(),
-          ],
-        }),
-      }),
-    });
-
-    const repo = makeStubRepo();
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          {
-            id: "u1",
-            role: "user",
-            parts: [{ type: "text", text: "remember this" }],
-          },
-        ],
-      },
-      { ...makeDeps(model, repo), settings: approvalSettings },
-    );
-
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
-
-    expect(repo.markAwaitingApproval).toHaveBeenCalledTimes(1);
-    expect(repo.finalizeAssistant).not.toHaveBeenCalled();
-    expect(repo.markFailed).not.toHaveBeenCalled();
   });
 });
 
 describe("runAgentTurn: context compaction", () => {
   /** A history whose tool results dwarf a small context window. */
   const bloatedHistory = (pairs: number): UIMessage[] => [
-    { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
+    userMessage("hi"),
     ...Array.from(
       { length: pairs },
-      (_, i) =>
-        ({
-          id: `a-${i}`,
-          role: "assistant",
-          parts: [
-            {
-              type: "tool-artifact_search",
-              toolCallId: `c-${i}`,
-              state: "output-available",
-              input: { query: "x" },
-              output: { results: "r".repeat(4_000) },
-            },
-          ],
-        }) as unknown as UIMessage,
+      (_, i): UIMessage => ({
+        id: `a-${i}`,
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-call",
+            id: `c-${i}`,
+            name: "artifact_search",
+            arguments: '{"query":"x"}',
+            state: "complete",
+            output: { results: "r".repeat(4_000) },
+          },
+        ],
+      }),
     ),
-    { id: "u2", role: "user", parts: [{ type: "text", text: "summarize" }] },
+    { ...userMessage("summarize"), id: "u2" },
   ];
 
-  type SeenPrompt = { prompt: unknown };
+  type SeenPrompt = { prompt: ModelMessage[] };
 
   const capturingModel = (seen: SeenPrompt) =>
-    new MockLanguageModelV3({
-      doStream: async ({ prompt }) => {
-        seen.prompt = prompt;
-        return {
-          stream: simulateReadableStream<LanguageModelV3StreamPart>({
-            chunks: [
-              { type: "stream-start", warnings: [] },
-              { type: "text-start", id: "t1" },
-              { type: "text-delta", id: "t1", delta: "ok" },
-              { type: "text-end", id: "t1" },
-              stopFinish(),
-            ],
-          }),
-        };
-      },
+    scripted(({ request }) => {
+      seen.prompt = request.messages;
+      return { text: "ok" };
     });
 
   const withContextWindow = (
@@ -1057,7 +687,7 @@ describe("runAgentTurn: context compaction", () => {
   });
 
   it("sends the model an elided prompt when history outgrows the window", async () => {
-    const seen = { prompt: undefined as unknown };
+    const seen: SeenPrompt = { prompt: [] };
     const repo = makeStubRepo();
     const result = await runTurnOrThrow(
       {
@@ -1067,14 +697,13 @@ describe("runAgentTurn: context compaction", () => {
       },
       withContextWindow(makeDeps(capturingModel(seen), repo), 8_000),
     );
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
+    await drain(result);
 
     expect(JSON.stringify(seen.prompt)).toContain(ELIDED_TOOL_RESULT);
   });
 
   it("leaves the prompt whole when the window is unknown", async () => {
-    const seen = { prompt: undefined as unknown };
+    const seen: SeenPrompt = { prompt: [] };
     const repo = makeStubRepo();
     // makeDeps omits modelDescriptor, so contextLength resolves to null.
     const result = await runTurnOrThrow(
@@ -1085,14 +714,13 @@ describe("runAgentTurn: context compaction", () => {
       },
       makeDeps(capturingModel(seen), repo),
     );
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
+    await drain(result);
 
     expect(JSON.stringify(seen.prompt)).not.toContain(ELIDED_TOOL_RESULT);
   });
 
   it("records a compaction trace under the turn's traceId", async () => {
-    const seen = { prompt: undefined as unknown };
+    const seen: SeenPrompt = { prompt: [] };
     const repo = makeStubRepo();
     const inserts: unknown[] = [];
     const result = await runTurnOrThrow(
@@ -1111,8 +739,7 @@ describe("runAgentTurn: context compaction", () => {
         } as unknown as AgentTurnDeps["queryTraceRepo"],
       },
     );
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
+    await drain(result);
 
     const compaction = inserts.find(
       (r) => (r as { kind?: string }).kind === "compaction",
@@ -1125,22 +752,11 @@ type SeenSystem = { system?: string };
 
 describe("runAgentTurn: workspace type vocabulary", () => {
   const capture = (seen: SeenSystem) =>
-    new MockLanguageModelV3({
-      doStream: async ({ prompt }) => {
-        seen.system = prompt.find((m) => m.role === "system")
-          ?.content as string;
-        return {
-          stream: simulateReadableStream<LanguageModelV3StreamPart>({
-            chunks: [
-              { type: "stream-start", warnings: [] },
-              { type: "text-start", id: "t1" },
-              { type: "text-delta", id: "t1", delta: "ok" },
-              { type: "text-end", id: "t1" },
-              stopFinish(),
-            ],
-          }),
-        };
-      },
+    scripted(({ request }) => {
+      seen.system = (request.systemPrompts ?? [])
+        .map((prompt) => (typeof prompt === "string" ? prompt : prompt.content))
+        .join("\n");
+      return { text: "ok" };
     });
 
   const withTypes = (deps: AgentTurnDeps, types: string[]): AgentTurnDeps => ({
@@ -1152,18 +768,8 @@ describe("runAgentTurn: workspace type vocabulary", () => {
   });
 
   const runWith = async (deps: AgentTurnDeps, seen: SeenSystem) => {
-    const result = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      deps,
-    );
-    await consumeStream({ stream: result.fullStream });
-    await result.text;
+    const result = await runTurnOrThrow(turnOf("hi"), deps);
+    await drain(result);
     return seen.system ?? "";
   };
 
@@ -1187,34 +793,14 @@ describe("runAgentTurn: workspace type vocabulary", () => {
     const services = makeStubServices();
     services.artifactRepo = {} as ArtifactRepository;
 
-    const model = new MockLanguageModelV3({
-      doStream: async () => ({
-        stream: simulateReadableStream<LanguageModelV3StreamPart>({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "answered anyway" },
-            { type: "text-end", id: "t1" },
-            stopFinish(),
-          ],
-        }),
-      }),
-    });
+    const model = scripted({ text: "answered anyway" });
 
     const repo = makeStubRepo();
-    const stream = await runTurnOrThrow(
-      {
-        conversationId: crypto.randomUUID(),
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        uiMessages: [
-          { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-        ],
-      },
-      { ...makeDeps(model, repo), toolServices: services },
-    );
-    await consumeStream({ stream: stream.fullStream });
-
-    expect(await stream.text).toBe("answered anyway");
+    const stream = await runTurnOrThrow(turnOf("hi"), {
+      ...makeDeps(model, repo),
+      toolServices: services,
+    });
+    expect(await drain(stream)).toBe("answered anyway");
     expect(repo.finalizeAssistant).toHaveBeenCalledTimes(1);
   });
 

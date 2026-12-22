@@ -4,6 +4,7 @@
  * then on to the next sample question until the visitor picks one. Opens fully
  * drawn, so the server render and reduced motion read complete.
  */
+import tw from "@styled-cva/react";
 import { FileText } from "lucide-react";
 import {
   type ReactNode,
@@ -20,6 +21,21 @@ import {
   type Trace,
 } from "../content/landing";
 import { prefersStill, useVisible } from "../lib/motion";
+
+const RowButton = tw.button(
+  [
+    "flex min-h-12 w-full items-baseline gap-3 border-l py-3 pr-2 pl-4",
+    "text-left text-sm transition-colors",
+  ],
+  {
+    variants: {
+      $active: {
+        true: "border-foreground text-foreground",
+        false: "border-border text-muted-foreground hover:text-foreground",
+      },
+    },
+  },
+);
 
 const LAST_STAGE = 4;
 const STEP_MS = 650;
@@ -322,19 +338,15 @@ const QuestionList = ({ index, select }: QuestionListProps) => (
   <ol className="flex flex-col">
     {TRACES.map((trace, i) => (
       <li key={trace.id}>
-        <button
+        <RowButton
           type="button"
           onClick={() => select(i)}
           aria-pressed={i === index}
-          className={`flex min-h-12 w-full items-baseline gap-3 border-l py-3 pr-2 pl-4 text-left text-sm transition-colors ${
-            i === index
-              ? "border-foreground text-foreground"
-              : "border-border text-muted-foreground hover:text-foreground"
-          }`}
+          $active={i === index}
         >
           <span className="font-mono text-[11px] tabular-nums">0{i + 1}</span>
           {trace.question}
-        </button>
+        </RowButton>
       </li>
     ))}
   </ol>

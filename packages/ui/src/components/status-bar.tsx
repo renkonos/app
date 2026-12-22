@@ -5,6 +5,14 @@ import { IconAction } from "./icon-action";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
+const LeftIcon = tw(PanelLeft, "size-3.5", {
+  variants: { $closed: "opacity-65" },
+});
+
+const RightIcon = tw(PanelRight, "size-3.5", {
+  variants: { $closed: "opacity-65" },
+});
+
 /**
  * Quiet bottom console strip anchored to the workbench frame.
  */
@@ -77,9 +85,9 @@ export const SideToggle = ({ label, flag, right }: SideToggleProps) => (
     onClick={flag.toggle}
   >
     {right ? (
-      <PanelRight className={flag.open ? "size-3.5" : "size-3.5 opacity-65"} />
+      <RightIcon $closed={!flag.open} />
     ) : (
-      <PanelLeft className={flag.open ? "size-3.5" : "size-3.5 opacity-65"} />
+      <LeftIcon $closed={!flag.open} />
     )}
   </IconAction>
 );

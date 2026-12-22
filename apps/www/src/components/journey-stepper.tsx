@@ -4,6 +4,7 @@
  * visitor picks a step, and holds still under reduced motion. Each diagram
  * inks itself in as its step comes up.
  */
+import tw from "@styled-cva/react";
 import { useEffect, useRef, useState } from "react";
 import { DOCUMENT_JOURNEY, type JourneyStep } from "../content/landing";
 import { prefersStill, useVisible } from "../lib/motion";
@@ -26,27 +27,38 @@ type FigurePlateProps = {
 const stepNumber = (index: number): string =>
   String(index + 1).padStart(2, "0");
 
+const StepToggle = tw.button(
+  [
+    "flex w-full flex-col gap-2 border-l py-4 pr-2 pl-5 text-left",
+    "transition-colors",
+  ],
+  {
+    variants: {
+      $active: {
+        true: "border-foreground",
+        false: "border-border text-muted-foreground hover:text-foreground",
+      },
+    },
+  },
+);
+
+const StepName = tw.span("font-display text-2xl font-medium tracking-tight", {
+  variants: { $active: "text-foreground" },
+});
+
 const StepButton = ({ step, index, active, select }: StepButtonProps) => (
   <li>
-    <button
+    <StepToggle
       type="button"
       onClick={() => select(index)}
       aria-current={active ? "step" : undefined}
-      className={`flex w-full flex-col gap-2 border-l py-4 pr-2 pl-5 text-left transition-colors ${
-        active
-          ? "border-foreground"
-          : "border-border text-muted-foreground hover:text-foreground"
-      }`}
+      $active={active}
     >
       <span className="flex items-baseline gap-3">
         <span className="font-mono text-[11px] tabular-nums">
           {stepNumber(index)}
         </span>
-        <span
-          className={`font-display text-2xl font-medium tracking-tight ${active ? "text-foreground" : ""}`}
-        >
-          {step.name}
-        </span>
+        <StepName $active={active}>{step.name}</StepName>
       </span>
       <span
         data-shown={active}
@@ -58,7 +70,7 @@ const StepButton = ({ step, index, active, select }: StepButtonProps) => (
           </span>
         </span>
       </span>
-    </button>
+    </StepToggle>
   </li>
 );
 

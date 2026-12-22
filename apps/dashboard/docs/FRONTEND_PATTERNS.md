@@ -78,7 +78,7 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 - **Placement:** App-specific or variant-rich components live in the dashboard (`~/components/…`, `~/layout/…`), not in `@renkonos/ui` primitives. Shared brand/status helpers (`StatusBadge`, `BrandWordmark`, `RenkonLogo`) come from `@renkonos/ui`.
 - **Variant-heavy or CVA-based UI:** Use **@styled-cva/react** for a styled-components-like, CVA-based API. Variant props are prefixed with `$` (e.g. `$status`, `$variant`).
 - **Example:** Status badges (online/offline) are `StatusBadge` from `@renkonos/ui` using `tw.span(base, { variants })` and `$status: { online, offline }`, not by adding a `success` variant to the shadcn Badge.
-- **Lint:** Root `biome.json` loads `@styled-cva/biome-plugin` (`normalize-tw-classes`, `multiline-long-tw`) for inline `tw\`…\`` templates. Prefer multi-line `tw` strings when a single line exceeds 80 characters.
+- **Lint:** Root `biome.json` loads every `@styled-cva/biome-plugin` rule. Six rules format class strings and fix them on `bun run lint:fix`. Two rules only report: `prefer-cva-variants` (a `className` that picks classes by state: use a `$` variant) and `no-class-interpolation` (a class string built with `${…}` or `+`: use a class array, or `cn()` to join a shared constant with extra classes).
 - **Tailwind IntelliSense:** `.vscode/settings.json` `classRegex` covers `tw.tag\`…\``, `tw(Component)\`…\``, `tw.tag(base, { variants })` (and deprecated `tw.tag.cva`), standalone `cva()`, and `cn()`. Uses double-quoted class strings (matches shadcn arbitrary props like `[class*='size-']`).
 - **Composition:** Wrappers can render shadcn primitives (e.g. Shell uses `Button`, `DropdownMenu`) and pass through props or use the `render` prop where the primitive supports it.
 
@@ -119,7 +119,16 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 - **React Query:** `query.data ?? []` while a query is pending is fine — that is query state, not the server-fn wire. The `queryFn` itself should still use `fetchServerList` when it calls a list server fn.
 - **Placement:** Server-only logic and DB access live in server functions (e.g. `~/lib/server.ts`); route files can define route-scoped server functions (e.g. `getStats`, `listArtifacts`) or import shared ones from `~/lib/server.ts`.
 
-### 3.2 TanStack Router: search params and loaders
+### 3.2 Component state
+
+- **Default:** `useState`. Keep server data in TanStack Query.
+- **Forms with top-level fields:** Use `defineFormContainer` from `@re-reduced/form/react`. Pass a Zod schema directly as a validator. Examples: `features/web-ingestion/ingestion-form-container.ts` (Zod) and `batch-form-container.ts` (extra state and actions). Test them with `createFormStore` and no renderer.
+- **Submit validation:** `submit()` runs only the `onSubmit` validators. When a component owns the submit, call `validateForm()`, which runs every phase, and then read `$derived.isValid`.
+- **Forms with nested paths:** Keep TanStack Form (for example `inference.ollama.host` in settings). `@re-reduced/form` addresses top-level keys only.
+- **Reading:** Pass the store to children. Each component subscribes with `useField(store, name)`, or destructures the keys it renders from `useStoreValues(store)`. Do not pass the `useStoreValues` result to a child, because the read is tracked for the component that called the hook. Event handlers use `store.get(key)`.
+- **Lint:** `@re-reduced/biome-plugin` (`no-unstable-selector`) flags a `useSelect` selector that returns a new object or array.
+
+### 3.3 TanStack Router: search params and loaders
 
 - **Validated search:** Use **`validateSearch`** to parse and default query params.
 - **Loader deps:** Use **`loaderDeps({ search })`** to derive values from validated search. The loader then receives **`deps`** with the correct type; do not rely on `search` on the loader context type, which may be incomplete.
@@ -127,12 +136,12 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
   `loaderDeps: ({ search }) => ({ q: search.q ?? "" })`  
   `loader: async ({ deps }) => { const q = deps.q; ... }`
 
-### 3.3 Route structure
+### 3.4 Route structure
 
 - **Workspace scope:** Workspace id is a **path param**, not search: routes live under `/w/$workspaceId` and pass `workspaceId` into the Shell and into server function calls. The older `?profile=` search param is gone — see `src/lib/resolve-active-workspace.ts` for the fallback chain used by the legacy redirect shims and by `/w/$workspaceId` when a URL carries an unknown id.
 - **File layout:** Prefer directories over flat dotted names for nested trees — `routes/w/$workspaceId/artifacts/$artifactId.tsx`, `routes/api/chat/stream.ts`. Layout segments use `route.tsx` inside the folder. Thin route modules; page UI lives in `~/features/<domain>/`.
 
-### 3.4 Server functions
+### 3.5 Server functions
 
 A server function is an RPC endpoint reachable on its own, independently of the route that renders the calling UI. The root route's `beforeLoad` redirect is route UX, **not** the data boundary — each server function carries its own guard.
 

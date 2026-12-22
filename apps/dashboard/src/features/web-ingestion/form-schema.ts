@@ -60,26 +60,3 @@ export const ingestionSchema = z
   });
 
 export type IngestionFormValues = z.infer<typeof ingestionSchema>;
-
-type ValidateIngestionInput = {
-  value: IngestionFormValues;
-};
-
-type IngestionValidationErrors = {
-  fields: Partial<Record<keyof IngestionFormValues, string>>;
-};
-
-export function validateIngestion({
-  value,
-}: ValidateIngestionInput): IngestionValidationErrors | undefined {
-  const result = ingestionSchema.safeParse(value);
-  if (result.success) return undefined;
-  const fields: Partial<Record<keyof IngestionFormValues, string>> = {};
-  for (const issue of result.error.issues) {
-    const key = issue.path[0] as keyof IngestionFormValues;
-    if (key !== undefined) {
-      fields[key] = issue.message;
-    }
-  }
-  return { fields };
-}
