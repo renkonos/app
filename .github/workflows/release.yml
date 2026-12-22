@@ -78,6 +78,12 @@ jobs:
             platform="${dir%/}"
             tar -czf "../../release-assets/renkonos-binaries-${platform}.tar.gz" -C "$dir" .
           done
+      # GitHub renames a release file that starts with a dot.
+      - name: Add the Docker install files
+        if: steps.version.outputs.new == 'true'
+        run: |
+          cp docker-compose.dist.yml release-assets/
+          cp .env.docker.example release-assets/env.docker.example
       - name: Release notes from CHANGELOG.md
         if: steps.version.outputs.new == 'true'
         env:
@@ -99,13 +105,21 @@ jobs:
 
   # Here, not in ci.yml on `push: tags`: the tag above is created with
   # GITHUB_TOKEN, and events from GITHUB_TOKEN start no other workflow.
+  #
+  # One native build per platform: the Dagger module builds for its host, and
+  # emulating the other platform is slow. Each leg pushes only its own tag.
   image:
     needs: binaries
     if: >-
       !cancelled() && github.repository == 'renkonos/app' &&
       (github.event_name == 'workflow_dispatch' ||
        (needs.binaries.result == 'success' && needs.binaries.outputs.new == 'true'))
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: blacksmith-2vcpu-ubuntu-2604 }
+          - { arch: arm64, runner: blacksmith-2vcpu-ubuntu-2604-arm }
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -117,18 +131,57 @@ jobs:
           ref: ${{ env.TAG }}
       - name: install dagger
         run: curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR=/usr/local/bin DAGGER_VERSION=0.21.7 sh
+      - name: publish the ${{ matrix.arch }} image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          dagger call -m ./dagger prod-image --source=. --git-sha="$sha" \
+            with-registry-auth --address=ghcr.io --username="${{ github.actor }}" --secret=env:GITHUB_TOKEN \
+            publish --address="$IMAGE:sha-${sha:0:7}-${{ matrix.arch }}"
+
+  # The public tags move only after both platforms are built, and all of them
+  # name one multi-platform index.
+  image-tags:
+    needs: [binaries, image]
+    # `binaries` is skipped on a manual run, which would skip this job too.
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.binaries.outputs.tag }}
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          ref: ${{ env.TAG }}
       - name: publish version, minor, latest and sha tags
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ghcr.io/${{ github.repository }}
         run: |
           set -euo pipefail
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           version="${TAG#v}"
           sha="$(git rev-parse HEAD)"
-          for tag in "$version" "${version%.*}" latest "sha-${sha:0:7}"; do
-            echo "Publishing $IMAGE:$tag"
-            # Dagger builds once (content-addressed); later tags push the same digest.
-            dagger call -m ./dagger prod-image --source=. --git-sha="$sha" \
-              with-registry-auth --address=ghcr.io --username="${{ github.actor }}" --secret=env:GITHUB_TOKEN \
-              publish --address="$IMAGE:$tag"
+          source="$IMAGE:sha-${sha:0:7}"
+          docker buildx imagetools create \
+            -t "$IMAGE:$version" -t "$IMAGE:${version%.*}" -t "$IMAGE:latest" -t "$source" \
+            "$source-amd64" "$source-arm64"
+      # A private package publishes without an error but nobody else can pull it.
+      - name: Image pulls without a login
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          token="$(curl -sS --retry 3 "https://ghcr.io/token?service=ghcr.io&scope=repository:$REPO:pull" | jq -r '.token // empty')"
+          for tag in "${TAG#v}" latest; do
+            platforms="$(curl -sS --retry 3 \
+              -H "Authorization: Bearer $token" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+              "https://ghcr.io/v2/$REPO/manifests/$tag" | jq -r '[.manifests[]?.platform.architecture] | sort | join(" ")')"
+            [ "$platforms" = "amd64 arm64" ] || { echo "ghcr.io/$REPO:$tag: expected public amd64 and arm64, got '$platforms'"; exit 1; }
           done

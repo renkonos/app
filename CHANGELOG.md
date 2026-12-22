@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/renkonos/renkonos/compare/v0.3.1...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* **release:** publish the Docker image for arm64 ([#467](https://github.com/renkonos/renkonos/issues/467)) ([109bacd](https://github.com/renkonos/renkonos/commit/109bacd93e05a71302f7bcc19069d72caf9dadf3))
+
+
+### Bug Fixes
+
+* **release:** make the Docker install work as documented ([#466](https://github.com/renkonos/renkonos/issues/466)) ([88c7b68](https://github.com/renkonos/renkonos/commit/88c7b685ac4f87c670dc5019ad58dc961cfe3910))
+
 ## [0.3.1](https://github.com/renkonos/renkonos/compare/v0.3.0...v0.3.1) (2026-12-22)
 
 

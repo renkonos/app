@@ -25,7 +25,7 @@ describe("RecallMCP server", () => {
       version: string;
     };
     expect(serverInfo.name).toBe("renkonos");
-    expect(serverInfo.version).toBe("0.3.1"); // x-release-please-version
+    expect(serverInfo.version).toBe("0.4.0"); // x-release-please-version
 
     const mcp = server as unknown as {
       _registeredTools: Record<string, unknown>;

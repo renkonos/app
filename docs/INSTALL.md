@@ -19,21 +19,34 @@ resolution sidecar — see README Docker profiles.
 
 ## Quick start (Docker, pre-built image)
 
-Nothing is built locally — the stack pulls a pre-built image from GHCR. Grab
-`docker-compose.dist.yml` and `.env.docker.example` from the repo (or a release
-asset) and start the stack:
+Nothing is built locally — the stack pulls a pre-built image from GHCR. Clone
+the repo, or download the two files the stack needs from the latest release:
+
+```bash
+base=https://github.com/renkonos/app/releases/latest/download
+curl -fLO "$base/docker-compose.dist.yml"
+# GitHub drops the leading dot from release files.
+curl -fL -o .env.docker.example "$base/env.docker.example"
+```
+
+Then start the stack:
+
+<!-- x-release-please-start-version -->
 
 ```bash
 cp .env.docker.example .env
 # Replace every change-me value (openssl rand -hex 32), then set inference.
 
-export RENKONOS_IMAGE=ghcr.io/renkonos/app:v0.1.0   # pin a release
+export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.4.0   # pin a release
 docker compose -f docker-compose.dist.yml up -d
 ```
 
+<!-- x-release-please-end -->
+
 The image name follows the GitHub repository. The release workflow publishes
 `<version>`, `<major>.<minor>` and a moving `latest` for each release; there is
-no image for untagged commits.
+no image for untagged commits. From 0.4.0 on, each tag covers `linux/amd64` and
+`linux/arm64`.
 
 The dashboard and MCP ports bind to `127.0.0.1`. The first account to sign up
 on the dashboard becomes the master admin, so sign up before you expose it. To
@@ -65,8 +78,8 @@ docker compose -f docker-compose.dist.yml ps
 curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $RENKONOS_API_KEY" \
   http://localhost:4861/
 
-# Dashboard
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:4860/
+# Dashboard: 200 after a redirect to setup or sign-in
+curl -sL -o /dev/null -w '%{http_code}\n' http://localhost:4860/
 ```
 
 ### Inference options

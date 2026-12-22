@@ -170,7 +170,7 @@ jobs:
     # once a runner is actually online. Unset — the default — keeps these builds
     # on Blacksmith runners, so this never targets a label with nothing
     # behind it (jobs queue silently for 24h and then fail).
-    runs-on: ${{ vars.RENKONOS_BUILD_RUNNER && fromJSON(vars.RENKONOS_BUILD_RUNNER) || 'blacksmith-2vcpu-ubuntu-2604' }}
+    runs-on: ${{ matrix.target.runner || vars.RENKONOS_BUILD_RUNNER && fromJSON(vars.RENKONOS_BUILD_RUNNER) || 'blacksmith-2vcpu-ubuntu-2604' }}
     strategy:
       # One leg's failure shouldn't cancel the rest — with fail-fast the
       # cancelled siblings look like collateral and you re-run to learn what
@@ -182,6 +182,13 @@ jobs:
           - {
               label: prod image,
               slug: prod-image,
+              args: "prod-image --source=. --git-sha=${{ github.sha }}",
+            }
+          # The release publishes arm64 too, built on a native runner.
+          - {
+              label: prod image arm64,
+              slug: prod-image-arm64,
+              runner: blacksmith-2vcpu-ubuntu-2604-arm,
               args: "prod-image --source=. --git-sha=${{ github.sha }}",
             }
     steps:
@@ -236,7 +243,7 @@ jobs:
       # TODO(ops): flip the dev leg to blocking once the base image bumps.
       - name: scan ${{ matrix.target.label }} (trivy)
         uses: aquasecurity/trivy-action@v0.36.0
-        continue-on-error: ${{ matrix.target.slug != 'prod-image' }}
+        continue-on-error: ${{ matrix.target.slug == 'dev-image' }}
         with:
           version: v0.77.0
           input: ${{ runner.temp }}/image.tar
