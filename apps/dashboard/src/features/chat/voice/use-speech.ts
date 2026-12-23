@@ -1,4 +1,5 @@
 import type { UIMessage } from "@tanstack/ai";
+import { useHydrated } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AUDIO_DEVICE_PREFERENCES_CHANGED_EVENT,
@@ -179,6 +180,7 @@ export function useSpeech({
 }: UseSpeechParams): SpeechController {
   const [autoSpeak, setAutoSpeak] = useState(readAutoSpeakDefault);
   const engine = useSpeechEngine(onError);
+  const hydrated = useHydrated();
   const { speakingMessageId, setSpeakingMessageId, ensureQueue, stop } = engine;
 
   const speak = useCallback(
@@ -213,8 +215,8 @@ export function useSpeech({
   useAutoSpeak(engine, enabled, autoSpeak, messages, status);
 
   return {
-    available:
-      enabled || (typeof window !== "undefined" && "speechSynthesis" in window),
+    // The server cannot see browser speech, so hydration must not show it yet.
+    available: enabled || (hydrated && "speechSynthesis" in window),
     autoSpeak,
     toggleAutoSpeak,
     speakingMessageId,

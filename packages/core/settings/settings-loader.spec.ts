@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isOk } from "@onrails/result";
+import { isOk, unwrap } from "@onrails/result";
 import { SettingsLoader } from "./settings-loader";
 
 describe("SettingsLoader", () => {
@@ -75,6 +75,22 @@ describe("SettingsLoader", () => {
     if (isOk(result)) {
       expect(result.value.ollamaHost).toBe("http://my-ollama:11434");
     }
+  });
+
+  test("save replaces the content and keeps the file mode", async () => {
+    await writeFile(testConfigPath, " ".repeat(10_000));
+    await chmod(testConfigPath, 0o600);
+
+    const loader = new SettingsLoader(testConfigPath);
+    const settings = unwrap(await loader.load());
+    const saved = await loader.save({
+      ...settings,
+      ollamaHost: "http://saved:11434",
+    });
+
+    expect(isOk(saved)).toBe(true);
+    expect(unwrap(await loader.load()).ollamaHost).toBe("http://saved:11434");
+    expect((await stat(testConfigPath)).mode & 0o777).toBe(0o600);
   });
 
   test("env vars override config file", async () => {

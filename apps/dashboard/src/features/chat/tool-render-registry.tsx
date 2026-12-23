@@ -1,6 +1,6 @@
 import type {
   ArtifactAggregateOutput,
-  ArtifactSearchOutput,
+  ArtifactSearchHit,
   GraphSearchOutput,
   MemoryQueryInput,
 } from "@renkonos/agent-tools";
@@ -138,6 +138,11 @@ const localGraphSearchOutput = z.object({
     .nullable(),
 }) satisfies z.ZodType<GraphSearchOutput>;
 
+/** Without the dates: the card does not show them, and saved chats lack them. */
+type RenderedSearchOutput = {
+  results: Omit<ArtifactSearchHit, "createdAt" | "occurredAt">[];
+};
+
 const localArtifactSearchOutput = z.object({
   results: z.array(
     z.object({
@@ -161,20 +166,9 @@ const localArtifactSearchOutput = z.object({
       entities: z.array(
         z.object({ id: z.string(), name: z.string(), type: z.string() }),
       ),
-      relations: z.array(
-        z.object({
-          fromId: z.string(),
-          toId: z.string(),
-          type: z.string(),
-          weight: z.number(),
-          confidence: z.number(),
-          validFrom: z.string().nullable(),
-          validTo: z.string().nullable(),
-        }),
-      ),
     })
     .optional(),
-}) satisfies z.ZodType<ArtifactSearchOutput>;
+}) satisfies z.ZodType<RenderedSearchOutput>;
 
 function renderGraphSearch(output: unknown): ReactNode | null {
   const parsed = localGraphSearchOutput.safeParse(output);

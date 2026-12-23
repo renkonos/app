@@ -2,7 +2,7 @@
  * Emits cohesive OKLCH ramp CSS for dashboard themes.
  * Run: bun run themes:emit
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   DASHBOARD_THEME_PALETTES,
@@ -48,6 +48,6 @@ mkdirSync(OUT_DIR, { recursive: true });
 
 for (const family of DASHBOARD_THEME_PALETTES) {
   const path = join(OUT_DIR, `${family.id}.css`);
-  writeFileSync(path, emitThemeCss(family));
+  await Bun.write(path, emitThemeCss(family));
   console.log(`wrote ${path}`);
 }

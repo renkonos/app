@@ -6,6 +6,9 @@
 
 export const CHAT_TAB_CHANNEL = "renkonos-chat";
 
+/** The first event of every run. From then on another tab can find the run. */
+export const RUN_ACCEPTED = "run.accepted";
+
 export type ChatTabRunMessage = {
   type: "run-started";
   conversationId: string;
@@ -14,6 +17,12 @@ export type ChatTabRunMessage = {
 export const chatTabRunMessage = (
   conversationId: string,
 ): ChatTabRunMessage => ({ type: "run-started", conversationId });
+
+export const announceRun = (conversationId: string): void => {
+  const channel = new BroadcastChannel(CHAT_TAB_CHANNEL);
+  channel.postMessage(chatTabRunMessage(conversationId));
+  channel.close();
+};
 
 export const isRunStartedIn = (
   conversationId: string,

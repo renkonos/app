@@ -15,6 +15,9 @@ const AUTO_SPEAK_KEY = "renkonos.chat.autoSpeak";
  * (kyutai-labs/pocket-tts `_ORIGINS_OF_PREDEFINED_VOICES`). The sidecar also
  * accepts arbitrary wav paths / `hf://` voice URIs, but there's no discovery
  * endpoint for those, so the picker only offers the built-in catalog.
+ *
+ * `cosette` (Expresso) and `jean` (EARS) are left out: their recordings are
+ * CC BY-NC 4.0 (https://huggingface.co/kyutai/tts-voices).
  */
 const TTS_VOICE_PRESET_IDS = [
   "alba",
@@ -23,7 +26,6 @@ const TTS_VOICE_PRESET_IDS = [
   "bill_boerst",
   "caro_davy",
   "charles",
-  "cosette",
   "eponine",
   "estelle",
   "eve",
@@ -32,7 +34,6 @@ const TTS_VOICE_PRESET_IDS = [
   "giovanni",
   "javert",
   "jane",
-  "jean",
   "juergen",
   "lola",
   "marius",
@@ -74,8 +75,13 @@ function writePreference(key: string, value: string): void {
   }
 }
 
-export const readTtsVoicePreference = (): string =>
-  readPreference(TTS_VOICE_KEY, DEFAULT_TTS_VOICE_ID);
+/** A saved voice that the catalog no longer offers reads as the default. */
+export const readTtsVoicePreference = (): string => {
+  const saved = readPreference(TTS_VOICE_KEY, DEFAULT_TTS_VOICE_ID);
+  return TTS_VOICE_PRESETS.some(({ id }) => id === saved)
+    ? saved
+    : DEFAULT_TTS_VOICE_ID;
+};
 
 export const saveTtsVoicePreference = (voiceId: string): void =>
   writePreference(TTS_VOICE_KEY, voiceId);

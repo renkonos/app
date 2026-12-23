@@ -19,7 +19,9 @@
         "scripts/ensure-dev-image.ts",
         // Shelled out to from scripts/health-check.sh via `$bun_bin
         // ollama-gpu-probe.ts`.
-        "scripts/ollama-gpu-probe.ts"
+        "scripts/ollama-gpu-probe.ts",
+        // Run by the agent clients from the plugin's hooks/hooks.json.
+        "plugins/renkonos/hooks/recall.ts"
       ],
       // scripts/doctor.ts shells out to system/OS binaries, not npm-installed
       // CLIs — they're never going to be a package.json dependency, and

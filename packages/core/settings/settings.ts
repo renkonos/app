@@ -317,7 +317,7 @@ export const SettingsSchema = z.object({
       /**
        * Optional override for the agent's completion model. When unset,
        * falls back to `inference.<provider>.completionModel`. Lets users
-       * pin a tool-calling-capable model (e.g. `qwen2.5:7b`) without
+       * pin a tool-calling-capable model (e.g. `gemma4:12b`) without
        * changing the global default used by extraction.
        */
       completionModel: z.string().optional(),

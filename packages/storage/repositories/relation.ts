@@ -129,6 +129,15 @@ export type EvidenceContextRow = {
   artifact: Artifact;
 };
 
+/** A relation and the newest passage that states it. */
+export type RelationPassage = {
+  relationId: string;
+  artifactId: string;
+  artifactTitle: string;
+  chunkId: string;
+  chunkContent: string;
+};
+
 /** An entity and one chunk it is evidenced in. */
 export type EntityChunkLink = { chunkId: string; entityId: string };
 
@@ -750,6 +759,50 @@ export class RelationRepository extends Repository {
         chunk: ChunkSchema.parse(row.chunk),
         artifact: ArtifactSchema.parse(row.artifact),
       })),
+    );
+  }
+
+  /**
+   * The newest passage behind each relation, in one query. A relation without
+   * evidence (one inferred from co-occurrence, say) has no row.
+   */
+  findRelationPassages(
+    relationIds: string[],
+    workspaceId: string,
+  ): ResultAsync<RelationPassage[], Error> {
+    if (relationIds.length === 0) return okAsync([]);
+    return tryAsync(
+      this.db
+        .selectDistinctOn([evidence.relationId], {
+          // Never null: the filter below matches on it.
+          relationId: sql<string>`${evidence.relationId}`,
+          artifactId: artifacts.id,
+          artifactTitle: artifacts.title,
+          chunkId: chunks.id,
+          chunkContent: chunks.content,
+        })
+        .from(evidence)
+        .innerJoin(
+          chunks,
+          and(
+            eq(chunks.id, evidence.chunkId),
+            eq(chunks.workspaceId, evidence.workspaceId),
+          ),
+        )
+        .innerJoin(
+          artifacts,
+          and(
+            eq(artifacts.id, chunks.artifactId),
+            eq(artifacts.workspaceId, evidence.workspaceId),
+          ),
+        )
+        .where(
+          and(
+            eq(evidence.workspaceId, workspaceId),
+            inArray(evidence.relationId, relationIds),
+          ),
+        )
+        .orderBy(evidence.relationId, desc(artifacts.createdAt), chunks.id),
     );
   }
 

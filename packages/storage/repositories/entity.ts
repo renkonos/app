@@ -21,7 +21,7 @@ import {
 } from "drizzle-orm";
 import {
   type Db,
-  hnswEfSearch,
+  HNSW_EF_SEARCH,
   type Paged,
   parseRowOrNull,
   parseRows,
@@ -58,6 +58,13 @@ type ListForProfileOptions = { limit?: number };
  * workspaces to still see every neighbor while keeping large ones cheap.
  */
 const SIMILAR_PAIR_NEIGHBORS = 16;
+
+/**
+ * `hnsw.ef_search` for that probe. It runs once per entity, so it stays far
+ * below {@link HNSW_EF_SEARCH}: at 3,832 entities 32 takes 1.6 s, 1000 takes
+ * 71 s, and both find the same 200 closest pairs.
+ */
+const SIMILAR_PAIR_EF_SEARCH = 32;
 
 /**
  * Every entity column the domain `Entity` carries. Read paths select these
@@ -449,12 +456,11 @@ export class EntityRepository extends Repository {
     const exclude = options.excludeId;
     const vectorLiteral = JSON.stringify(vector);
 
-    // ef_search must be raised in the same transaction as the query —
-    // default 40 silently truncates recall once `limit` exceeds it.
+    // ef_search must be set in the same transaction as the query.
     return tryAsync(
       this.db.transaction(async (tx) => {
         await tx.execute(
-          sql.raw(`SET LOCAL hnsw.ef_search = ${hnswEfSearch(limit)}`),
+          sql.raw(`SET LOCAL hnsw.ef_search = ${HNSW_EF_SEARCH}`),
         );
         return tx
           .select({
@@ -502,11 +508,12 @@ export class EntityRepository extends Repository {
     // Literals so the planner can bind HNSW; params here often fall back
     // to a sequential scan of `b`.
     const k = SIMILAR_PAIR_NEIGHBORS;
-    const efSearch = hnswEfSearch(k);
 
     return tryAsync(
       this.db.transaction(async (tx) => {
-        await tx.execute(sql.raw(`SET LOCAL hnsw.ef_search = ${efSearch}`));
+        await tx.execute(
+          sql.raw(`SET LOCAL hnsw.ef_search = ${SIMILAR_PAIR_EF_SEARCH}`),
+        );
         return tx.execute(sql`
           SELECT a_id, b_id, distance FROM (
             SELECT DISTINCT ON (a_id, b_id) a_id, b_id, distance FROM (

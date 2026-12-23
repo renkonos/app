@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { excludedByGlobs, type ResultAsync, tryAsync } from "@renkonos/core";
 import { MAX_UPLOAD_BYTES, uploadStagingPath } from "@renkonos/core/uploads";
 import { isIngestibleBundleEntry } from "@renkonos/web";
@@ -70,14 +69,14 @@ async function runExtract(
   const maxFileBytes = options.maxFileBytes ?? MAX_UPLOAD_BYTES;
   const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
 
-  const buffer = await readFile(archivePath);
+  const archive = await Bun.file(archivePath).bytes();
 
   let matched = 0;
   let accepted = 0;
   let rejected = 0;
   let runningTotal = 0;
 
-  const unzipped = unzipSync(new Uint8Array(buffer), {
+  const unzipped = unzipSync(archive, {
     filter: (file: UnzipFileInfo) => {
       const path = normalizeZipEntryName(file.name);
       if (path === null) {

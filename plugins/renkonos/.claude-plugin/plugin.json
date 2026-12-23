@@ -1,0 +1,11 @@
+{
+  "name": "renkonos",
+  "displayName": "RenkonOS memory",
+  "version": "0.6.0",
+  "description": "Recall notes about the repository at session start and save a short summary of finished work, through your own RenkonOS server.",
+  "author": {
+    "name": "RenkonOS"
+  },
+  "repository": "https://github.com/renkonos/app",
+  "license": "Apache-2.0"
+}

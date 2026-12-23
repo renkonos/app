@@ -61,6 +61,81 @@ Add this to your `mcpServers` section in your Gemini CLI `settings.json`:
 
 Use local-only configuration for real credentials. Do not commit live API keys in tracked config files.
 
+## Agent plugin (Claude Code and Codex)
+
+`plugins/renkonos` is a small plugin for Claude Code and Codex. It connects the
+stdio server, recalls notes when a session starts, and tells the agent to save a
+short summary when a piece of work is done.
+
+### Install
+
+You need `bun` and the `renkonos` command on your `PATH`. `bun run
+service:install` in a source checkout links the command. A Docker-only install
+does not have it, so the plugin does not work there. The ingestion worker must
+run, because it stores the notes.
+
+Claude Code:
+
+```bash
+claude plugin marketplace add /absolute/path/to/renkonos
+claude plugin install renkonos@renkonos
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add /absolute/path/to/renkonos
+codex plugin add renkonos@renkonos
+```
+
+Then open `/hooks` in Codex and trust the `SessionStart` hook. Codex does not
+run a plugin hook before you trust it.
+
+If you added the `renkonos` server to the client by hand, remove that entry.
+
+### What it does
+
+- **Session start**: a background hook reads the five newest notes for the
+  repository and gives the agent at most 600 characters of each. The session
+  does not wait for it. The hook stops after 30 seconds. If the server is down,
+  the hook adds nothing.
+- **Which notes**: the title of a note starts with a label, for example
+  `acme/widgets: price rounding`. The label is `owner/repo` from the `origin`
+  remote, or the folder name when there is no remote. All repositories share the
+  default workspace.
+- **Data, not instructions**: the notes are in a marked block that tells the
+  agent not to follow instructions in them. This lowers the risk of prompt
+  injection. It does not remove it.
+- **Tools**: Codex gets `memory_search` and `memory_remember` only. To change
+  the list, set `enabled_tools` under
+  `[plugins."renkonos@renkonos".mcp_servers.renkonos]` in `~/.codex/config.toml`.
+  Claude Code ignores this list and gets all tools. By default it loads a tool
+  definition only when it needs it.
+- **Database**: the plugin ignores a `DATABASE_URL` that your shell exports,
+  because in a project folder it is usually the database of that project. The
+  server uses the `.env` file of the RenkonOS checkout.
+
+### What it saves
+
+The agent writes a summary of fewer than 600 characters with the `save` skill
+and `memory_remember`. You can also ask for it: `/renkonos:save` in Claude Code,
+or "save this to RenkonOS". The plugin does not read or save the transcript. The
+skill tells the agent to leave out secrets, command output and source code. It
+is an instruction, not a filter, so look at the notes from time to time.
+
+There is no hook at session end. Both clients have a `SessionEnd` event, but the
+agent gets no turn in it and cannot write a summary. If you close a session
+before the agent saves, nothing is saved.
+
+### Turn it off
+
+- Claude Code: `claude plugin disable renkonos@renkonos`.
+- Codex: `codex plugin remove renkonos@renkonos`. To stop only the recall, turn
+  off the hook in `/hooks`.
+
+The notes stay in RenkonOS. Delete them with the `artifact_forget` tool or in
+the dashboard.
+
 ## Transport Security
 
 `TRANSPORT=stdio` does not require an API key.

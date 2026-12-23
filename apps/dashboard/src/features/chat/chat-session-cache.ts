@@ -5,6 +5,7 @@ import {
   CONVERSATION_LOAD_FAILED,
   chatErrorMessage,
 } from "./chat-error-message";
+import { announceRun, RUN_ACCEPTED } from "./chat-tab-sync";
 
 /**
  * Module-level chat clients keyed by conversation id. Survives route
@@ -79,6 +80,11 @@ export const createChatClient = ({
     persistence: true,
     connection: chatConnection(workspaceId),
     forwardedProps: { workspaceId },
+    // The client's status is no signal for this: a run resumed after an
+    // approval adds to a message that exists, and never reads as `streaming`.
+    onCustomEvent: (name) => {
+      if (name === RUN_ACCEPTED) announceRun(conversationId);
+    },
     onError: (err) => {
       toast.error("Chat error", { description: chatErrorMessage(err) });
     },

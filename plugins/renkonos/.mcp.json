@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "renkonos": {
+      "command": "sh",
+      "args": ["-c", "cd / && unset DATABASE_URL && exec renkonos mcp"],
+      "enabled_tools": ["memory_search", "memory_remember"]
+    }
+  }
+}

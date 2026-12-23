@@ -228,7 +228,7 @@ async function promptOpenRouterSection(
   const completionModel = await promptModelChoice(
     "OpenRouter completion model",
     toModelOptions(models, "completion"),
-    "e.g. anthropic/claude-sonnet-4.5",
+    "e.g. anthropic/claude-sonnet-5.6",
   );
   if (isCancelled(completionModel)) return completionModel;
 
@@ -302,7 +302,7 @@ async function promptOllamaSection(
     const chosen = await promptModelChoice(
       "Ollama completion model",
       toModelOptions(models, "completion"),
-      "e.g. qwen3:8b",
+      "e.g. gemma4:12b",
     );
     if (isCancelled(chosen)) return chosen;
     completionModel = chosen;

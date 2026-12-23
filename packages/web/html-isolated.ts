@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -103,7 +103,7 @@ async function runHtmlExtractIsolated(
   const dir = await mkdtemp(join(tmpdir(), "renkonos-html-"));
   const htmlPath = join(dir, "page.html");
   try {
-    await writeFile(htmlPath, html, "utf8");
+    await Bun.write(htmlPath, html);
     return await spawnHtmlExtract(htmlPath, url, opts);
   } finally {
     await rm(dir, { recursive: true, force: true });

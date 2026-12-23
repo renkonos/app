@@ -21,6 +21,7 @@ trailer<</Root 1 0 R>>
 %%EOF`;
 
 describe("PDF text extraction with compiled DOMMatrix shim", () => {
+  // Starts a Bun child: see the timeout note in ../isolated.spec.ts.
   test("matches native output for positioned multi-page text layers", async () => {
     const bytes = new TextEncoder().encode(POSITIONED_PDF);
 
@@ -50,5 +51,5 @@ describe("PDF text extraction with compiled DOMMatrix shim", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

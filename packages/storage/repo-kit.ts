@@ -88,14 +88,14 @@ export abstract class Repository {
 }
 
 /**
- * HNSW recall guard: pgvector's `ef_search` defaults to 40, silently
- * truncating recall for any candidate limit above that. Callers issue
- * `SET LOCAL hnsw.ef_search = <this>` in the same transaction as their
- * HNSW-backed vector query. Capped at 400 (diminishing returns / latency
- * cost past that); floored at 1 so a bad/zero limit can't produce
- * `SET LOCAL ... = 0` or a negative literal.
+ * `hnsw.ef_search` for a top-k vector search: how many rows the index walk
+ * keeps. Postgres applies every filter (workspace, model, artifact scope)
+ * after the walk, so a low value misses neighbours and can return fewer rows
+ * than the limit. 1000 is the maximum that pgvector accepts. On 20,000 bge-m3
+ * chunks it raises recall@50 from 0.89 to above 0.99 and adds about 6 ms to an
+ * unfiltered search. A filter that matches few rows near the query costs more:
+ * about 80 ms in a table of 58,000 rows.
+ *
+ * Callers issue `SET LOCAL` in the same transaction as the query.
  */
-export const hnswEfSearch = (limit: number): number => {
-  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.trunc(limit) : 1;
-  return Math.min(400, safeLimit * 2);
-};
+export const HNSW_EF_SEARCH = 1000;

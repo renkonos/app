@@ -148,7 +148,7 @@ export function preflightLongmemevalLaunch(
 /** Knobs that become env vars for a spawned `bun run eval:*` child. */
 export type EvalLaunchOptions = {
   suite: EvalSuite;
-  /** Defaults to "ollama" — OpenRouter has no nomic-embed-text. */
+  /** Defaults to "ollama" — OpenRouter has no `bge-m3:latest` tag. */
   embeddingProvider?: EvalLaunchProvider;
   embeddingModel?: string;
   extractionProvider?: EvalLaunchProvider;

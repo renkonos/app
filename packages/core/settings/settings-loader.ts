@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { errAsync, okAsync, type ResultAsync } from "@onrails/result";
@@ -43,15 +43,14 @@ export class SettingsLoader {
   save(settings: Settings): ResultAsync<void, Error> {
     return tryAsync(SettingsSchema.parseAsync(settings))
       .andThen(() => this.#ensureConfigDirAndDefault())
-      .andThen(() =>
-        tryAsync(
-          writeFile(
-            this.#configPath,
-            JSON.stringify(settings, null, 2),
-            "utf-8",
-          ),
-        ),
-      );
+      .andThen(() => this.#writeConfig(settings));
+  }
+
+  /** Overwrites in place, so a 0600 file keeps its mode. */
+  #writeConfig(settings: Settings): ResultAsync<void, Error> {
+    return tryAsync(
+      Bun.write(this.#configPath, JSON.stringify(settings, null, 2)),
+    ).map(() => undefined);
   }
 
   #ensureConfigDirAndDefault(): ResultAsync<void, Error> {
@@ -67,23 +66,18 @@ export class SettingsLoader {
     return tryAsync(
       mkdir(this.#configDir, { recursive: true }).then(() => undefined),
     ).andThen(() =>
-      tryAsync(stat(this.#configPath))
+      tryAsync(Bun.file(this.#configPath).stat())
         .map<void>(() => undefined)
         .recover((error) =>
           isErrnoWithCode(error, "ENOENT")
-            ? tryAsync(
-                writeFile(
-                  this.#configPath,
-                  JSON.stringify(SettingsSchema.parse({}), null, 2),
-                ),
-              )
+            ? this.#writeConfig(SettingsSchema.parse({}))
             : errAsync(error),
         ),
     );
   }
 
   #readFileSafely(): ResultAsync<Record<string, unknown>, Error> {
-    return tryAsync(readFile(this.#configPath, "utf-8"))
+    return tryAsync(Bun.file(this.#configPath).text())
       .andThen((content) => trySync(() => parseJsonObject(content)))
       .recover((error) =>
         isErrnoWithCode(error, "ENOENT") || error instanceof SyntaxError

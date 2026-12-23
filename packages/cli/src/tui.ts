@@ -21,7 +21,6 @@ import {
   longmemevalSubsetRelPath,
   preflightLongmemevalLaunch,
 } from "@renkonos/core";
-import pc from "picocolors";
 import {
   DEFAULT_CHECKOUT,
   type DeployAction,
@@ -50,7 +49,7 @@ import { loadModelCatalog } from "./commands/model-catalog.ts";
 import { hasEvalHarness } from "./commands/stack.ts";
 import { type TestTier, testCommand } from "./commands/test.ts";
 import { traceCommand } from "./commands/trace.ts";
-import { repoRoot } from "./lib.ts";
+import { bold, dim, green, red, repoRoot } from "./lib.ts";
 
 type LongmemevalLaunchKnobs = {
   longmemevalVariant: LongMemEvalVariant;
@@ -207,7 +206,7 @@ const EVAL_PROVIDER_OPTIONS: { value: EvalProvider; label: string }[] = [
 
 const EMBEDDING_DEFAULTS: ProviderModelChoice = {
   provider: "ollama",
-  model: "nomic-embed-text:latest",
+  model: "bge-m3:latest",
 };
 const EXTRACTION_DEFAULTS: ProviderModelChoice = {
   provider: "ollama",
@@ -293,7 +292,7 @@ async function configureEvalProvidersManually(): Promise<
   if (!embedding) return undefined;
   if (embedding.provider === "openrouter") {
     p.log.warn(
-      "OpenRouter has no nomic-embed-text — the vector arm will likely score 0% (renkonos-eval/SKILL.md).",
+      "OpenRouter has no bge-m3:latest; its id there is baai/bge-m3. With an id that it does not serve, the vector arm scores 0% (renkonos-eval/SKILL.md).",
     );
   }
 
@@ -577,8 +576,8 @@ function formatDelta(d: MetricDelta): string {
   const pct = (n: number) => (n * 100).toFixed(1);
   const sign = d.delta >= 0 ? "+" : "";
   const text = `${d.metric.padEnd(10)} ${pct(d.baseline)}%  →  ${pct(d.candidate)}%  (${sign}${pct(d.delta)}pp)`;
-  if (Math.abs(d.delta) < 0.005) return pc.dim(text);
-  return d.delta > 0 ? pc.green(text) : pc.red(text);
+  if (Math.abs(d.delta) < 0.005) return dim(text);
+  return d.delta > 0 ? green(text) : red(text);
 }
 
 function printMismatches(mismatches: string[]): void {
@@ -588,7 +587,7 @@ function printMismatches(mismatches: string[]): void {
 }
 
 function printMetricGroup(title: string, metrics: MetricDelta[]): void {
-  console.log(`\n  ${pc.bold(title)}`);
+  console.log(`\n  ${bold(title)}`);
   for (const d of metrics) console.log(`    ${formatDelta(d)}`);
 }
 

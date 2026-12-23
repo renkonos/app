@@ -13,6 +13,7 @@ import type { Browser } from "puppeteer-core";
 import { BeltSession } from "./belt-session";
 import { buildCdpEndpoint, CDP_MAX_RETRIES, CDP_RETRY_DELAY_MS } from "./cdp";
 import { PuppeteerSession } from "./puppeteer-session";
+import { guardRequests } from "./request-guard";
 import type { BrowserSession } from "./session";
 
 /**
@@ -118,6 +119,11 @@ const openCdp = async (
   const browser = await sidecar(state);
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  if (state.denyPrivate) {
+    await guardRequests(page, (url) =>
+      assertSafeUrl(url).mapErr((error): Error => error),
+    );
+  }
   return new PuppeteerSession(context, page, {
     name,
     navigationTimeoutMs: state.config.navigationTimeoutMs,
@@ -233,8 +239,9 @@ export function createBrowserDriver(settings: Settings): BrowserDriver {
         ? tryAsync(open(state, name))
         : errAsync(new Error("browser driving is disabled on this instance")),
     // The browser is a fetcher like any other: without this a generated
-    // program could walk the host's private network through the page. belt's
-    // `--deny-private` also covers redirects and subresources.
+    // program could walk the host's private network through the page. Redirects
+    // and subresources are covered by belt's `--deny-private`, and by
+    // `guardRequests` on the cdp backend.
     assertNavigable: (url) =>
       assertSafeUrl(url, {
         allowPrivateAddresses: settings.web.allowPrivateFetch,

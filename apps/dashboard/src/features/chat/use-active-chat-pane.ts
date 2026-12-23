@@ -14,11 +14,7 @@ import { randomUuid } from "~/lib/random-uuid";
 import { openApprovals } from "./chat-approval";
 import { isLostRun } from "./chat-error-message";
 import { getChatSession, syncChatSession } from "./chat-session-cache";
-import {
-  CHAT_TAB_CHANNEL,
-  chatTabRunMessage,
-  isRunStartedIn,
-} from "./chat-tab-sync";
+import { CHAT_TAB_CHANNEL, isRunStartedIn } from "./chat-tab-sync";
 import { useActiveChatApproval } from "./use-active-chat-approval";
 import { useActiveChatMessageActions } from "./use-active-chat-message-actions";
 import { useIngestToolToastSync } from "./use-ingest-tool-toast-sync";
@@ -87,12 +83,8 @@ function useInvalidateOnTurnEnd(status: string): void {
   }, [status, router]);
 }
 
-/** Joins a run that another tab starts in this conversation, and tells of ours. */
-function useChatTabSync(
-  client: ChatClient,
-  conversationId: string,
-  status: string,
-): void {
+/** Joins a run that another tab starts in this conversation. */
+function useChatTabSync(client: ChatClient, conversationId: string): void {
   useEffect(() => {
     const channel = new BroadcastChannel(CHAT_TAB_CHANNEL);
     channel.onmessage = ({ data }: MessageEvent) => {
@@ -100,14 +92,6 @@ function useChatTabSync(
     };
     return () => channel.close();
   }, [client, conversationId]);
-
-  useEffect(() => {
-    // `submitted` is too early: the server does not know the run yet.
-    if (status !== "streaming") return;
-    const channel = new BroadcastChannel(CHAT_TAB_CHANNEL);
-    channel.postMessage(chatTabRunMessage(conversationId));
-    channel.close();
-  }, [conversationId, status]);
 }
 
 export function useActiveChatPane({
@@ -137,7 +121,7 @@ export function useActiveChatPane({
   const error = status === "error" ? chat.error : undefined;
 
   useEffect(() => syncChatSession(client), [client]);
-  useChatTabSync(client, conversationId, status);
+  useChatTabSync(client, conversationId);
   useInvalidateOnTurnEnd(status);
   useIngestToolToastSync(messages);
 

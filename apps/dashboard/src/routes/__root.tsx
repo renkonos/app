@@ -18,6 +18,7 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { useEffect } from "react";
 import { ExtractionToastShelf } from "~/components/extraction-toast-shelf";
 import { IngestionToastShelf } from "~/features/web-ingestion/ingestion-toast-shelf";
+import { loadViewer, persistViewer } from "~/lib/viewer";
 import { AppStateProvider } from "~/providers/app-state";
 import { getQueryClient } from "~/providers/query-client";
 import { fetchServerList } from "~/server/response";
@@ -88,6 +89,7 @@ export const Route = createRootRoute({
         settings: toPublicSettings(SettingsSchema.parse({})),
         llmModels: [],
         buildInfo: await getBuildInfo(),
+        viewer: loadViewer(),
       };
     }
     const [workspaces, settings, llmModels, buildInfo] = await Promise.all([
@@ -101,6 +103,7 @@ export const Route = createRootRoute({
       settings: toPublicSettings(settings),
       llmModels,
       buildInfo,
+      viewer: loadViewer(),
     };
   },
   head: () => ({
@@ -161,6 +164,8 @@ type RootDocumentProps = {
 };
 
 function RootDocument({ children }: RootDocumentProps) {
+  useEffect(persistViewer, []);
+
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});

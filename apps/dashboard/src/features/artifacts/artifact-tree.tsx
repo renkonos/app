@@ -13,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, FileText, Folder } from "lucide-react";
 import { useState } from "react";
 import { displayArtifactTypeFor } from "~/lib/code-language";
+import { compareNames } from "~/lib/compare-names";
 import { useAppState } from "~/providers/app-state";
 import type { ArtifactTreeItem } from "~/server/services";
 import { segmentsFor } from "./artifact-tree-path";
@@ -90,7 +91,7 @@ function buildTree(items: ArtifactTreeItem[]): TreeNode[] {
 function sortTree(nodes: TreeNode[]): TreeNode[] {
   const sorted = [...nodes].sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
-    return a.name.localeCompare(b.name);
+    return compareNames(a.name, b.name);
   });
   return sorted.map((node) => {
     if (node.kind === "file") return node;

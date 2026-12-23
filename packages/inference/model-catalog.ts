@@ -2,7 +2,6 @@ import { V } from "@authaz/vorpal-ts/fn";
 import { errAsync, isErr, okAsync, pipe, ResultAsync } from "@onrails/result";
 import {
   createHttpClient,
-  EMBEDDING_DIMENSION,
   type LlmModel,
   type LlmModelUpsertInput,
   type LlmProvider,
@@ -111,11 +110,11 @@ type NameClassification = {
 };
 
 /**
- * Real output dims for embedders whose Ollama tag doesn't encode the size.
- * pgvector is single-dimension, so only models matching EMBEDDING_DIMENSION are
- * actually usable — the dashboard picker filters on this, so an honest per-model
- * dim keeps a wrong-width model (e.g. nomic 768 under a 1024 corpus) from
- * looking selectable. Matched by substring against the tag.
+ * Output dims of common embedders, for when Ollama's /api/show does not report
+ * one. pgvector is single-dimension, so only models matching EMBEDDING_DIMENSION
+ * are actually usable. An embedder in neither place gets `null` (unknown), never
+ * a guess: a guessed 1024 made qwen3-embedding:4b (2560) look compatible.
+ * Matched by substring against the tag.
  */
 const KNOWN_EMBEDDING_DIMS: Record<string, number> = {
   "nomic-embed-text": 768,
@@ -144,7 +143,7 @@ const classifyOllamaModel = (modelId: string): NameClassification =>
   isEmbeddingModelId(modelId)
     ? {
         role: "embedding",
-        embeddingDim: knownEmbeddingDim(modelId) ?? EMBEDDING_DIMENSION,
+        embeddingDim: knownEmbeddingDim(modelId),
         toolCalling: false,
       }
     : { role: "completion", embeddingDim: null, toolCalling: true };
@@ -209,21 +208,21 @@ export function refreshOllamaCatalog(
   });
   return http.json<OllamaTagsResponse>("/api/tags").andThen((response) => {
     const now = new Date();
-    // The tag listing doesn't say whether a model supports tool calling, so
-    // probe /api/show per model (bounded) and read its `capabilities`. Older
-    // Ollama omits the field — fall back to the name-based classification.
+    // The tag listing has neither tool support nor the embedding width, so
+    // probe /api/show per model (bounded). Older Ollama omits the fields —
+    // fall back to the name-based classification.
     return ResultAsync.fromPromise(
       mapWithConcurrency(
         response.models,
         OLLAMA_SHOW_CONCURRENCY,
         async (m) => ({
           model: m,
-          capabilities: await fetchOllamaCapabilities(http, m.name),
+          ...(await fetchOllamaModelFacts(http, m.name)),
         }),
       ),
       toError,
     ).andThen((probed) => {
-      const upserts = probed.map(({ model: m, capabilities }) => {
+      const upserts = probed.map(({ model: m, capabilities, embeddingDim }) => {
         const classification = classifyOllamaModel(m.name);
         const toolCalling = capabilities
           ? capabilities.includes("tools")
@@ -238,7 +237,10 @@ export function refreshOllamaCatalog(
           // because the value depends on the runtime config, not the
           // tag. Leaving null is honest.
           contextLength: null,
-          embeddingDim: classification.embeddingDim,
+          embeddingDim:
+            classification.role === "embedding"
+              ? (embeddingDim ?? classification.embeddingDim)
+              : null,
           toolCalling,
           enabled: true,
           metadata: {
@@ -260,24 +262,45 @@ export function refreshOllamaCatalog(
 /** Max concurrent /api/show probes during an Ollama catalog refresh. */
 const OLLAMA_SHOW_CONCURRENCY = 4;
 
-type OllamaShowResponse = { capabilities?: string[] };
+type OllamaShowResponse = {
+  capabilities?: string[];
+  model_info?: Record<string, unknown>;
+};
+
+type OllamaModelFacts = {
+  capabilities: string[] | null;
+  embeddingDim: number | null;
+};
+
+const embeddingDimOf = ({
+  model_info: info,
+}: OllamaShowResponse): number | null => {
+  const length = info?.[`${info["general.architecture"]}.embedding_length`];
+  return typeof length === "number" ? length : null;
+};
 
 /**
- * Reads a model's `capabilities` from Ollama's /api/show (e.g. "completion",
- * "tools", "embedding"). Returns null — so the caller falls back to name-based
- * classification — when the call fails or the field is absent (older Ollama).
+ * Reads a model's `capabilities` (e.g. "completion", "tools", "embedding") and
+ * embedding width from Ollama's /api/show. A fact is null — so the caller falls
+ * back to name-based classification — when the call fails or the field is
+ * absent (older Ollama).
  */
-async function fetchOllamaCapabilities(
+async function fetchOllamaModelFacts(
   http: ReturnType<typeof createHttpClient>,
   model: string,
-): Promise<string[] | null> {
+): Promise<OllamaModelFacts> {
   const res = await http.json<OllamaShowResponse>("/api/show", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ model }),
   });
-  if (isErr(res)) return null;
-  return Array.isArray(res.value.capabilities) ? res.value.capabilities : null;
+  if (isErr(res)) return { capabilities: null, embeddingDim: null };
+  return {
+    capabilities: Array.isArray(res.value.capabilities)
+      ? res.value.capabilities
+      : null,
+    embeddingDim: embeddingDimOf(res.value),
+  };
 }
 
 /**

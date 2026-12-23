@@ -5,7 +5,7 @@
 RenkonOS gives AI agents durable, inspectable memory over your documents, repositories, and web sources — running locally on PostgreSQL + pgvector with local or remote models, exposed over [MCP](docs/MCP_INTEGRATION.md) and a built-in dashboard.
 
 - **Local-first & private** — your data stays in your own Postgres instance; run fully local with Ollama or bring OpenRouter / other providers.
-- **Beyond flat RAG** — extracts entities, temporal relations, and stance-aware observations with evidence links back to source chunks ([ADR 0006](docs/adr/0006-canonical-memory-engine.md)).
+- **Beyond flat RAG** — extracts entities and temporal relations, with evidence links back to source chunks.
 - **Hybrid retrieval** — fuses lexical BM25, pgvector cosine search, and 2-hop graph expansion via RRF, with optional cross-encoder reranking.
 - **MCP-native** — connect Claude Code, Cursor, Codex, or any MCP client over Streamable HTTP or stdio.
 - **Inspectable proof surface** — built-in dashboard for chat, artifact management, graph exploration, and per-query retrieval traces.

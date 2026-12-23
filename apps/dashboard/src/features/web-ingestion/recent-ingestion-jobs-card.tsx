@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Ban, Clock3, ListTodo, RotateCcw, TriangleAlert } from "lucide-react";
 import { InlineEmpty } from "~/components/inline-empty";
+import { useViewer } from "~/hooks/use-viewer";
 import { absoluteLong, relativeShort } from "~/lib/dates";
 import { formatDuration } from "~/lib/format-duration";
 import {
@@ -152,8 +153,9 @@ type JobRowProps = {
 };
 
 function JobRow({ workspaceId, job, onCancel, canceling }: JobRowProps) {
-  const createdRelative = relativeShort(job.createdAt);
-  const createdAbsolute = absoluteLong(job.createdAt);
+  const viewer = useViewer();
+  const createdRelative = relativeShort(job.createdAt, viewer);
+  const createdAbsolute = absoluteLong(job.createdAt, viewer);
   const host = hostnameOf(job.url);
   const cancelable = job.status === "queued" || job.status === "running";
 

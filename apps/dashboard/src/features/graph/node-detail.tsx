@@ -13,6 +13,7 @@ import {
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
 import { Activity, Crosshair, Rows3, X } from "lucide-react";
+import { useState } from "react";
 import { CopyIdRow } from "~/components/copy-id-row";
 import { useAppState } from "~/providers/app-state";
 import {
@@ -217,17 +218,28 @@ export function NodeDetailPanel({
   );
 }
 
+/**
+ * The last selected node. A close clears the selection at once, but the drawer
+ * must keep its content while it slides out.
+ */
+function useLastNode(node: GraphNode | null): GraphNode | null {
+  const [lastNode, setLastNode] = useState(node);
+  if (node && node !== lastNode) setLastNode(node);
+  return node ?? lastNode;
+}
+
 /** Phone counterpart of `NodeDetailPanel`: swipe down to dismiss. */
 export function NodeDetailDrawer({
   open,
   onOpenChange,
-  selectedNode,
+  selectedNode: currentNode,
   links,
   focusedNodeId,
   onNeighborClick,
   onFocus,
 }: NodeDetailDrawerProps) {
   const { workspaceId } = useAppState();
+  const selectedNode = useLastNode(currentNode);
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
@@ -247,16 +259,18 @@ export function NodeDetailDrawer({
                 Graph detail for {selectedNode.name}
               </DrawerDescription>
               <CopyIdRow id={selectedNode.id} noun="node ID" />
-              <DrawerClose asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Close"
-                  className="absolute top-2 right-3"
-                >
-                  <X aria-hidden />
-                </Button>
+              <DrawerClose
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Close"
+                    className="absolute top-2 right-3"
+                  />
+                }
+              >
+                <X aria-hidden />
               </DrawerClose>
             </DrawerHeader>
 

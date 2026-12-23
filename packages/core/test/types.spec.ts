@@ -1,4 +1,4 @@
-import { expectType, type TypeEqual } from "ts-expect";
+import { expectTypeOf, test } from "bun:test";
 import type { z } from "zod";
 import type {
   Workspace,
@@ -11,13 +11,15 @@ import type {
   WorkspaceUpdateInputSchema,
 } from "../domain/workspace";
 
-expectType<TypeEqual<Workspace, z.infer<typeof WorkspaceSchema>>>(true);
-expectType<
-  TypeEqual<WorkspaceCreateInput, z.infer<typeof WorkspaceCreateInputSchema>>
->(true);
-expectType<
-  TypeEqual<WorkspaceUpdateInput, z.infer<typeof WorkspaceUpdateInputSchema>>
->(true);
-expectType<
-  TypeEqual<WorkspaceIconInput, z.infer<typeof WorkspaceIconInputSchema>>
->(true);
+test("workspace types match their schemas", () => {
+  expectTypeOf<Workspace>().toEqualTypeOf<z.infer<typeof WorkspaceSchema>>();
+  expectTypeOf<WorkspaceCreateInput>().toEqualTypeOf<
+    z.infer<typeof WorkspaceCreateInputSchema>
+  >();
+  expectTypeOf<WorkspaceUpdateInput>().toEqualTypeOf<
+    z.infer<typeof WorkspaceUpdateInputSchema>
+  >();
+  expectTypeOf<WorkspaceIconInput>().toEqualTypeOf<
+    z.infer<typeof WorkspaceIconInputSchema>
+  >();
+});

@@ -60,9 +60,15 @@ const toNormalizedEmbedding = (
   embedding: number[] | string,
 ): number[] | null => (Array.isArray(embedding) ? embedding : null);
 
-/** `think: false` → minimal reasoning ("none" is rejected by mandatory-reasoning models); unset or true keeps the default. */
-export const reasoningOf = (think: boolean | undefined) =>
-  think === false ? { reasoning: { effort: "minimal" as const } } : {};
+/** `think: false` turns reasoning off; unset or true keeps the model's default. */
+export const reasoningOf = (
+  think: boolean | undefined,
+  effort: "none" | "minimal" = "none",
+) => (think === false ? { reasoning: { effort } } : {});
+
+/** OpenRouter answers 400 to effort "none" when a model always reasons. */
+export const isMandatoryReasoningError = (error: Error): boolean =>
+  /reasoning is mandatory/i.test(error.message);
 
 /**
  * Wraps a raw JSON Schema (the `responseFormat` from {@link ChatOptions}) into
@@ -240,57 +246,70 @@ export class OpenRouterProvider implements InferenceProvider {
     options?: ChatOptions,
   ): ResultAsync<ChatResponse, Error> {
     return fromResult(this.#requireCompletion(options?.model)).flatMap(
-      (model) =>
-        tryAsync(
-          this.#client.chat.send(
-            {
-              chatRequest: {
-                messages: toSDKMessages(messages),
-                model,
-                // `stream: false` requests the non-streaming ChatResult shape
-                // at runtime; the SDK's overloads no longer narrow the return
-                // type on this literal, so we guard it below instead.
-                stream: false,
-                tools: toFunctionTools(options?.tools),
-                temperature: options?.temperature,
-                maxCompletionTokens: options?.maxTokens,
-                // Forward structured-output + tool-choice constraints so schema
-                // enforcement happens server-side instead of silently relying on
-                // the salvage parser (#111). Omitted when unset.
-                ...(toOpenRouterResponseFormat(options?.responseFormat)
-                  ? {
-                      responseFormat: toOpenRouterResponseFormat(
-                        options?.responseFormat,
-                      ),
-                    }
-                  : {}),
-                ...(options?.toolChoice
-                  ? { toolChoice: options.toolChoice }
-                  : {}),
-                // Honor `think: false`: reasoning models otherwise spend hidden
-                // reasoning tokens (billed, slow) on structured tasks.
-                ...reasoningOf(options?.think),
+      (model) => {
+        const send = (effort: "none" | "minimal") =>
+          tryAsync(
+            this.#client.chat.send(
+              {
+                chatRequest: {
+                  messages: toSDKMessages(messages),
+                  model,
+                  // `stream: false` requests the non-streaming ChatResult shape
+                  // at runtime; the SDK's overloads no longer narrow the return
+                  // type on this literal, so we guard it below instead.
+                  stream: false,
+                  tools: toFunctionTools(options?.tools),
+                  temperature: options?.temperature,
+                  maxCompletionTokens: options?.maxTokens,
+                  // Forward structured-output + tool-choice constraints so schema
+                  // enforcement happens server-side instead of silently relying on
+                  // the salvage parser (#111). Omitted when unset.
+                  ...(toOpenRouterResponseFormat(options?.responseFormat)
+                    ? {
+                        responseFormat: toOpenRouterResponseFormat(
+                          options?.responseFormat,
+                        ),
+                      }
+                    : {}),
+                  ...(options?.toolChoice
+                    ? { toolChoice: options.toolChoice }
+                    : {}),
+                  // Honor `think: false`: reasoning models otherwise spend hidden
+                  // reasoning tokens (billed, slow) on structured tasks.
+                  ...reasoningOf(options?.think, effort),
+                },
               },
-            },
-            OPENROUTER_REQUEST_OPTIONS,
-          ),
-        ).andThen((response) => {
-          if (!("choices" in response))
-            return err(new Error("Unexpected chat response format"));
-          const message = response.choices[0]?.message;
-          if (!message)
-            return err(new Error("Empty completion returned from OpenRouter"));
+              OPENROUTER_REQUEST_OPTIONS,
+            ),
+          );
+        // "minimal" is only the fallback: it switches reasoning on for models
+        // that have it off by default, and they can spend the whole budget.
+        return send("none")
+          .orElse((error) =>
+            isMandatoryReasoningError(error)
+              ? send("minimal")
+              : errAsync(error),
+          )
+          .andThen((response) => {
+            if (!("choices" in response))
+              return err(new Error("Unexpected chat response format"));
+            const message = response.choices[0]?.message;
+            if (!message)
+              return err(
+                new Error("Empty completion returned from OpenRouter"),
+              );
 
-          const toolCalls = toToolCalls(message.toolCalls);
-          return isErr(toolCalls)
-            ? err(toolCalls.error)
-            : ok({
-                content: textFromContent(message.content),
-                toolCalls: toolCalls.value,
-                usage: toUsage(response.usage),
-                model: response.model,
-              });
-        }),
+            const toolCalls = toToolCalls(message.toolCalls);
+            return isErr(toolCalls)
+              ? err(toolCalls.error)
+              : ok({
+                  content: textFromContent(message.content),
+                  toolCalls: toolCalls.value,
+                  usage: toUsage(response.usage),
+                  model: response.model,
+                });
+          });
+      },
     );
   }
 }

@@ -99,6 +99,7 @@ async function collectTrackedFiles(
     }
     matched += 1;
     if (files.length >= maxFiles) continue;
+    // Not Bun.file: .text() drops a UTF-8 BOM, which changes the content hash.
     const content = await readFile(join(dir, path), "utf-8").catch(() => null);
     if (content !== null) files.push({ path, content });
   }
