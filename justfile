@@ -66,7 +66,7 @@ build-dashboard:
 mcp:
     bun run mcp
 
-# --- Local stack (Dagger = image SoT; compose = runtime; Tilt optional) ---
+# --- Local stack (Dagger = image SoT; compose = runtime) ---
 # Daily loop for dashboard work: `just dev-up` once, then `just dashboard`.
 # Build container images only when running a containerized app or Dagger-built
 # sidecar.
@@ -92,7 +92,7 @@ _ensure-app-image mode="":
         ;;
     esac
 
-# Warn + optional prune when dangling / tilt-tag images pile up.
+# Warn + optional prune when dangling images pile up.
 _check-stale-images:
     bun run scripts/docker-stale-check.ts
 
@@ -216,22 +216,6 @@ stats:
 # Free RAM via compose stop (lite path). e.g. `just stop-svc extraction-sidecar`.
 stop-svc +services:
     docker compose stop {{services}}
-
-# Free RAM: disable Tilt resources w/o editing .env (`just pause extraction-sidecar` ~= 5 GiB back).
-pause +resources:
-    tilt disable {{resources}}
-
-# Re-enable resources paused with `just pause`, e.g. `just resume extraction-sidecar`.
-resume +resources:
-    tilt enable {{resources}}
-
-# Full multi-service control plane (live_update into containers). Optional —
-# prefer `just dev-up` + `just dashboard` for UI work.
-tilt-up:
-    tilt up
-
-tilt-down:
-    tilt down
 
 # --- Production (scripts/prod-deploy.sh wrappers) ---
 # Override per-invocation: `PROD_COMPOSE_FILE=iac/docker-compose.prod.yml just prod-status`.

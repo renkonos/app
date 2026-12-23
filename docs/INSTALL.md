@@ -37,7 +37,7 @@ Then start the stack:
 cp .env.docker.example .env
 # Replace every change-me value (openssl rand -hex 32), then set inference.
 
-export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.4.0   # pin a release
+export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.5.0   # pin a release
 docker compose -f docker-compose.dist.yml up -d
 ```
 
@@ -460,7 +460,7 @@ Settings file precedence: env vars → `$RENKONOS_HOME/settings.json` →
 
 ## Further reading
 
-- [README](../README.md) — development workflow, Tilt, optional profiles
+- [README](../README.md) — development workflow, optional profiles
 - [MCP_INTEGRATION.md](./MCP_INTEGRATION.md) — client-specific configs
 - [INGESTION_WORKER.md](./INGESTION_WORKER.md) — worker runbook
 - [BINARY_DISTRIBUTABLES.md](./BINARY_DISTRIBUTABLES.md) — compile flags and caveats

@@ -10,9 +10,10 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Spinner,
 } from "@renkonos/ui";
 import { useRouter } from "@tanstack/react-router";
-import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type LlmModelDto, switchAgentModel } from "~/server/services";
@@ -106,9 +107,7 @@ export function ActiveModelBadgeModelPicker({
           </Command>
         </PopoverContent>
       </Popover>
-      {isDisabled ? (
-        <Loader2 className="size-3 animate-spin text-muted-foreground" />
-      ) : null}
+      {isDisabled ? <Spinner className="size-3 text-muted-foreground" /> : null}
     </>
   );
 }

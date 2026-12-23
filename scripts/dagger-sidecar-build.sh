@@ -3,9 +3,7 @@
 #
 # $1 = Dagger SidecarName enum member: TTS | STT | RESOLUTION | EXTRACTION
 #
-# Used by:
-#   - Tilt custom_build() — sets $EXPECTED_REF
-#   - `just build-sidecar <name>` — defaults image tag from the enum
+# Used by `just build-sidecar <name>`. $EXPECTED_REF overrides the tag.
 set -euo pipefail
 name="${1:?usage: dagger-sidecar-build.sh TTS|STT|RESOLUTION|EXTRACTION}"
 

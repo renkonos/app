@@ -44,18 +44,6 @@ export async function countDanglingImages(): Promise<number> {
         .filter(Boolean).length;
 }
 
-export async function countTiltTags(): Promise<number> {
-  const result = await $`docker images --format {{.Repository}}:{{.Tag}}`
-    .quiet()
-    .nothrow();
-  return result.exitCode !== 0
-    ? 0
-    : result.stdout
-        .toString()
-        .split("\n")
-        .filter((line) => /:(tilt-|tilt-build-)/.test(line)).length;
-}
-
 /** Parse reclaimable percent from a `docker system df` Images row. */
 export function parseImagesReclaimPercent(dfOutput: string): number {
   const line = dfOutput.split("\n").find((l) => l.startsWith("Images"));
@@ -73,17 +61,14 @@ export async function imagesReclaimPercent(): Promise<number> {
 
 export type StaleImageSignal = {
   dangling: number;
-  tiltTags: number;
   reclaimPercent: number;
 };
 
 export type StaleThresholds = {
-  minTiltTags: number;
   minReclaimPercent: number;
 };
 
 export const DEFAULT_STALE_THRESHOLDS: StaleThresholds = {
-  minTiltTags: 5,
   minReclaimPercent: 50,
 };
 
@@ -95,9 +80,6 @@ export function staleImageReasons(
   const reasons: string[] = [];
   if (signal.dangling > 0) {
     reasons.push(`${signal.dangling} dangling image(s)`);
-  }
-  if (signal.tiltTags >= thresholds.minTiltTags) {
-    reasons.push(`${signal.tiltTags} tilt-* tags`);
   }
   if (signal.reclaimPercent >= thresholds.minReclaimPercent) {
     reasons.push(`images ${signal.reclaimPercent}% reclaimable`);

@@ -216,7 +216,7 @@ workspace), running through the durable `ingestion_jobs` queue.
 - **UI**: TanStack Start + Vite
 - **Sidecars**: Python (uvicorn) for extraction / resolution / voice
 - **Testing**: Bun test (unit + integration + HotPotQA eval harness)
-- **Distribution**: Docker (Tilt for dev, prod compose + GHCR images),
+- **Distribution**: Docker (dev and prod compose + GHCR images),
   standalone binaries via GitHub Releases
 
 ------------------------------------------------------------------------

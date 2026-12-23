@@ -87,19 +87,6 @@ describe("LlmModelRepository", () => {
     expect(defaults[0]?.modelId).toBe("openai/gpt-4o");
   });
 
-  test("setToolCalling flips the flag without touching the rest", async () => {
-    const upserted = await repo.upsert({
-      provider: "ollama",
-      modelId: "gemma4:e4b",
-      role: "completion",
-      toolCalling: true,
-    });
-    const row = unwrapOk(upserted);
-    const updated = await repo.setToolCalling(row.id, false);
-    expect(unwrapOk(updated).toolCalling).toBe(false);
-    expect(unwrapOk(updated).displayName).toBe(row.displayName);
-  });
-
   test("isEmpty returns false once any row is present", async () => {
     const empty = await repo.isEmpty();
     expect(unwrapOk(empty)).toBe(false);

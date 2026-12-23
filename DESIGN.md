@@ -279,7 +279,7 @@ RenkonOS enforces a structured, asymmetrical spatial grid with generous breathin
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ SidebarHeader (h-12) │ AppHeader (h-12, bg-sidebar: Trail | Controls)      │
 ├──────────────────────┼──────────────────────────────────────────────────────┤
-│ AppSidebar           │ Max-w-7xl Main Content Canvas (p-6 lg:p-10)          │
+│ AppActivityBar       │ Max-w-7xl Main Content Canvas (p-6 lg:p-10)          │
 │ (w-64 / 3rem icon    │                                                      │
 │  rail, maple-seal    │ ┌──────────────────────────────────────────────────┐ │
 │  leading edge)       │ │ <PageHeader> Title & Workspace Actions           │ │

@@ -17,13 +17,13 @@ import {
   type Settings,
   tryAsync,
 } from "@renkonos/core";
+import { completeViaChat } from "./complete-via-chat";
 import { applyEmbeddingPrefix } from "./embedding-prefix";
 import { type ModelDefaults, resolveModelDefaults } from "./model-defaults";
 import type {
   ChatMessage,
   ChatOptions,
   ChatResponse,
-  CompletionOptions,
   EmbeddingOptions,
   InferenceProvider,
   TokenUsage,
@@ -233,14 +233,7 @@ export class OpenRouterProvider implements InferenceProvider {
     );
   }
 
-  complete(
-    prompt: string,
-    options?: CompletionOptions,
-  ): ResultAsync<string, Error> {
-    return this.chat([{ role: "user", content: prompt }], options).map(
-      (res) => res.content,
-    );
-  }
+  readonly complete = completeViaChat(this);
 
   chat(
     messages: ChatMessage[],

@@ -1,5 +1,5 @@
-import { Button, cn } from "@renkonos/ui";
-import { Loader2, Mic, Square } from "lucide-react";
+import { Button, cn, Spinner } from "@renkonos/ui";
+import { Mic, Square } from "lucide-react";
 import { ComposerAction } from "../composer/composer-action";
 import { useDictation } from "./use-dictation";
 
@@ -41,7 +41,7 @@ export function MicButton({ onTranscript }: MicButtonProps) {
           className={cn("relative z-10 size-8", recording && "text-red-500")}
         >
           {state === "transcribing" ? (
-            <Loader2 className="size-4 animate-spin" />
+            <Spinner aria-hidden />
           ) : recording ? (
             <Square className="size-4" />
           ) : (

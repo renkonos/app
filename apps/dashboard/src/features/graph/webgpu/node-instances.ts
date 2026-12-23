@@ -6,7 +6,7 @@ import {
   MeshLambertMaterial,
   SphereGeometry,
 } from "three/webgpu";
-import { graphNodeRadius } from "../draw-graph-node-canvas";
+import { graphNodeRadius } from "../graph-node-style";
 import type { GraphSimNode } from "./simulation";
 import { setColorFromCss } from "./theme-colors";
 

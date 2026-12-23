@@ -1,6 +1,6 @@
 /**
  * Content fingerprints for RenkonOS images (working tree, incl. uncommitted).
- * Same input roots Tilt custom_build watches — rebuild only when these change.
+ * Rebuild only when these input roots change.
  *
  * Uses `git hash-object` so stamped labels stay stable across the prior bash
  * implementation.

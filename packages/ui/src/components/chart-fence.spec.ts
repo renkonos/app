@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { parseChartFence } from "./chart-fence";
-import type { ChartSpec } from "./data-chart";
+import type { ChartSpec } from "./chart-spec";
 
 const spec: ChartSpec = {
   type: "line",

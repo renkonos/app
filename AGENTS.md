@@ -56,7 +56,7 @@ Use `bun` for all package management and scripts.
 
 - **Doctor**: `bun run doctor` — check environment health (Docker, Postgres, Ollama)
 - **Install**: `bun install` (uses published `@onrails/*` from npm)
-- **QA**: `bun run qa` — lint + per-package and root typecheck + `check:skills` + `check:server-fns` + `themes:a11y` + `test:unit` (no Postgres/Ollama/Tilt). Runs every gate concurrently via `belt-fanout` (configured in `fanout.json`); add `--compact` for one-line output, `--filter <glob>` to scope to packages, `--since <ref>` for changed packages, `--bail` to stop at the first failure, `--jobs <n>` to change the concurrency cap (defaults to core count). A task that passed before with the same inputs is skipped (`cached <task>`); inputs are its command plus the git-visible files of its package, its workspace deps and the root. Gitignored files (`.env`) and tool versions not pinned in a root file are not inputs, so add `--force` to run every task after changing those. `bun run qa:sequential` is the old `&&` chain, for when `belt-fanout` is unavailable or interleaved output gets in the way.
+- **QA**: `bun run qa` — lint + per-package and root typecheck + `check:skills` + `check:server-fns` + `themes:a11y` + `test:unit` (no Postgres/Ollama). Runs every gate concurrently via `belt-fanout` (configured in `fanout.json`); add `--compact` for one-line output, `--filter <glob>` to scope to packages, `--since <ref>` for changed packages, `--bail` to stop at the first failure, `--jobs <n>` to change the concurrency cap (defaults to core count). A task that passed before with the same inputs is skipped (`cached <task>`); inputs are its command plus the git-visible files of its package, its workspace deps and the root. Gitignored files (`.env`) and tool versions not pinned in a root file are not inputs, so add `--force` to run every task after changing those. `bun run qa:sequential` is the old `&&` chain, for when `belt-fanout` is unavailable or interleaved output gets in the way.
 - **Tests**: `bun run test` / `test:unit` (`*.spec.ts` only), `bun run test:integration` (DB integration, no Ollama; needs Postgres), `bun run test:smoke` (Ollama smoke; slow), `bun run test:e2e` (graph MCP E2E + eval), `bun run test:all`, `bun run test:coverage`
 - **Lint**: `bun run lint` (Biome)
 - **Format**: `bun run format`
@@ -69,7 +69,7 @@ Use `bun` for all package management and scripts.
 **Image builds are Dagger** (`dagger/` module) — type-safe IaC source of truth. Do not treat legacy Dockerfiles or ad-hoc `docker build` as the happy path. Wrappers: `just build-app`, `just build-sidecar <name>`, `scripts/dagger-*-build.sh`, or `bun run scripts/ensure-dev-image.ts`. App-image fingerprint covers `apps/`, `packages/`, `package.json`, `bun.lock`, `dagger/`, `.bun-version` (`scripts/lib/fingerprint.ts`). Compose is runtime-only; Dagger-built images must be prepared before starting containerized apps or sidecars. Shared script helpers live under `scripts/lib/` (barrel: `scripts/lib.ts`).
 
 
-**Daily loop (dashboard / most UI work)** — no Tilt:
+**Daily loop (dashboard / most UI work)**:
 
 - `just dev-up` — Postgres + host Bun migration; no app image required
 - `just infra-up` / `just stack-up` — compatibility aliases for `just dev-up`
@@ -87,9 +87,8 @@ Use `bun` for all package management and scripts.
 dashboard behind the `container-dashboard` profile; use
 `just dashboard-container` for only that container, or
 `docker compose --profile container-dashboard up -d --no-build` for the full
-Compose stack. Tilt still works for live_update across Bun services —
-`just tilt-up` / `tilt up`. Prefer the lite path above when only the dashboard
-matters. Hygiene: `bun run docker:prune` (or `--all`).
+Compose stack. Prefer the lite path above when only the dashboard matters.
+Hygiene: `bun run docker:prune` (or `--all`).
 
 On Linux (Fedora), ensure the Docker daemon is running.
 

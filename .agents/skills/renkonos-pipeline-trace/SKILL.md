@@ -103,7 +103,7 @@ command reports it as `firstFailure`).
   primary diagnostic — most drops show as a `pending`/`failed` status, not a
   crash.
 - **Worker down** is the most common "stuck pending" cause — confirm the
-  ingestion worker / stack is running (`bun cli doctor`, `tilt get uiresource`).
+  ingestion worker / stack is running (`bun cli doctor`, `docker compose ps`).
 
 ## Reusable re-drive scripts
 

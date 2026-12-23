@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Build the shared Bun image via Dagger (type-safe IaC source of truth).
 #
-# Used by:
-#   - Tilt custom_build() — sets $EXPECTED_REF
-#   - `just build-app` / plain shell — defaults to renkonos-app:latest
+# Used by `just build-app`. $EXPECTED_REF overrides the tag.
 #
 # export-image writes straight into the local Docker daemon (no tarball).
 set -euo pipefail

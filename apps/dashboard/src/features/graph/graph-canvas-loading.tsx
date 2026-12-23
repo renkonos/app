@@ -5,7 +5,7 @@ type GraphCanvasLoadingProps = {
 };
 
 /**
- * Full-canvas pending state while the force/WebGPU renderer boots.
+ * Full-canvas pending state while the WebGPU renderer boots.
  * Absolute + opaque so it sits above the canvas and HTML label layer
  * (positioned siblings paint over in-flow content otherwise).
  */

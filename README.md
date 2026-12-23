@@ -105,17 +105,10 @@ In a second terminal, run the ingestion worker when testing queued ingestion:
 bun run ingestion-worker
 ```
 
-### Full containerized stack (Tilt or Compose)
+### Full containerized stack
 
 ```bash
 cp .env.docker.example .env
-tilt up          # live-syncing Bun backends + Tilt UI at http://localhost:10350
-tilt down
-```
-
-Or with plain Docker Compose after building the Dagger app image:
-
-```bash
 just build-app
 docker compose --profile container-dashboard up -d --no-build
 ```

@@ -1,5 +1,5 @@
 import { type Color, SRGBColorSpace } from "three/webgpu";
-import { resolveGraphCanvasColor } from "../draw-graph-node-canvas";
+import { resolveGraphCanvasColor } from "../graph-node-style";
 
 /** sRGB floats in [0,1]. */
 export type Rgb = readonly [number, number, number];

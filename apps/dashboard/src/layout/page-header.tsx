@@ -111,24 +111,3 @@ export const PageHeader = ({
     </>
   );
 };
-
-interface SectionHeaderProps {
-  title: string;
-  description?: string;
-  className?: string;
-}
-
-export const SectionHeader = ({
-  title,
-  description,
-  className,
-}: SectionHeaderProps) => (
-  <div className={cn("flex flex-col gap-1", className)}>
-    <h2 className="font-display text-xl font-medium tracking-tight text-foreground">
-      {title}
-    </h2>
-    {description && (
-      <p className="text-sm text-muted-foreground">{description}</p>
-    )}
-  </div>
-);

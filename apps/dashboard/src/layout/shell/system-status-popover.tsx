@@ -8,6 +8,7 @@ import {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -19,7 +20,6 @@ import {
   GitMerge,
   Globe2,
   LayoutDashboard,
-  Loader2,
   Mic,
   Plug,
   RefreshCw,
@@ -331,7 +331,7 @@ function SystemStatusPanel({ buildSha, status }: SystemStatusPanelProps) {
               }
             >
               {status.isRefreshing ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                <Spinner className="size-3.5" aria-hidden />
               ) : (
                 <RefreshCw className="size-3.5" aria-hidden />
               )}

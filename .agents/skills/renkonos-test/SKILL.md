@@ -73,7 +73,7 @@ and the check-run annotations alike. Two things get you there:
 Tier defaults to `unit`, so bare `bun cli test` is the routine case.
 
 `bun run qa` = lint + typecheck + `check:skills` + `themes:a11y` +
-`test:unit` (the pre-commit gate, no Postgres/Ollama/Tilt) — still the thing
+`test:unit` (the pre-commit gate, no Postgres/Ollama) — still the thing
 to run before a commit, since the CLI covers tests only. Pre-push also runs
 `themes:a11y` alone. `bun cli test all` runs the four
 `bun test` tiers in sequence — **not** the browser tier, which needs a server
@@ -154,8 +154,7 @@ both. A failing check aborts the run with `skippedDeps: true` rather than
 producing red tests that look like a code regression.
 
 - Postgres default: `postgres://postgres:postgres@localhost:5433/postgres`.
-- If down, `just stack-up` (Postgres + migrate) or `just tilt-up` for full
-  stack; start Ollama for smoke. `bun cli doctor` shows what's actually failing.
+- If down, `just stack-up` (Postgres + migrate); start Ollama for smoke. `bun cli doctor` shows what's actually failing.
 - If deps can't be brought up, say so and fall back to `test unit` — do **not**
   report a dep-bound tier as passing when it never ran.
 

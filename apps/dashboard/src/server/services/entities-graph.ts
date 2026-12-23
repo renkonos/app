@@ -28,15 +28,6 @@ const ProfileInputSchema = z.object({
   workspaceId: WorkspaceIdSchema,
 });
 
-const ListRelationsInputSchema = z.object({
-  workspaceId: WorkspaceIdSchema,
-  fromId: z.string().optional(),
-  toId: z.string().optional(),
-  type: z.string().optional(),
-  limit: z.number().optional(),
-  offset: z.number().optional(),
-});
-
 const GetEntityInputSchema = z.object({
   workspaceId: WorkspaceIdSchema,
   entityId: z.string(),
@@ -44,23 +35,12 @@ const GetEntityInputSchema = z.object({
 
 type ListEntitiesInput = z.infer<typeof ListEntitiesInputSchema>;
 type ProfileInput = z.infer<typeof ProfileInputSchema>;
-type ListRelationsInput = z.infer<typeof ListRelationsInputSchema>;
 type GetEntityInput = z.infer<typeof GetEntityInputSchema>;
 
 export type EntityListItem = {
   id: string;
   name: string;
   type: string;
-  createdAt: string;
-};
-
-export type RelationListItem = {
-  id: string;
-  type: string;
-  fromId: string;
-  toId: string;
-  fromName: string;
-  toName: string;
   createdAt: string;
 };
 
@@ -96,44 +76,6 @@ export const listEntityTypes = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<string[]> => {
     const services = await getDashboardServices();
     return unwrapOrThrow(services.entityRepo.listTypes(data.workspaceId));
-  });
-
-export const listRelationTypes = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .validator((data: ProfileInput) => ProfileInputSchema.parse(data))
-  .handler(async ({ data }): Promise<string[]> => {
-    const services = await getDashboardServices();
-    return unwrapOrThrow(services.relationRepo.listTypes(data.workspaceId));
-  });
-
-export const listRelations = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .validator((data: ListRelationsInput) => ListRelationsInputSchema.parse(data))
-  .handler(async ({ data }): Promise<PaginatedResult<RelationListItem>> => {
-    const services = await getDashboardServices();
-    const pagination = normalizePagination(data);
-    const paged = await unwrapOrThrow(
-      services.relationRepo.listPaginated(data.workspaceId, {
-        fromId: data.fromId,
-        toId: data.toId,
-        type: data.type === "all" ? undefined : data.type,
-        limit: pagination.limit,
-        offset: pagination.offset,
-      }),
-    );
-    return createPaginatedResult(
-      paged.items.map((r) => ({
-        id: r.id,
-        type: r.type,
-        fromId: r.fromId,
-        toId: r.toId,
-        fromName: r.fromName,
-        toName: r.toName,
-        createdAt: r.createdAt?.toISOString() ?? "",
-      })),
-      paged.total,
-      pagination,
-    );
   });
 
 export const getEntity = createServerFn({ method: "GET" })

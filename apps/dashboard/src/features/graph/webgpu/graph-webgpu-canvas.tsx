@@ -7,6 +7,7 @@ import {
 } from "react";
 import { GraphCanvasLoading } from "../graph-canvas-loading";
 import { GraphEmptyState } from "../graph-empty-state";
+import { GraphUnavailable } from "../graph-unavailable";
 import type {
   GraphForceGraphData,
   GraphNode,
@@ -26,8 +27,6 @@ type GraphWebgpuCanvasProps = {
   matchedIds: Set<string>;
   onNodeClick: (node: GraphNode) => void;
   onEngineStop: () => void;
-  /** Neither WebGPU nor WebGL2 initialized; parent should swap renderers. */
-  onRendererUnavailable: () => void;
   /** Absent = free-Z 3D. */
   layoutMode?: GraphLayoutMode;
 };
@@ -35,7 +34,6 @@ type GraphWebgpuCanvasProps = {
 type RuntimeCallbacks = {
   onNodeClick: (node: GraphNode) => void;
   onEngineStop: () => void;
-  onRendererUnavailable: () => void;
 };
 
 type RuntimeState =
@@ -87,7 +85,6 @@ function useWebgpuRuntime(
       .catch(() => {
         if (disposed) return;
         setState({ status: "error" });
-        callbacksRef.current.onRendererUnavailable();
       });
 
     return () => {
@@ -158,7 +155,6 @@ export function GraphWebgpuCanvas({
   matchedIds,
   onNodeClick,
   onEngineStop,
-  onRendererUnavailable,
   layoutMode = "free",
 }: GraphWebgpuCanvasProps) {
   const appearanceKey = useDocumentAppearanceKey();
@@ -182,7 +178,6 @@ export function GraphWebgpuCanvas({
     {
       onNodeClick,
       onEngineStop: handleEngineStop,
-      onRendererUnavailable,
     },
     hasNodes,
     layoutMode,
@@ -194,11 +189,14 @@ export function GraphWebgpuCanvas({
     onLayoutReset,
   );
 
-  const showBoot = hasNodes && (state.status === "loading" || !layoutReady);
+  const failed = state.status === "error";
+  const showBoot =
+    hasNodes && !failed && (state.status === "loading" || !layoutReady);
 
   return (
     <div ref={containerRef} className="w-full h-full relative">
       {!hasNodes && <GraphEmptyState />}
+      {failed && <GraphUnavailable />}
       <div ref={mountRef} className="absolute inset-0" />
       <div
         ref={labelLayerRef}

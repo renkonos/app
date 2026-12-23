@@ -17,7 +17,7 @@ import {
 import {
   clearGraphCanvasColorCache,
   graphNodeRadius,
-} from "../draw-graph-node-canvas";
+} from "../graph-node-style";
 import type {
   GraphForceGraphData,
   GraphNode,
@@ -188,9 +188,6 @@ export class GraphWebgpuRuntime {
       zoomOut: () => this.rig.zoomOut(),
       zoomToFit: (ms = 1000, padding = 50) => this.zoomToFit(ms, padding),
       centerOnNode: (node, ms = 1000) => this.centerOnNode(node, ms),
-      // The loop never pauses (particles/damping are perpetual), so
-      // there is nothing to resume; theme repaints call refreshTheme.
-      resumeAnimation: () => {},
     };
   }
 

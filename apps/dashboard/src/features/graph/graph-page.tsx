@@ -4,7 +4,6 @@ import * as React from "react";
 import { useShellPanels, useShellView } from "~/layout/shell/workbench-views";
 import { GraphControlsPanel } from "./graph-controls-panel";
 import { GraphFocusChip } from "./graph-focus-chip";
-import { GraphForceCanvas } from "./graph-force-canvas";
 import { GraphHudControls } from "./graph-hud-controls";
 import { GraphLegend, GraphLegendContent } from "./graph-legend";
 import type {
@@ -13,7 +12,7 @@ import type {
 } from "./graph-search-params";
 import { GraphStatusOverlay } from "./graph-status-overlay";
 import { GraphToolbar } from "./graph-toolbar";
-import { NodeDetailPanel, NodeDetailSheet } from "./node-detail-sheet";
+import { NodeDetailDrawer, NodeDetailPanel } from "./node-detail";
 import type { GraphNode, GraphPayload } from "./types";
 import { useGraphPage } from "./use-graph-page";
 import { GraphWebgpuCanvas } from "./webgpu/graph-webgpu-canvas";
@@ -24,32 +23,7 @@ export type GraphPageProps = {
   updateSearch: GraphUpdateSearchFn;
 };
 
-type GraphCanvasProps = React.ComponentProps<typeof GraphForceCanvas> & {
-  renderer: GraphSearchParams["renderer"];
-  layout: GraphSearchParams["layout"];
-};
-
 type GraphPageModel = ReturnType<typeof useGraphPage>;
-
-/**
- * WebGPU renderer by default (three falls back to WebGL2 on its own);
- * ?renderer=2d opts out, and a failed init swaps to the 2D canvas.
- * Same props, same controller contract, so all HUD/selection chrome
- * is shared. Default force is free-Z 3D with full polar orbit;
- * ?layout=flat pins Z and soft-clamps tilt (honest degree→size).
- */
-function GraphCanvas({ renderer, layout, ...canvasProps }: GraphCanvasProps) {
-  const [webgpuFailed, setWebgpuFailed] = React.useState(false);
-  return renderer === "2d" || webgpuFailed ? (
-    <GraphForceCanvas {...canvasProps} />
-  ) : (
-    <GraphWebgpuCanvas
-      {...canvasProps}
-      layoutMode={layout === "flat" ? "flat" : "free"}
-      onRendererUnavailable={() => setWebgpuFailed(true)}
-    />
-  );
-}
 
 type GraphStageProps = {
   page: GraphPageModel;
@@ -75,7 +49,6 @@ const GraphStage = ({
       isFullscreen={page.isFullscreen}
       showIsolated={page.showIsolated}
       isolatedCount={page.graphDataStable.isolatedCount}
-      showLayoutToggle={search.renderer !== "2d"}
       layoutFlat={page.layoutFlat}
       onZoomIn={page.handleZoomIn}
       onZoomOut={page.handleZoomOut}
@@ -103,9 +76,8 @@ const GraphStage = ({
       onHopsChange={page.setFocusHops}
       onClear={page.handleClearFocus}
     />
-    <GraphCanvas
-      renderer={search.renderer}
-      layout={search.layout}
+    <GraphWebgpuCanvas
+      layoutMode={search.layout === "flat" ? "flat" : "free"}
       graphRef={page.graphRef}
       containerRef={page.containerRef}
       dimensions={page.dimensions}
@@ -119,10 +91,7 @@ const GraphStage = ({
   </div>
 );
 
-function useGraphPrimaryViews(
-  page: GraphPageModel,
-  renderer: GraphSearchParams["renderer"],
-) {
+function useGraphPrimaryViews(page: GraphPageModel) {
   const controlsView = React.useMemo(
     () => ({
       title: "Controls",
@@ -139,7 +108,6 @@ function useGraphPrimaryViews(
           showIsolated={page.showIsolated}
           isolatedCount={page.graphDataStable.isolatedCount}
           onToggleIsolated={page.toggleIsolated}
-          showLayoutToggle={renderer !== "2d"}
           layoutFlat={page.layoutFlat}
           onToggleLayout={page.toggleLayout}
           isFullscreen={page.isFullscreen}
@@ -150,7 +118,7 @@ function useGraphPrimaryViews(
         />
       ),
     }),
-    [page, renderer],
+    [page],
   );
 
   const legendView = React.useMemo(
@@ -176,10 +144,9 @@ function useGraphPrimaryViews(
 
 function useGraphShellViews(
   page: GraphPageModel,
-  renderer: GraphSearchParams["renderer"],
   handleNodeClick: (node: GraphNode) => void,
 ) {
-  useGraphPrimaryViews(page, renderer);
+  useGraphPrimaryViews(page);
 
   const inspectorView = React.useMemo(
     () => ({
@@ -225,7 +192,7 @@ export function GraphPage({
     [selectNode, isMobile, openSecondary],
   );
 
-  useGraphShellViews(page, search.renderer, handleNodeClick);
+  useGraphShellViews(page, handleNodeClick);
 
   return (
     <div className="flex h-full flex-col">
@@ -247,7 +214,7 @@ export function GraphPage({
         onNodeClick={handleNodeClick}
       />
       {isMobile && (
-        <NodeDetailSheet
+        <NodeDetailDrawer
           open={page.isDetailOpen}
           onOpenChange={page.setIsDetailOpen}
           selectedNode={page.selectedNode}

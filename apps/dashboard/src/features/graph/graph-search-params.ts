@@ -6,8 +6,6 @@ export type GraphSearchParams = {
   q?: string;
   focus?: string;
   hops?: number;
-  /** Opt-out to the legacy 2D canvas (?renderer=2d); absent = WebGPU. */
-  renderer?: "2d";
   /**
    * Opt-in to flat 2.5D force + soft-tilt orbit (?layout=flat).
    * Absent = free-Z 3D force + full polar orbit.
@@ -50,7 +48,6 @@ export function parseGraphSearchParams(
         ? search.focus
         : undefined,
     hops: Number.isFinite(hops) ? clampHops(hops) : undefined,
-    renderer: search.renderer === "2d" ? "2d" : undefined,
     layout: search.layout === "flat" ? "flat" : undefined,
     isolated: search.isolated === "show" ? "show" : undefined,
   };

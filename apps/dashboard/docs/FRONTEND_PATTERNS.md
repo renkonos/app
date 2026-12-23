@@ -42,15 +42,15 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 - **Product name:** RenkonOS.
 - **Wordmark (titles / lockups):** Use `BrandWordmark` — Japandi duotone: stem in `text-foreground`, `OS` in `text-muted-foreground`. Not for mono chrome labels or body copy.
 - **Tagline (chrome only):** “Memory console.”
-- **App mark:** `RenkonLogo` — lotus-root cross-section (`renkon-logo.tsx`). Loading states use `RenkonSpinner` (`$animate="loop"`).
+- **App mark:** `RenkonLogo` — lotus-root cross-section (`renkon-logo.tsx`). Page and panel loading states use `RenkonSpinner` (`$animate="loop"`); inline ones (buttons, fields, badges) use `Spinner`, not a hand-made `Loader2`.
 - **Isolation concept:** “Workspace” (not “profile” in user-facing copy). Backend/profile IDs can stay technical; UI labels say “Workspace” and “Switch workspace” where appropriate.
 - **Copy tone:** Short, operational (“Open graph”, “Index summary”, “Recent activity”) — not marketing.
 
 ### 1.5 Layout and chrome
 
 - **Scrollbars:** Custom, theme-aware (see `@renkonos/ui/theme.css`). Thin (`6px`), using `--border` for the thumb (`--muted-foreground` on hover).
-- **Shell chrome datum:** `SidebarHeader` and `AppHeader` share an `h-12` (`3rem`) horizontal hairline across the sidebar seam, and `AppHeader`, `AppSidebar`, and the bottom `StatusBar` (`h-7`) share `--sidebar` ground around the `--background` workspace canvas.
-- **Sidebar & position language:** Expanded rail uses `px-4` and collapsed icon rail is `3rem` (`size-12`), so 16px icons never shift horizontally across collapse/expand. Active nav items carry a flush 3px `--maple-seal` leading edge (`RailMenuButton`) and `aria-current="page"`. `NAV_ITEMS` in `~/layout/shell/nav-items.ts` is the single source of truth shared by `SidebarNav`, `CommandMenu`, and `AppHeader` breadcrumbs.
+- **Shell chrome datum:** `SidebarHeader` and `AppHeader` share an `h-12` (`3rem`) horizontal hairline across the sidebar seam, and `AppHeader`, `AppActivityBar`, and the bottom `StatusBar` (`h-7`) share `--sidebar` ground around the `--background` workspace canvas.
+- **Sidebar & position language:** Expanded rail uses `px-4` and collapsed icon rail is `3rem` (`size-12`), so 16px icons never shift horizontally across collapse/expand. Active nav items carry a flush 3px `--maple-seal` leading edge (`ActivityItem`) and `aria-current="page"`. `NAV_ITEMS` in `~/layout/shell/nav-items.ts` is the single source of truth shared by `AppActivityBar`, `CommandMenu`, and `AppHeader` breadcrumbs.
 - **Workspace & status ownership:** `WorkspaceSwitcher` lives once in `AppHeader` (right cell); route orientation lives in the `AppHeader` breadcrumb trail; runtime service health and build SHA live in the bottom `StatusBar`.
 - **Home page:** Two-column instrument panel — activity feed as the primary column, a narrower rail (index summary → graph → services) beside it, collapsing to a single column in the same order below `xl` (1280px). Index summary and services render as ledger row-lists, not stat tiles.
 

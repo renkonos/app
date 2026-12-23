@@ -14,8 +14,6 @@
   "dependencies": {
     "@astrojs/check": "^0.9.12",
     "@astrojs/react": "^7.1.9",
-    "@onrails/pattern": "catalog:",
-    "@onrails/result": "catalog:",
     "@renkonos/agent-tools": "workspace:*",
     "@renkonos/ui": "workspace:*",
     "@styled-cva/react": "^0.9.1",
@@ -25,8 +23,7 @@
     "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.5",
-    "zod": "catalog:"
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

@@ -1,18 +1,18 @@
 import {
   Badge,
   Button,
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
   MetaLabel,
-  ScrollArea,
   Separator,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { Activity, Crosshair, Rows3 } from "lucide-react";
+import { Activity, Crosshair, Rows3, X } from "lucide-react";
 import { CopyIdRow } from "~/components/copy-id-row";
 import { useAppState } from "~/providers/app-state";
 import {
@@ -27,7 +27,7 @@ type NodeStatProps = {
   value: string | number;
 };
 
-type NodeDetailSheetProps = {
+type NodeDetailDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedNode: GraphNode | null;
@@ -217,7 +217,8 @@ export function NodeDetailPanel({
   );
 }
 
-export function NodeDetailSheet({
+/** Phone counterpart of `NodeDetailPanel`: swipe down to dismiss. */
+export function NodeDetailDrawer({
   open,
   onOpenChange,
   selectedNode,
@@ -225,66 +226,72 @@ export function NodeDetailSheet({
   focusedNodeId,
   onNeighborClick,
   onFocus,
-}: NodeDetailSheetProps) {
+}: NodeDetailDrawerProps) {
   const { workspaceId } = useAppState();
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="w-full gap-0 border-l border-border/50 bg-background/95 backdrop-blur-xl sm:max-w-[540px]"
-      >
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent>
         {selectedNode && (
           <>
-            <SheetHeader className="border-b border-border/50 pr-10">
+            <DrawerHeader className="relative gap-1.5 border-b border-border/50 pr-12 text-left!">
               <Badge
                 variant="outline"
                 className="self-start border-primary/30 font-mono text-[11px] uppercase tracking-widest text-primary"
               >
                 {selectedNode.type || "Entity"}
               </Badge>
-              <SheetTitle className="font-display text-2xl font-semibold tracking-tight wrap-break-word">
+              <DrawerTitle className="font-display text-2xl font-semibold tracking-tight wrap-break-word">
                 {selectedNode.name}
-              </SheetTitle>
-              <SheetDescription className="sr-only">
+              </DrawerTitle>
+              <DrawerDescription className="sr-only">
                 Graph detail for {selectedNode.name}
-              </SheetDescription>
+              </DrawerDescription>
               <CopyIdRow id={selectedNode.id} noun="node ID" />
-            </SheetHeader>
-
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="space-y-6 px-4 py-2">
-                <dl className="grid grid-cols-2 gap-3">
-                  <NodeStat
-                    label="Connections"
-                    value={neighborLinks(selectedNode, links).length}
-                  />
-                  <NodeStat
-                    label="Weight"
-                    value={(selectedNode.val || 1).toFixed(2)}
-                  />
-                </dl>
+              <DrawerClose asChild>
                 <Button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => onFocus(selectedNode.id)}
-                  disabled={focusedNodeId === selectedNode.id}
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close"
+                  className="absolute top-2 right-3"
                 >
-                  <Crosshair className="size-3.5" aria-hidden />
-                  {focusedNodeId === selectedNode.id
-                    ? "Already focused"
-                    : "Focus on this node"}
+                  <X aria-hidden />
                 </Button>
-                <Separator className="bg-border/50" />
-                <ConnectedNodesList
-                  node={selectedNode}
-                  links={links}
-                  onNeighborClick={onNeighborClick}
+              </DrawerClose>
+            </DrawerHeader>
+
+            <div className="min-h-0 space-y-6 overflow-y-auto px-4 py-3">
+              <dl className="grid grid-cols-2 gap-3">
+                <NodeStat
+                  label="Connections"
+                  value={neighborLinks(selectedNode, links).length}
                 />
-              </div>
-            </ScrollArea>
-            <SheetFooter className="border-t border-border/50">
+                <NodeStat
+                  label="Weight"
+                  value={(selectedNode.val || 1).toFixed(2)}
+                />
+              </dl>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => onFocus(selectedNode.id)}
+                disabled={focusedNodeId === selectedNode.id}
+              >
+                <Crosshair className="size-3.5" aria-hidden />
+                {focusedNodeId === selectedNode.id
+                  ? "Already focused"
+                  : "Focus on this node"}
+              </Button>
+              <Separator className="bg-border/50" />
+              <ConnectedNodesList
+                node={selectedNode}
+                links={links}
+                onNeighborClick={onNeighborClick}
+              />
+            </div>
+            <DrawerFooter className="border-t border-border/50">
               <Button
                 type="button"
                 variant="default"
@@ -300,10 +307,10 @@ export function NodeDetailSheet({
                 <Rows3 className="size-3.5" aria-hidden />
                 Open entity record
               </Button>
-            </SheetFooter>
+            </DrawerFooter>
           </>
         )}
-      </SheetContent>
-    </Sheet>
+      </DrawerContent>
+    </Drawer>
   );
 }

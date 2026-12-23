@@ -10,11 +10,11 @@ import {
 } from "@onrails/result";
 import { type Settings, tryAsync, withTimeoutSignal } from "@renkonos/core";
 import { z } from "zod";
+import { completeViaChat } from "./complete-via-chat";
 import type {
   ChatMessage,
   ChatOptions,
   ChatResponse,
-  CompletionOptions,
   EmbeddingOptions,
   InferenceProvider,
 } from "./provider";
@@ -384,14 +384,7 @@ export class ClaudeCliProvider implements InferenceProvider {
     return errAsync(unsupported(NO_EMBEDDINGS));
   }
 
-  complete(
-    prompt: string,
-    options?: CompletionOptions,
-  ): ResultAsync<string, Error> {
-    return this.chat([{ role: "user", content: prompt }], options).map(
-      (res) => res.content,
-    );
-  }
+  readonly complete = completeViaChat(this);
 
   /**
    * temperature, maxTokens and seed have no CLI flag and are ignored;

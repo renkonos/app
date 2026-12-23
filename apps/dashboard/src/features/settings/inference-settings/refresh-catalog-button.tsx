@@ -1,7 +1,7 @@
-import { Button } from "@renkonos/ui";
+import { Button, Spinner } from "@renkonos/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { LLM_PROVIDER_STATUS_QUERY_KEY } from "~/lib/llm-provider-status-query";
@@ -42,7 +42,7 @@ export function RefreshCatalogButton() {
       className={SETTINGS_LABEL_CLASS}
     >
       {pending ? (
-        <Loader2 className="mr-2 size-3 animate-spin" aria-hidden />
+        <Spinner className="mr-2 size-3" aria-hidden />
       ) : (
         <RefreshCw className="mr-2 size-3" aria-hidden />
       )}

@@ -52,7 +52,6 @@ dagger/
 Full development image: shared Bun base + all source + devDependencies.
 
 Used by:
-- Tilt via `scripts/dagger-dev-build.sh`
 - `just build-app` for local containerized development
 
 **Build stages:**
@@ -168,7 +167,7 @@ See `.github/workflows/build-with-dagger.yml`:
 
 ### Local builds (Dagger SoT)
 
-Preferred wrappers — same scripts Tilt uses:
+Preferred wrappers:
 
 ```bash
 just build-app                          # → renkonos-app:latest
@@ -176,17 +175,7 @@ just build-sidecar tts                  # → renkonos-tts-sidecar:latest
 ./scripts/dagger-dev-build.sh           # EXPECTED_REF overrides tag
 ```
 
-Daily dashboard loop without Tilt: `just dev-up` then `just dashboard`.
-
-### With Tilt
-
-Tilt `custom_build()` still calls the same scripts (sets `$EXPECTED_REF`):
-
-```bash
-# Tiltfile calls:
-dagger call -m ./dagger dev-image --source=. export-image --name="$EXPECTED_REF"
-dagger call -m ./dagger sidecar-image --source=. --name=TTS export-image --name="$EXPECTED_REF"
-```
+Daily dashboard loop: `just dev-up` then `just dashboard`.
 
 ---
 
@@ -357,6 +346,6 @@ curl -H "Authorization: Bearer $HF_TOKEN" https://huggingface.co/api/user
 ## Related Files
 
 - `docker-compose.yml` / `iac/docker-compose.prod*.yml` — runtime-only Compose definitions
-- `scripts/dagger-dev-build.sh` — Tilt integration
-- `scripts/dagger-sidecar-build.sh` — Tilt sidecar integration
+- `scripts/dagger-dev-build.sh` — used by `just build-app`
+- `scripts/dagger-sidecar-build.sh` — used by `just build-sidecar`
 - `.github/workflows/build-with-dagger.yml` — CI/CD

@@ -1,5 +1,6 @@
 import {
   Button,
+  ButtonGroup,
   Input,
   MetaLabel,
   SegmentedControl,
@@ -40,26 +41,28 @@ const CameraControls = ({
   <div className="flex flex-col gap-1.5 border-t border-border/50 pt-3">
     <MetaLabel as="span">Camera</MetaLabel>
     <div className="grid grid-cols-2 gap-1.5">
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={onZoomIn}
-        className="gap-1.5"
-      >
-        <ZoomIn className="size-3.5" aria-hidden />
-        Zoom in
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={onZoomOut}
-        className="gap-1.5"
-      >
-        <ZoomOut className="size-3.5" aria-hidden />
-        Zoom out
-      </Button>
+      <ButtonGroup aria-label="Zoom" className="col-span-2 w-full">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={onZoomIn}
+          className="flex-1 gap-1.5"
+        >
+          <ZoomIn className="size-3.5" aria-hidden />
+          Zoom in
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={onZoomOut}
+          className="flex-1 gap-1.5"
+        >
+          <ZoomOut className="size-3.5" aria-hidden />
+          Zoom out
+        </Button>
+      </ButtonGroup>
       <Button
         type="button"
         variant="outline"
@@ -99,7 +102,6 @@ type GraphControlsPanelProps = CameraControlsProps & {
   readonly showIsolated: boolean;
   readonly isolatedCount: number;
   readonly onToggleIsolated: () => void;
-  readonly showLayoutToggle: boolean;
   readonly layoutFlat: boolean;
   readonly onToggleLayout: () => void;
 };
@@ -115,7 +117,6 @@ export function GraphControlsPanel({
   showIsolated,
   isolatedCount,
   onToggleIsolated,
-  showLayoutToggle,
   layoutFlat,
   onToggleLayout,
   ...camera
@@ -181,21 +182,19 @@ export function GraphControlsPanel({
           />
         </div>
 
-        {showLayoutToggle && (
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <label
-              htmlFor="graph-toggle-flat"
-              className="cursor-pointer text-muted-foreground"
-            >
-              Flat 2D layout
-            </label>
-            <Switch
-              id="graph-toggle-flat"
-              checked={layoutFlat}
-              onCheckedChange={onToggleLayout}
-            />
-          </div>
-        )}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <label
+            htmlFor="graph-toggle-flat"
+            className="cursor-pointer text-muted-foreground"
+          >
+            Flat 2D layout
+          </label>
+          <Switch
+            id="graph-toggle-flat"
+            checked={layoutFlat}
+            onCheckedChange={onToggleLayout}
+          />
+        </div>
       </div>
 
       <CameraControls {...camera} />

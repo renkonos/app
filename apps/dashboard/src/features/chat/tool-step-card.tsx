@@ -1,5 +1,5 @@
 import { match } from "@onrails/pattern";
-import { Badge, Button, cn } from "@renkonos/ui";
+import { Badge, Button, cn, Spinner } from "@renkonos/ui";
 import {
   AlertCircle,
   Archive,
@@ -8,7 +8,6 @@ import {
   ChevronRight,
   CircleSlash,
   Hammer,
-  Loader2,
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -178,7 +177,7 @@ export function ToolStepCard({
 function ToolStateBadge({ state }: ToolStateBadgeProps) {
   const runningBadge = () => (
     <Badge variant="outline" className="gap-1 font-mono text-[10px]">
-      <Loader2 className="size-3 animate-spin" />
+      <Spinner className="size-3" aria-hidden />
       <span className="shimmer text-muted-foreground">running</span>
     </Badge>
   );

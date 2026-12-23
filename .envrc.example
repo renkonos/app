@@ -1,6 +1,5 @@
-# Copy to .envrc (git-ignored) to opt into the optional ML sidecars for both
-# `tilt up` and `docker compose`. direnv exports it to the shell env, which
-# both Tilt's os.getenv and compose read. Needs direnv (`brew install direnv`
-# + shell hook) or `source .envrc`. The sidecars are heavy — extraction peaks
+# Copy to .envrc (git-ignored) to opt into the optional ML sidecars for
+# `docker compose`. direnv exports it to the shell env, which compose reads.
+# Needs direnv (`brew install direnv` + shell hook) or `source .envrc`. The sidecars are heavy — extraction peaks
 # ~4GB — so this is off by default.
 export COMPOSE_PROFILES=extraction,resolution

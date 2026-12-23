@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getDocumentAppearanceKey } from "./draw-graph-node-canvas";
+import { getDocumentAppearanceKey } from "./graph-node-style";
 
 /**
  * Tracks live `data-theme` + `.dark` on `<html>`. Color mode mutates

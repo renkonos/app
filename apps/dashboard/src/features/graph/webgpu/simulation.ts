@@ -1,4 +1,4 @@
-import { graphNodeRadius } from "../draw-graph-node-canvas";
+import { graphNodeRadius } from "../graph-node-style";
 import {
   type GraphLink,
   type GraphLinkEndpoint,
@@ -17,7 +17,7 @@ import type {
 
 /**
  * Simulation coordinates live on the shared decorated node objects
- * (same contract as react-force-graph), so positions survive
+ * (d3-force's own contract), so positions survive
  * search/focus subsetting upstream.
  */
 export type GraphSimNode = GraphNode & {

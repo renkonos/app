@@ -36,24 +36,17 @@ Containers      5         5         13.94MB   0B (0%)
 
 describe("staleImageReasons", () => {
   it("is empty when clean", () => {
-    expect(
-      staleImageReasons({ dangling: 0, tiltTags: 0, reclaimPercent: 0 }),
-    ).toEqual([]);
+    expect(staleImageReasons({ dangling: 0, reclaimPercent: 0 })).toEqual([]);
   });
 
-  it("flags dangling, tilt spam, and high reclaim", () => {
-    expect(
-      staleImageReasons({ dangling: 2, tiltTags: 8, reclaimPercent: 70 }),
-    ).toEqual([
+  it("flags dangling images and high reclaim", () => {
+    expect(staleImageReasons({ dangling: 2, reclaimPercent: 70 })).toEqual([
       "2 dangling image(s)",
-      "8 tilt-* tags",
       "images 70% reclaimable",
     ]);
   });
 
-  it("ignores tilt tags below threshold", () => {
-    expect(
-      staleImageReasons({ dangling: 0, tiltTags: 4, reclaimPercent: 10 }),
-    ).toEqual([]);
+  it("ignores reclaim below the threshold", () => {
+    expect(staleImageReasons({ dangling: 0, reclaimPercent: 10 })).toEqual([]);
   });
 });

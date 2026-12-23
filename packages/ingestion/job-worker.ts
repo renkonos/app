@@ -297,10 +297,6 @@ export class IngestionJobWorker {
     this.#extractZip = options.extractZip ?? extractZip;
   }
 
-  getId(): string {
-    return this.#workerId;
-  }
-
   async run(signal?: AbortSignal): Promise<void> {
     logger.info(
       {
