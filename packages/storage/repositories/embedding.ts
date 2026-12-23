@@ -8,7 +8,7 @@ import {
 } from "@renkonos/core";
 import { and, sql as drizzleSql, eq, inArray, notInArray } from "drizzle-orm";
 import {
-  hnswEfSearch,
+  HNSW_EF_SEARCH,
   parseRows,
   Repository,
   withValidated,
@@ -90,6 +90,21 @@ const corpusModelsCache = createCorpusModelsCache();
  */
 export const invalidateCorpusModels = (workspaceId?: string): void =>
   corpusModelsCache.invalidate(workspaceId);
+
+/**
+ * Lets an index scan go on when the filters remove too many rows. pgvector 1.0
+ * does this by default and 0.8 does not. Older versions reject the setting and
+ * abort the transaction, so it is guarded by version. The relaxed mode is safe
+ * because `searchSimilar` sorts its candidates again. The scan stops after about
+ * 20,000 rows (`hnsw.max_scan_tuples`), so a rare scope can still return fewer
+ * rows than the limit.
+ */
+const ENABLE_ITERATIVE_SCAN = drizzleSql`
+  SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)
+  FROM pg_extension
+  WHERE extname = 'vector'
+    AND string_to_array(substring(extversion from '^[0-9]+[.][0-9]+'), '.')::int[] >= ARRAY[0, 8]
+`;
 
 const invalidateWorkspacesOf = (written: readonly Embedding[]): void => {
   for (const workspaceId of new Set(written.map((e) => e.workspaceId))) {
@@ -240,9 +255,8 @@ export class EmbeddingRepository extends Repository {
       : drizzleSql``;
     const scopeFilter = artifactScopeSql(scope);
 
-    // pgvector distance operator <=> is for cosine distance. ef_search must
-    // be raised in the same transaction as the query — default 40 silently
-    // truncates recall once `limit` exceeds it. DISTINCT ON collapses a
+    // pgvector distance operator <=> is for cosine distance. The scan settings
+    // must be set in the same transaction as the query. DISTINCT ON collapses a
     // chunk with >1 embedding (mid-re-embed backfill window) to its nearest
     // row before the outer LIMIT, so it can't occupy multiple result ranks;
     // the `model` predicate already excludes the stale-model row in the
@@ -250,8 +264,9 @@ export class EmbeddingRepository extends Repository {
     return tryAsync(
       this.db.transaction(async (tx) => {
         await tx.execute(
-          drizzleSql.raw(`SET LOCAL hnsw.ef_search = ${hnswEfSearch(limit)}`),
+          drizzleSql.raw(`SET LOCAL hnsw.ef_search = ${HNSW_EF_SEARCH}`),
         );
+        await tx.execute(ENABLE_ITERATIVE_SCAN);
         return tx.execute(drizzleSql`
           WITH candidates AS (
             SELECT ${embeddings.chunkId} AS chunk_id,

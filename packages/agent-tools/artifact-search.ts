@@ -6,7 +6,9 @@ import type { AgentToolServices, ToolCtx } from "./types";
 import { defineTool } from "./types";
 
 export const artifactSearchDescription =
-  "Search for relevant knowledge using semantic vector similarity";
+  "Search for relevant knowledge using semantic vector similarity. Each hit " +
+  "has `occurredAt` (when its content is about, or null) and `createdAt` " +
+  "(when it was recorded); when hits disagree, use them to find the newer fact.";
 
 export const artifactSearchInput = z.object({
   query: z.string().describe("Natural language query"),
@@ -63,6 +65,10 @@ export const artifactSearchOutput = z.object({
       artifactId: z.uuid(),
       artifactTitle: z.string(),
       artifactType: z.string(),
+      /** When the artifact was recorded. */
+      createdAt: z.string(),
+      /** When its content is about; null when ingest found no date for it. */
+      occurredAt: z.string().nullable(),
       chunkId: z.uuid(),
       chunkIndex: z.number().int().nonnegative(),
       content: z.string(),
@@ -93,6 +99,7 @@ export const artifactSearchOutput = z.object({
       ),
       relations: z.array(
         z.object({
+          relationId: z.uuid(),
           fromId: z.uuid(),
           toId: z.uuid(),
           type: z.string(),
@@ -116,6 +123,8 @@ export const toHit = (r: SearchResult): ArtifactSearchHit => ({
   artifactId: r.artifact.id,
   artifactTitle: r.artifact.title,
   artifactType: r.artifact.type,
+  createdAt: r.artifact.createdAt.toISOString(),
+  occurredAt: r.artifact.occurredAt?.toISOString() ?? null,
   chunkId: r.chunk.id,
   chunkIndex: r.chunk.index,
   content: r.chunk.content,
@@ -137,6 +146,7 @@ export const toGraphContext = (
     type: e.type,
   })),
   relations: graphContext.relations.map((rel) => ({
+    relationId: rel.id,
     fromId: rel.fromId,
     toId: rel.toId,
     type: rel.type,

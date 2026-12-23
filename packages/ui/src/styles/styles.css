@@ -3,5 +3,5 @@
  * Alias kept for existing imports — same stack as preset.css.
  */
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./shadcn.css";
 @import "./theme.css";

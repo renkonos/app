@@ -63,7 +63,9 @@ const viewStates = (client: ChatClient): string[] =>
     .getMessages()
     .flatMap((message) =>
       message.parts.flatMap((part) =>
-        part.type === "tool-call" ? [toolCallView(message, part).state] : [],
+        part.type === "tool-call"
+          ? [toolCallView(message, part, false).state]
+          : [],
       ),
     );
 

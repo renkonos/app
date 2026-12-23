@@ -141,6 +141,7 @@ export type GraphContextEntity = {
 
 /** A relation among the expanded entities (both endpoints in the context set). */
 export type GraphContextRelation = {
+  id: string;
   fromId: string;
   toId: string;
   type: string;
@@ -1129,6 +1130,7 @@ export class SearchService {
         .sort((a, b) => b.weight * b.confidence - a.weight * a.confidence)
         .slice(0, GRAPH_CONTEXT_RELATION_LIMIT)
         .map((r) => ({
+          id: r.id,
           fromId: r.fromId,
           toId: r.toId,
           type: r.type,

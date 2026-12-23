@@ -10,7 +10,7 @@ const viewOf = (dto: MessageDto) => {
   const message = dtoToUIMessage(dto);
   const call = message?.parts.find((part) => part.type === "tool-call");
   return message && call?.type === "tool-call"
-    ? toolCallView(message, call)
+    ? toolCallView(message, call, false)
     : undefined;
 };
 

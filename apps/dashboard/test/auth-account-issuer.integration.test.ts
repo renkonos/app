@@ -1,9 +1,13 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { isErr } from "@onrails/result";
+import { SettingsSchema } from "@renkonos/core";
 import {
   authAccounts,
   authSessions,
   authUsers,
   authVerifications,
+  initializeStorage,
+  setupDatabase,
 } from "@renkonos/storage";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -46,9 +50,14 @@ const buildAuth = () =>
 const uniqueEmail = () =>
   `issuer-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
 
-// Runs against the already-migrated dev database rather than provisioning a
-// throwaway one: the assertions are about schema shape and library behaviour,
-// and every row created is namespaced by a unique email.
+// Migrates but does not clean: this file can run against the dev database, and
+// every row created is namespaced by a unique email. `setupTestDatabase()` would
+// wipe the workspaces there.
+beforeAll(async () => {
+  initializeStorage(SettingsSchema.parse({}));
+  const ready = await setupDatabase();
+  if (isErr(ready)) throw ready.error;
+});
 afterAll(() => client.close());
 
 describe("auth_accounts credential auth", () => {

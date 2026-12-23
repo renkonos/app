@@ -1,3 +1,4 @@
+import { compareNames } from "~/lib/compare-names";
 import type { LlmModelDto } from "~/server/services";
 
 export type EvalProvider = "ollama" | "openrouter";
@@ -19,4 +20,4 @@ export const evalModelsFor = (
         (provider === undefined || m.provider === provider) &&
         (m.role === role || m.role === "both"),
     )
-    .sort((a, b) => a.modelId.localeCompare(b.modelId));
+    .sort((a, b) => compareNames(a.modelId, b.modelId));

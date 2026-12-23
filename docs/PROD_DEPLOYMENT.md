@@ -187,10 +187,10 @@ sudo -u renkonos ./scripts/prod-deploy.sh build-sidecars
 
 # Pre-pull Ollama model (first run can be slow)
 # This runs a one-off pull; model stays in renkonos-ollama volume
-sudo -u renkonos docker compose -f iac/docker-compose.prod-gpu.yml run --rm ollama ollama pull mistral:7b-instruct
+sudo -u renkonos docker compose -f iac/docker-compose.prod-gpu.yml run --rm ollama ollama pull gemma4:12b
 
 # Or with any model you prefer:
-# sudo docker compose ... run --rm ollama ollama pull llama2:13b
+# sudo docker compose ... run --rm ollama ollama pull gemma4:31b-it-qat
 ```
 
 ### 2.3 Verify with Dry Run
@@ -542,7 +542,7 @@ docker run --rm --runtime=nvidia nvidia/cuda:12.3.1-base-ubuntu22.04 nvidia-smi
 docker compose logs ollama | grep -i "gpu\|cuda"
 
 # Manually test
-docker compose ... run --rm --runtime=nvidia ollama ollama run mistral
+docker compose ... run --rm --runtime=nvidia ollama ollama run gemma4:12b
 ```
 
 ### Database Corruption (PostgreSQL)
@@ -565,7 +565,7 @@ nvidia-smi
 curl http://localhost:11434/api/tags
 
 # Pre-warm with a request
-curl -X POST http://localhost:11434/api/generate -d '{"model":"mistral:7b-instruct","prompt":"test"}'
+curl -X POST http://localhost:11434/api/generate -d '{"model":"gemma4:12b","prompt":"test"}'
 
 # Increase OLLAMA_KEEP_ALIVE
 ```

@@ -23,17 +23,18 @@ jobs:
   check:
     runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
-      - uses: useblacksmith/checkout@v1
-      - uses: oven-sh/setup-bun@v2
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - name: install belt-fanout
         env:
-          BELT_VERSION: fanout-v0.11.0
+          BELT_VERSION: fanout-v0.12.0
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The commit is the one BELT_VERSION tags. Change both together.
         run: |
-          curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/main/install.sh | sh -s -- fanout
+          curl -fsSL https://raw.githubusercontent.com/alanrsoares/belt/40e3edc7571475a831a56402e1a7ad8a3e07591b/install.sh | sh -s -- fanout
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # lint + typecheck + check:skills + themes:a11y + unit tests.
       # Unit tests need no Postgres — DB-backed specs are *.integration.test.ts
@@ -45,11 +46,13 @@ jobs:
       # resolves the client module graph.
       - name: dashboard production build
         run: bun run --filter @renkonos/dashboard build
+      # Otherwise the site is first built when a release deploys it.
+      - name: www production build
+        run: bun run --filter @renkonos/www build
 
-  # DB-backed regression tests against a real Postgres+pgvector. The serviceless
-  # `check` job excludes *.integration.test.ts, so these guard the storage /
-  # ingestion persistence paths (e.g. chunk status marks) that unit tests can't.
-  # Scoped to storage + ingestion: no Ollama needed (inference is mocked).
+  # Every *.integration.test.ts against a real Postgres+pgvector. The serviceless
+  # `check` job excludes them. No Ollama needed: inference is mocked. The belt
+  # browser test skips itself, because the runner has no belt-webdriver.
   integration:
     needs: [check, changes]
     if: needs.changes.outputs.ts == 'true'
@@ -70,19 +73,15 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       RENKONOS_TEST_POLL_MS: "50"
     steps:
-      - uses: useblacksmith/checkout@v1
-      - uses: oven-sh/setup-bun@v2
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       # setupTestDatabase() migrates + creates the pgvector extension on first
       # use, so no separate migrate step is needed.
       - name: DB-backed regression tests
-        run: |
-          bun test packages/storage packages/ingestion \
-            --path-ignore-patterns='**/*.spec.ts' \
-            --path-ignore-patterns='**/*.smoke.test.ts' \
-            --path-ignore-patterns='**/*.e2e.test.ts'
+        run: bun run test:integration
       # The release job is otherwise the first to compile these, and AOT is
       # experimental. After the tests, which migrate the database.
       - name: Release binaries work
@@ -109,7 +108,7 @@ jobs:
       images: ${{ steps.filter.outputs.images }}
       ts: ${{ steps.filter.outputs.ts }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           fetch-depth: 0
       - id: filter
@@ -192,7 +191,7 @@ jobs:
               args: "prod-image --source=. --git-sha=${{ github.sha }}",
             }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The torch-based sidecars are multi-GB, and `export --path=` writes a
       # second full copy as a tarball while the Dagger engine still holds the
@@ -221,7 +220,7 @@ jobs:
       # would be the container's own /tmp, invisible to a container-based action
       # started on the host daemon.
       - name: build ${{ matrix.target.label }}
-        uses: dagger/dagger-for-github@v8.4.1
+        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: "0.21.7"
           verb: call
@@ -242,7 +241,7 @@ jobs:
       # image, not code we ship or can patch here.
       # TODO(ops): flip the dev leg to blocking once the base image bumps.
       - name: scan ${{ matrix.target.label }} (trivy)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: ${{ matrix.target.slug == 'dev-image' }}
         with:
           version: v0.77.0
@@ -266,7 +265,7 @@ jobs:
 
       - name: upload trivy SARIF (${{ matrix.target.label }})
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-${{ matrix.target.slug }}-sarif
           path: trivy-${{ matrix.target.slug }}.sarif

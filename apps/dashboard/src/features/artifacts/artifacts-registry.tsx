@@ -13,6 +13,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { Clock, Database, FileText, Plus } from "lucide-react";
 import { PaginatedPanel } from "~/components/paginated-panel";
+import { useViewer } from "~/hooks/use-viewer";
 import { displayArtifactTypeFor } from "~/lib/code-language";
 import { formatBytes } from "~/lib/format-bytes";
 import { formatPageRange, pageRange } from "~/lib/format-page-range";
@@ -36,6 +37,7 @@ type ArtifactRegistryRowProps = {
 
 const ArtifactRegistryRow = ({ artifact }: ArtifactRegistryRowProps) => {
   const { workspaceId } = useAppState();
+  const viewer = useViewer();
   return (
     <Link
       from="/w/$workspaceId/artifacts"
@@ -78,10 +80,12 @@ const ArtifactRegistryRow = ({ artifact }: ArtifactRegistryRowProps) => {
               <time
                 className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground"
                 dateTime={artifact.createdAt}
+                suppressHydrationWarning
               >
                 <Clock className="size-3" aria-hidden />
-                {new Intl.DateTimeFormat(undefined, {
+                {new Intl.DateTimeFormat(viewer.locale, {
                   dateStyle: "medium",
+                  timeZone: viewer.timeZone,
                 }).format(new Date(artifact.createdAt))}
               </time>
             )}

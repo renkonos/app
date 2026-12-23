@@ -29,10 +29,7 @@ export function embeddingModelLabel(inference: Inference): string {
 export function embeddingModelPlaceholder(inference: Inference): string {
   const provider = resolveEmbeddingProvider(inference);
   return match(provider)
-    .with(
-      "ollama",
-      () => inference?.ollama?.embeddingModel ?? "nomic-embed-text:latest",
-    )
+    .with("ollama", () => inference?.ollama?.embeddingModel ?? "bge-m3:latest")
     .with(
       "openrouter",
       () => inference?.openrouter?.embeddingModel ?? "text-embedding-3-small",

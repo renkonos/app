@@ -2,8 +2,8 @@
  * Content fingerprints for RenkonOS images (working tree, incl. uncommitted).
  * Rebuild only when these input roots change.
  *
- * Uses `git hash-object` so stamped labels stay stable across the prior bash
- * implementation.
+ * Hashes files as git blobs so stamped labels stay stable across the prior
+ * bash and `git hash-object` implementations.
  */
 
 import { statSync } from "node:fs";
@@ -39,33 +39,19 @@ export function pathsForFingerprint(
   ];
 }
 
-async function gitHashObject(payload: string | Uint8Array): Promise<string> {
-  const proc = Bun.spawn(["git", "hash-object", "--stdin"], {
-    cwd: repoRoot,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  proc.stdin.write(payload);
-  proc.stdin.end();
-  const out = await new Response(proc.stdout).text();
-  const err = await new Response(proc.stderr).text();
-  const code = await proc.exited;
-  if (code !== 0) {
-    throw new Error(`git hash-object --stdin failed (${code}): ${err}`);
-  }
-  return out.trim();
-}
+/**
+ * Git blob id: SHA-1 over `blob <size>\0` + bytes. Equals `git hash-object`
+ * because `.gitattributes` sets no content filter (eol, ident, LFS).
+ */
+export const gitBlobHash = (payload: Uint8Array): string =>
+  new Bun.CryptoHasher("sha1")
+    .update(`blob ${payload.byteLength}\0`)
+    .update(payload)
+    .digest("hex");
 
-async function gitHashFile(path: string): Promise<string> {
-  const result = await $`git hash-object ${path}`.cwd(repoRoot).quiet();
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `git hash-object ${path} failed: ${result.stderr.toString()}`,
-    );
-  }
-  return result.stdout.toString().trim();
-}
+/** Follows symlinks, as `git hash-object <path>` does. */
+const gitHashFile = async (path: string): Promise<string> =>
+  gitBlobHash(await Bun.file(`${repoRoot}/${path}`).bytes());
 
 async function listGitFiles(path: string): Promise<string[]> {
   const result =
@@ -129,5 +115,5 @@ export async function imageFingerprint(
     buf.set(p, offset);
     offset += p.byteLength;
   }
-  return gitHashObject(buf);
+  return gitBlobHash(buf);
 }

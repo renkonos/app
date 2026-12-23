@@ -127,6 +127,8 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 - **Forms with nested paths:** Keep TanStack Form (for example `inference.ollama.host` in settings). `@re-reduced/form` addresses top-level keys only.
 - **Reading:** Pass the store to children. Each component subscribes with `useField(store, name)`, or destructures the keys it renders from `useStoreValues(store)`. Do not pass the `useStoreValues` result to a child, because the read is tracked for the component that called the hook. Event handlers use `store.get(key)`.
 - **Lint:** `@re-reduced/biome-plugin` (`no-unstable-selector`) flags a `useSelect` selector that returns a new object or array.
+- **Text that depends on the reader:** Dates and numbers need the reader's locale, time zone and clock. Get them from `useViewer()` and pass them to the formatter (`~/lib/dates`). The default locale, the default time zone and `Date.now()` differ between the server and the browser, and that breaks hydration. Put `suppressHydrationWarning` on the element that holds the text, because Bun and the browser can spell the same date differently (`Sep` / `Sept`). For a browser feature check in render, use `useHydrated()`.
+- **Sort order:** Sort a list that the server renders with `compareNames` (`~/lib/compare-names`), not with `localeCompare`. The server and the browser can sort the same names differently, also with a fixed locale, and that breaks hydration.
 
 ### 3.3 TanStack Router: search params and loaders
 

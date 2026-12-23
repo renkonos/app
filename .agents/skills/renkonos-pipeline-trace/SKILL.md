@@ -73,8 +73,8 @@ command reports it as `firstFailure`).
 3. **Chunks embedded?** `select embedding_status, count(*) from chunks where artifact_id=$1 group by 1`.
    Stuck `pending` → worker not running. `failed` → read `embedding_error`
    (a `Model ... does not exist` error is the provider-routing footgun — see
-   `renkonos-eval`; query and stored embeds must use the same model/dims, 768-dim
-   `nomic-embed-text` via Ollama).
+   `renkonos-eval`; query and stored embeds must use the same model/dims, 1024-dim
+   `bge-m3:latest` via Ollama).
 4. **Embeddings row present?** `select count(*) from embeddings e join chunks c on c.id=e.chunk_id where c.artifact_id=$1`.
    Count < embedded chunks → persist gap.
 5. **Graph extracted (if graph arm involved)?** Check `chunks.extraction_status`,

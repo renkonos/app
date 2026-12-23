@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { EMBEDDING_DIMENSION, isOk } from "@renkonos/core";
 import { getSql } from "../index";
-import { hnswEfSearch } from "../repo-kit";
 import { EmbeddingRepository } from "../repositories/embedding";
 import { EntityRepository } from "../repositories/entity";
 import {
@@ -89,21 +88,7 @@ describe("hnsw ef_search tuning", () => {
 
   afterAll(teardownTestDatabase);
 
-  test("hnswEfSearch computes LEAST(400, limit * 2), guarded to a positive integer", () => {
-    expect(hnswEfSearch(50)).toBe(100);
-    expect(hnswEfSearch(200)).toBe(400);
-    expect(hnswEfSearch(300)).toBe(400); // cap
-    expect(hnswEfSearch(1)).toBe(2);
-    expect(hnswEfSearch(0)).toBe(2); // floor: never SET LOCAL ... = 0
-    expect(hnswEfSearch(-7)).toBe(2);
-    expect(hnswEfSearch(2.7)).toBe(4); // truncated, never fractional
-    expect(hnswEfSearch(Number.NaN)).toBe(2);
-  });
-
   test("vector leg returns the full candidateLimit with 200 embedded chunks", async () => {
-    // Pre-fix premise was ef_search=40 capping recall at <= 40 rows; on
-    // pgvector 0.8.2 a 200-row index scan doesn't truncate, so this asserts
-    // full recall holds with the SET LOCAL guard in place.
     const result = await embeddingRepo.searchSimilar(
       randomVector(),
       workspaceId,
@@ -131,10 +116,10 @@ describe("hnsw ef_search tuning", () => {
       stmts.some((s) => s.includes('"embeddings"')),
     );
     expect(tx).toBeDefined();
-    expect(tx?.[0]).toBe("SET LOCAL hnsw.ef_search = 100");
+    expect(tx?.[0]).toBe("SET LOCAL hnsw.ef_search = 1000");
   });
 
-  test("entity vector search issues capped SET LOCAL hnsw.ef_search in the same tx", async () => {
+  test("entity vector search issues SET LOCAL hnsw.ef_search in the same tx", async () => {
     const transactions = await captureTxStatements(() =>
       entityRepo.searchSimilar(randomVector(), workspaceId, { limit: 300 }),
     );
@@ -142,6 +127,119 @@ describe("hnsw ef_search tuning", () => {
       stmts.some((s) => s.includes("entities")),
     );
     expect(tx).toBeDefined();
-    expect(tx?.[0]).toBe("SET LOCAL hnsw.ef_search = 400");
+    expect(tx?.[0]).toBe("SET LOCAL hnsw.ef_search = 1000");
   });
+});
+
+/**
+ * Runs `run` with the plan and the scan mode that hide rows at scale: the
+ * planner must walk the HNSW index, and iterative scans start switched off,
+ * which is the default before pgvector 1.0. A setting that the repository
+ * issues later in the same transaction still wins.
+ */
+async function withFilteredIndexScan<T>(run: () => PromiseLike<T>): Promise<T> {
+  // biome-ignore lint/suspicious/noExplicitAny: driver-internal wrapping.
+  const client = getSql() as any;
+  const origBegin = client.begin.bind(client);
+  // biome-ignore lint/suspicious/noExplicitAny: driver-internal wrapping.
+  client.begin = (fn: (tx: any) => Promise<unknown>) =>
+    // biome-ignore lint/suspicious/noExplicitAny: driver-internal wrapping.
+    origBegin(async (tx: any) => {
+      await tx`SET LOCAL enable_sort = off`;
+      await tx`SELECT set_config('hnsw.iterative_scan', 'off', true)
+        FROM pg_extension
+        WHERE extname = 'vector'
+          AND string_to_array(extversion, '.')::int[] >= ARRAY[0, 8]`;
+      return fn(tx);
+    });
+  try {
+    return await run();
+  } finally {
+    client.begin = origBegin;
+  }
+}
+
+describe("a workspace that shares the HNSW index with closer vectors", () => {
+  // A random direction per run keeps this query away from the rows of others.
+  const query = Array.from(
+    { length: EMBEDDING_DIMENSION },
+    () => Math.random() * 2 - 1,
+  );
+  /** A vector whose distance from `query` grows with `spread`. */
+  const vectorAround = (spread: number): string =>
+    toVectorLiteral(query.map((x) => x + (Math.random() - 0.5) * spread));
+  let workspaceId = "";
+  let otherWorkspaceId = "";
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+    // Rows that earlier runs deleted stay in the index until vacuum, and enough
+    // of them hide the rows of this test.
+    await getSql()`VACUUM embeddings`;
+    await getSql()`VACUUM entities`;
+    embeddingRepo = new EmbeddingRepository();
+    entityRepo = new EntityRepository();
+    workspaceId = await createTestWorkspace("hnsw-filtered");
+    otherWorkspaceId = await createTestWorkspace("hnsw-closer");
+  });
+
+  afterAll(teardownTestDatabase);
+
+  const seedChunks = async (owner: string, count: number, spread: number) => {
+    const sql = getSql();
+    const artifactId = crypto.randomUUID();
+    await sql`
+      INSERT INTO artifacts (id, workspace_id, type, title, content, content_hash)
+      VALUES (${artifactId}, ${owner}, 'text', 'fixture', 'body', ${artifactId})
+    `;
+    const rows = Array.from({ length: count }, (_, index) => ({
+      id: crypto.randomUUID(),
+      index,
+      vec: vectorAround(spread),
+    }));
+    await sql`
+      WITH rows AS (
+        SELECT (e->>'id')::uuid AS id, (e->>'index')::int AS index, (e->>'vec')::vector AS vec
+        FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) e
+      ), inserted AS (
+        INSERT INTO chunks (id, workspace_id, artifact_id, content, index)
+        SELECT id, ${owner}::uuid, ${artifactId}::uuid, 'chunk ' || index, index FROM rows
+      )
+      INSERT INTO embeddings (id, workspace_id, chunk_id, vector, model)
+      SELECT gen_random_uuid(), ${owner}::uuid, id, vec, 'test-model' FROM rows
+    `;
+  };
+
+  test("chunk search still fills the limit", async () => {
+    // More closer rows than ef_search can hold, so only a scan that goes on
+    // past the first batch reaches this workspace.
+    await seedChunks(workspaceId, 60, 0.7);
+    await seedChunks(otherWorkspaceId, 1_200, 0.5);
+
+    const result = await withFilteredIndexScan(() =>
+      embeddingRepo.searchSimilar(query, workspaceId, "test-model", 50),
+    );
+    expect(isOk(result) && result.value.length).toBe(50);
+  }, 30_000);
+
+  test("entity search finds its neighbours", async () => {
+    const seed = (owner: string, count: number, spread: number) => {
+      const rows = Array.from({ length: count }, (_, i) => ({
+        name: `entity ${i}`,
+        vec: vectorAround(spread),
+      }));
+      return getSql()`
+        INSERT INTO entities (id, workspace_id, name, type, embedding)
+        SELECT gen_random_uuid(), ${owner}::uuid, e->>'name', 'Concept', (e->>'vec')::vector
+        FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) e
+      `;
+    };
+    await seed(workspaceId, 20, 0.7);
+    await seed(otherWorkspaceId, 300, 0.5);
+
+    const result = await withFilteredIndexScan(() =>
+      entityRepo.searchSimilar(query, workspaceId, { limit: 10 }),
+    );
+    expect(isOk(result) && result.value.length).toBe(10);
+  }, 30_000);
 });

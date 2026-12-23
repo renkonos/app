@@ -122,6 +122,11 @@ export type ResolveCurrentApprovalInput = {
   approvalId?: string;
 };
 
+export type MarkStreamingInput = MessageRef & {
+  /** Replaces the row's calls, for answers that the pause did not have yet. */
+  toolCalls?: ToolCall[];
+};
+
 export type MarkFailedInput = MessageRef & {
   error: string;
 };
@@ -466,10 +471,13 @@ export class ConversationRepository extends Repository {
    * streaming on would finalize into a row that already carries a delivered
    * answer, and the new one would be dropped without a trace.
    */
-  markStreaming(ref: MessageRef): ResultAsync<boolean, Error> {
+  markStreaming({
+    toolCalls,
+    ...ref
+  }: MarkStreamingInput): ResultAsync<boolean, Error> {
     return this.#guardedStatusWrite(
       ref,
-      { status: "streaming" },
+      { status: "streaming", toolCalls },
       RESUMABLE_STATUSES,
       "markStreaming",
     );

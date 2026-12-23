@@ -23,8 +23,8 @@ export const memoryQueryDescription =
   "task needs to combine or loop over their results. The sandbox has no " +
   "filesystem, network, or subprocess access. Available synchronously (no " +
   "await needed): artifacts.search({query, type?, limit?, asOf?}) -> " +
-  "{ results: [{artifactId, artifactTitle, artifactType, chunkId, " +
-  "chunkIndex, content, distance, sourceTrust, lexicalScore?, graphScore?}], " +
+  "{ results: [{artifactId, artifactTitle, artifactType, createdAt, " +
+  "occurredAt, chunkId, chunkIndex, content, distance, sourceTrust, lexicalScore?, graphScore?}], " +
   "graphContext? } — `results` is the canonical field (per-chunk hits, not " +
   "per-artifact); also carries an `artifacts`/`total` alias " +
   "(`{id, type, title, snippet}` per hit) for convenience, but `results` " +

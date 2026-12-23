@@ -59,8 +59,30 @@ def get_glirel() -> Any:
     global _glirel  # noqa: PLW0603 - cache the heavyweight model process-wide
     if _glirel is None:
         from glirel import GLiREL  # noqa: PLC0415 - keep cold import lazy
+        from huggingface_hub import snapshot_download  # noqa: PLC0415 - same
 
-        _glirel = GLiREL.from_pretrained(GLIREL_MODEL)
+        model_dir = (
+            GLIREL_MODEL
+            if os.path.isdir(GLIREL_MODEL)
+            else snapshot_download(
+                GLIREL_MODEL, allow_patterns=["pytorch_model.bin", "glirel_config.json"]
+            )
+        )
+        # glirel 1.2.1 requires proxies and resume_download, which huggingface_hub
+        # 1.0 removed: from_pretrained() now strips both, and hf_hub_download()
+        # rejects them. Given a directory, glirel downloads nothing. Go back to
+        # from_pretrained(GLIREL_MODEL) when a glirel release has
+        # jackboyla/GLiREL#28.
+        _glirel = GLiREL._from_pretrained(
+            model_id=model_dir,
+            revision=None,
+            cache_dir=None,
+            force_download=False,
+            proxies=None,
+            resume_download=False,
+            local_files_only=True,
+            token=None,
+        )
     return _glirel
 
 

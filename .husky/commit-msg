@@ -1,6 +1,6 @@
 set -e
 
-bunx --no -- commitlint --edit "$1"
+bun scripts/check-commit-msg.ts "$1"
 
 # Repo policy: no agent/AI attribution. Catches the Co-Authored-By trailer
 # and the robot-emoji footer (which the canonical "🤖 Generated with …" line

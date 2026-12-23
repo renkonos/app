@@ -14,6 +14,9 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+// Each test starts a Bun child, so its cost is process startup. bun:test's 5s
+// default is too short when parallel test workers saturate the cores, hence
+// the explicit timeouts.
 describe("extractContentIsolated", () => {
   test("extracts a staged text file in a child process", async () => {
     const path = join(dir, "note.txt");
@@ -25,7 +28,7 @@ describe("extractContentIsolated", () => {
     });
     expect(isOk(res)).toBe(true);
     if (isOk(res)) expect(res.value.content).toContain("body text");
-  });
+  }, 30_000);
 
   test("returns unsupported_format for non-text binary, not a worker crash", async () => {
     const path = join(dir, "blob.bin");
@@ -37,7 +40,7 @@ describe("extractContentIsolated", () => {
     });
     expect(isErr(res)).toBe(true);
     if (isErr(res)) expect(res.error.code).toBe("unsupported_format");
-  });
+  }, 30_000);
 
   test("missing file surfaces as an error, not a throw", async () => {
     const res = await extractContentIsolated({
@@ -46,7 +49,7 @@ describe("extractContentIsolated", () => {
       filename: "nope.txt",
     });
     expect(isErr(res)).toBe(true);
-  });
+  }, 30_000);
 
   test("a too-short timeout is reported, not swallowed", async () => {
     const path = join(dir, "slow.txt");
@@ -57,7 +60,7 @@ describe("extractContentIsolated", () => {
       { timeoutMs: 1 },
     );
     expect(isErr(res)).toBe(true);
-  });
+  }, 30_000);
 
   test("large extracted output does not deadlock stdout pipes", async () => {
     const path = join(dir, "big.txt");
@@ -71,5 +74,5 @@ describe("extractContentIsolated", () => {
     if (isOk(res)) {
       expect(res.value.content.length).toBeGreaterThan(200_000);
     }
-  });
+  }, 30_000);
 });

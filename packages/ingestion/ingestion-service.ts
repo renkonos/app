@@ -604,6 +604,7 @@ export class IngestionService {
           if (!kind || artifact.sourcePath) return [];
           const destination = originalPath(artifact.id, kind.ext);
           await mkdir(originalsDir(), { recursive: true });
+          // Not Bun.write: on Linux it does not copy the file mode.
           await copyFile(original.stagedPath, destination);
           const recorded = await this.#artifactRepo.setOriginal(
             artifact.id,

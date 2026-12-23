@@ -19,7 +19,9 @@ import {
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, Box, Plus } from "lucide-react";
-import { absoluteLong, relativeShort } from "~/lib/dates";
+import { useViewer } from "~/hooks/use-viewer";
+import { absoluteLong, relativeDay, relativeShort } from "~/lib/dates";
+import type { Viewer } from "~/lib/viewer";
 import { useAppState } from "~/providers/app-state";
 
 // Sourced from the shared workspace-drift query so the feed and the
@@ -64,28 +66,15 @@ const mergeActivity = (
 
 type ActivityGroup = { label: string; entries: ActivityEntry[] };
 
-const dayLabel = (iso: string): string => {
-  const date = new Date(iso);
-  const now = new Date();
-  const startOfDay = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diffDays = Math.round(
-    (startOfDay(now) - startOfDay(date)) / 86_400_000,
-  );
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-  }).format(date);
-};
-
 // Activity entries arrive pre-sorted desc, so same-day entries are always
 // adjacent — a single linear pass is enough to bucket them.
-const groupByDay = (entries: ActivityEntry[]): ActivityGroup[] => {
+const groupByDay = (
+  entries: ActivityEntry[],
+  viewer: Viewer,
+): ActivityGroup[] => {
   const groups: ActivityGroup[] = [];
   for (const entry of entries) {
-    const label = dayLabel(entry.at);
+    const label = relativeDay(entry.at, viewer);
     const last = groups.at(-1);
     if (last?.label === label) {
       last.entries.push(entry);
@@ -101,6 +90,7 @@ export function DashboardActivityFeed({
   relations,
 }: DashboardActivityFeedProps) {
   const { workspaceId } = useAppState();
+  const viewer = useViewer();
   const activity = mergeActivity(entities, relations);
 
   return (
@@ -141,10 +131,12 @@ export function DashboardActivityFeed({
           </Empty>
         ) : (
           <div className="divide-y divide-border/60">
-            {groupByDay(activity).map((group) => (
+            {groupByDay(activity, viewer).map((group) => (
               <div key={group.label}>
                 <div className="flex items-center gap-3 px-6 py-2">
-                  <MetaLabel as="span">{group.label}</MetaLabel>
+                  <MetaLabel as="span" suppressHydrationWarning>
+                    {group.label}
+                  </MetaLabel>
                   <span className="h-px flex-1 bg-border/60" aria-hidden />
                 </div>
                 <ul className="divide-y divide-border/60">
@@ -187,8 +179,9 @@ type EntityActivityRowProps = {
 
 function EntityActivityRow({ at, entity }: EntityActivityRowProps) {
   const { workspaceId } = useAppState();
-  const timeLabel = relativeShort(at);
-  const timeTitle = absoluteLong(at);
+  const viewer = useViewer();
+  const timeLabel = relativeShort(at, viewer);
+  const timeTitle = absoluteLong(at, viewer);
   return (
     <div className="flex items-start gap-4 px-6 py-4 transition-colors hover:bg-secondary/50">
       <div
@@ -240,8 +233,9 @@ type RelationActivityRowProps = {
 };
 
 function RelationActivityRow({ at, relation }: RelationActivityRowProps) {
-  const timeLabel = relativeShort(at);
-  const timeTitle = absoluteLong(at);
+  const viewer = useViewer();
+  const timeLabel = relativeShort(at, viewer);
+  const timeTitle = absoluteLong(at, viewer);
   const fromLabel = relation.fromName || relation.fromId.slice(0, 8);
   const toLabel = relation.toName || relation.toId.slice(0, 8);
 

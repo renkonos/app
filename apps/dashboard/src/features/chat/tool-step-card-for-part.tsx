@@ -65,7 +65,7 @@ export const ToolStepCardForPart = ({
     input,
     renderInput: resolveRenderInput(toolName, part.input),
   };
-  return match(toolCallView(message, part))
+  return match(toolCallView(message, part, isLive))
     .returnType<ReactNode>()
     .with({ state: "approval-requested" }, ({ state, approvalId }) => (
       <ToolStepCard

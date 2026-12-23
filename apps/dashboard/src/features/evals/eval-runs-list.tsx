@@ -3,15 +3,15 @@ import { Badge, IdChip } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
 import { FlaskConical } from "lucide-react";
 import { InlineEmpty } from "~/components/inline-empty";
+import { useViewer } from "~/hooks/use-viewer";
+import { absoluteLong, relativeShort } from "~/lib/dates";
 import type { EvalRunDto, EvalRunnerSnapshot } from "~/server/services";
 import {
-  absoluteWhen,
   formatDurationMs,
   getEvalRunMetricPills,
   getEvalRunModelTags,
   getEvalRunScope,
   recordedEvalStatus,
-  relativeWhen,
   runHasTargetEnvMismatch,
 } from "./eval-format";
 import { PillValue } from "./eval-pill-value";
@@ -56,6 +56,7 @@ const RunRow = ({
   mismatch,
   run,
 }: RunRowProps) => {
+  const viewer = useViewer();
   const metricPills = run ? getEvalRunMetricPills(run.payload) : [];
   const modelTags = run ? getEvalRunModelTags(run.payload) : [];
   const scope = run ? getEvalRunScope(run.payload) : null;
@@ -101,9 +102,12 @@ const RunRow = ({
                 {formatDurationMs(durationMs)}
               </span>
             )}
-            <span title={absoluteWhen(whenIso)} suppressHydrationWarning>
+            <span
+              title={absoluteLong(whenIso, viewer)}
+              suppressHydrationWarning
+            >
               {whenPrefix}
-              {relativeWhen(whenIso)}
+              {relativeShort(whenIso, viewer)}
             </span>
             {sha ? <IdChip>{sha.slice(0, 7)}</IdChip> : null}
             {sha === null && <IdChip>no-sha</IdChip>}

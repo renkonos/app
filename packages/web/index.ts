@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import {
   errAsync,
   fromSafePromise,
@@ -19,10 +19,11 @@ import { WebFetchError } from "./errors";
 import { distillHtmlIsolated } from "./html-isolated";
 import {
   type AssertSafeUrlOptions,
-  assertSafeUrl,
   detectAllowedContentType,
   readBodyBytesWithLimit,
   readBodyWithLimit,
+  resolveSafeTarget,
+  type SafeTarget,
   type SupportedContentKind,
 } from "./security";
 
@@ -93,6 +94,20 @@ export type WebFetcherOptions = {
 type FetchOptions = { signal?: AbortSignal };
 
 const DEFAULT_MAX_BYTES = MAX_UPLOAD_BYTES;
+const MAX_REDIRECTS = 10;
+/** Covers all hops, addresses and retries, which each have their own limit. */
+const TOTAL_TIMEOUT_MS = 40_000;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+const redirectLocation = (res: Response): string | null =>
+  REDIRECT_STATUSES.has(res.status) ? res.headers.get("location") : null;
+
+/** `url` with its host replaced by an address that passed the SSRF check. */
+const withAddress = (url: URL, address: string): string => {
+  const pinned = new URL(url);
+  pinned.hostname = address.includes(":") ? `[${address}]` : address;
+  return pinned.toString();
+};
 
 export class WebFetcherService {
   readonly #maxBytes: number;
@@ -118,7 +133,8 @@ export class WebFetcherService {
    *
    * Hardening (see security.ts for full threat model):
    *  - Scheme allowlist (http / https only)
-   *  - SSRF guard via DNS resolution + private-IP block
+   *  - SSRF guard via DNS resolution + private-IP block, on every redirect hop
+   *  - Connection only to an address that passed the guard
    *  - Content-type allowlist (html, pdf, markdown, plain text, sniffed binary)
    *  - Streaming response read with a configurable byte cap
    *  - Charset-aware decode (Content-Type charset parameter, fallback UTF-8)
@@ -131,47 +147,90 @@ export class WebFetcherService {
     options: FetchOptions = {},
   ): ResultAsync<WebPageContent, WebFetchError> {
     const normalizedUrl = normalizeRawSourceUrl(url);
-    return assertSafeUrl(normalizedUrl, {
+    const deadline = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, deadline])
+      : deadline;
+    return this.#follow(normalizedUrl, signal).andThen(
+      (res): ResultAsync<WebPageContent, WebFetchError> =>
+        !res.ok
+          ? errAsync(
+              new WebFetchError(
+                "fetch_failed",
+                `HTTP error ${res.status} while fetching ${normalizedUrl}`,
+                { retryable: true },
+              ),
+            )
+          : fromResult(detectAllowedContentType(res)).flatMap((contentKind) =>
+              this.#contentHandlers(normalizedUrl)[contentKind](res),
+            ),
+    );
+  }
+
+  /** Follows redirects by hand, so that each hop passes the SSRF guard. */
+  #follow(
+    url: string,
+    signal: AbortSignal,
+    redirectsLeft = MAX_REDIRECTS,
+  ): ResultAsync<Response, WebFetchError> {
+    return resolveSafeTarget(url, {
       allowPrivateAddresses: this.#allowPrivateAddresses,
       lookup: this.#lookup,
     })
-      .andThen((safeUrl) =>
-        this.#http
-          .request(safeUrl.toString(), {
-            headers: {
-              "User-Agent":
-                "Mozilla/5.0 (compatible; RenkonOS/0.1.0; +https://renkonos.ai)",
-              Accept:
-                "text/html,application/xhtml+xml,application/pdf,text/markdown,text/plain;q=0.8",
-            },
-            throwHttpErrors: false,
-            signal: options.signal,
-            redirect: "follow",
-          })
-          .mapErr(
-            // Network errors (DNS post-validation, ECONNREFUSED, TLS, etc.)
-            // are transient → retryable.
-            (e) =>
-              new WebFetchError(
-                "fetch_failed",
-                `Failed to fetch URL ${normalizedUrl}: ${e.message}`,
-                { retryable: true, cause: e },
-              ),
+      .andThen((target) => this.#connect(target, signal))
+      .andThen((res): ResultAsync<Response, WebFetchError> => {
+        const location = redirectLocation(res);
+        if (!location) return okAsync(res);
+        void res.body?.cancel();
+        if (redirectsLeft === 0) {
+          return errAsync(
+            new WebFetchError("fetch_failed", `Too many redirects at ${url}`),
+          );
+        }
+        // An unparseable Location goes through as it is; the guard rejects it.
+        const next = URL.parse(location, url)?.toString() ?? location;
+        return this.#follow(next, signal, redirectsLeft - 1);
+      });
+  }
+
+  /** Requests one hop, trying each checked address until one answers. */
+  #connect(
+    { url, addresses }: SafeTarget,
+    signal: AbortSignal,
+  ): ResultAsync<Response, WebFetchError> {
+    const [address, ...otherAddresses] = addresses;
+    return this.#http
+      .request(address ? withAddress(url, address) : url.toString(), {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (compatible; RenkonOS/0.1.0; +https://renkonos.ai)",
+          Accept:
+            "text/html,application/xhtml+xml,application/pdf,text/markdown,text/plain;q=0.8",
+          ...(address ? { Host: url.host } : {}),
+        },
+        // The certificate must match the name, not the address. A pooled
+        // connection to a shared address was checked against another name, so
+        // do not reuse one.
+        ...(address
+          ? { tls: { serverName: url.hostname }, keepalive: false }
+          : {}),
+        throwHttpErrors: false,
+        signal,
+        redirect: "manual",
+      })
+      .mapErr(
+        // Network errors (ECONNREFUSED, TLS, etc.) are transient → retryable.
+        (e) =>
+          new WebFetchError(
+            "fetch_failed",
+            `Failed to fetch URL ${url}: ${e.message}`,
+            { retryable: true, cause: e },
           ),
       )
-      .andThen(
-        (res): ResultAsync<WebPageContent, WebFetchError> =>
-          !res.ok
-            ? errAsync(
-                new WebFetchError(
-                  "fetch_failed",
-                  `HTTP error ${res.status} while fetching ${normalizedUrl}`,
-                  { retryable: true },
-                ),
-              )
-            : fromResult(detectAllowedContentType(res)).flatMap((contentKind) =>
-                this.#contentHandlers(normalizedUrl)[contentKind](res),
-              ),
+      .orElse((error) =>
+        otherAddresses.length > 0 && !signal.aborted
+          ? this.#connect({ url, addresses: otherAddresses }, signal)
+          : errAsync(error),
       );
   }
 
@@ -330,7 +389,7 @@ function attachStagedOriginal(
     (async () => {
       try {
         await mkdir(uploadsDir(), { recursive: true });
-        await writeFile(stagedPath, bytes);
+        await Bun.write(stagedPath, bytes);
         return { ...page, original: { stagedPath, mimeType } };
       } catch {
         return page;

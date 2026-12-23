@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0](https://github.com/renkonos/renkonos/compare/v0.5.0...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **mcp:** return dates with search results ([#492](https://github.com/renkonos/renkonos/issues/492)) ([b6eed09](https://github.com/renkonos/renkonos/commit/b6eed09ceb3bc4a68618dc1536a7e3add9211135))
+* **mcp:** return evidence for relations ([#481](https://github.com/renkonos/renkonos/issues/481)) ([8610f92](https://github.com/renkonos/renkonos/commit/8610f92fd53145d29b70fd97ba1d2b5623a227c8))
+* **plugin:** add Claude Code and Codex plugin ([#490](https://github.com/renkonos/renkonos/issues/490)) ([8d7bba5](https://github.com/renkonos/renkonos/commit/8d7bba54dff8b65ecb3c33e42be64c34f8c0f5ad))
+
+
+### Bug Fixes
+
+* correct licences and public claims ([#483](https://github.com/renkonos/renkonos/issues/483)) ([bc88d45](https://github.com/renkonos/renkonos/commit/bc88d455eff3e42d71b2845ec8db9be3daec92b5))
+* **dashboard:** show the right tool state after an approval ([#497](https://github.com/renkonos/renkonos/issues/497)) ([52b07b5](https://github.com/renkonos/renkonos/commit/52b07b5356b49304841df16d119fe04c9f105a37))
+* **dashboard:** stop a turn while a tool runs ([#498](https://github.com/renkonos/renkonos/issues/498)) ([c04b440](https://github.com/renkonos/renkonos/commit/c04b44083e3b7a6efef3fcaaa3d2571cfe6b2934))
+* **dashboard:** stop React hydration error [#418](https://github.com/renkonos/renkonos/issues/418) ([#496](https://github.com/renkonos/renkonos/issues/496)) ([ce87199](https://github.com/renkonos/renkonos/commit/ce8719988188658834476a56ed4cb266a5a60c37))
+* **inference:** turn reasoning off for think: false ([#486](https://github.com/renkonos/renkonos/issues/486)) ([4ac47c1](https://github.com/renkonos/renkonos/commit/4ac47c1d8a64bb047da6017afdb0f29eb63cd630))
+* replace stale model ids ([#484](https://github.com/renkonos/renkonos/issues/484)) ([5467f54](https://github.com/renkonos/renkonos/commit/5467f545ef2026cb97fcac33d1064493664cad44))
+* **sidecars:** clear six transformers alerts ([#478](https://github.com/renkonos/renkonos/issues/478)) ([0576aac](https://github.com/renkonos/renkonos/commit/0576aace07764d97557ce71be6259a947afe914b))
+* **storage:** raise vector search recall at scale ([#495](https://github.com/renkonos/renkonos/issues/495)) ([190dba1](https://github.com/renkonos/renkonos/commit/190dba16f2836821183dc6a1a5dad0c57285da44))
+* **web:** block SSRF through redirects ([#480](https://github.com/renkonos/renkonos/issues/480)) ([39d9111](https://github.com/renkonos/renkonos/commit/39d9111866ae060812e993194dc0ff5f4b24b79b))
+
 ## [0.5.0](https://github.com/renkonos/renkonos/compare/v0.4.0...v0.5.0) (2026-12-23)
 
 

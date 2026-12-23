@@ -11,6 +11,7 @@ import {
 } from "@tanstack/ai";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { RUN_ACCEPTED } from "~/features/chat/chat-tab-sync";
 import { dtosToUIMessages } from "~/features/chat/message-mapping";
 import {
   type LiveRun,
@@ -65,7 +66,7 @@ async function* holdRun(
   try {
     yield {
       type: "CUSTOM",
-      name: "run.accepted",
+      name: RUN_ACCEPTED,
       value: null,
       timestamp: Date.now(),
     } as StreamChunk;

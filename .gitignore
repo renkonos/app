@@ -95,6 +95,7 @@ __pycache__/
 .husky/_/
 
 .mcp.json
+!plugins/renkonos/.mcp.json
 .cursor/mcp.json
 
 # Browser-check screenshots and logs

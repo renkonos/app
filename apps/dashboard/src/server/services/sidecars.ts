@@ -353,7 +353,11 @@ type PingResult = {
 async function tryPing(url: string): Promise<PingResult> {
   try {
     const start = performance.now();
-    const res = await fetch(url, { signal: AbortSignal.timeout(1500) });
+    // The URL policy checked this address only, so do not follow it elsewhere.
+    const res = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(1500),
+    });
     const latencyMs = Math.round(performance.now() - start);
     return { ok: res.ok, latencyMs, status: res.status };
   } catch {

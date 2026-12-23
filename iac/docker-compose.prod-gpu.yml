@@ -275,7 +275,7 @@ services:
   # the host (avoids double-claiming the GPU + a port clash on :11434).
   # Enable with: docker compose -f docker-compose.prod-gpu.yml --profile ollama up -d
   # and set RENKONOS_OLLAMA_HOST=http://ollama:11434 in .env.prod.
-  # Models: mistral 7b (4GB), llama2 13b (8GB), neural-chat (4GB) = 16GB used, 16GB headroom.
+  # Model sizes: bge-m3 1.2GB, gemma4:12b 8GB, gemma4:31b-it-qat 19GB. Context needs VRAM on top.
   # Tune OLLAMA_NUM_GPU=-1 for full GPU offload.
   ollama:
     image: ollama/ollama:latest
@@ -359,10 +359,10 @@ services:
   #     Parameter 13 was incorrect on entry to SGEMM"). v2-m3 is XLM-RoBERTa
   #     large; the CPU build cannot run it. It must be a CUDA image.
   #   - `cuda-1.7` refuses this host's RTX 5090 with "cuda compute cap 120 is
-  #     not supported" — Blackwell (sm_120) needs `cuda-latest`.
+  #     not supported" — Blackwell (sm_120) needs `cuda-1.10`.
   # ~2.2GB VRAM at load, so it coexists with the host's native Ollama.
   reranker:
-    image: ghcr.io/huggingface/text-embeddings-inference:cuda-latest
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.10
     restart: always
     command:
       ["--model-id", "BAAI/bge-reranker-v2-m3", "--max-batch-tokens", "65536"]

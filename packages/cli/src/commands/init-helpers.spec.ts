@@ -107,6 +107,38 @@ describe("env helpers", () => {
     expect(parsed.RENKONOS_INFERENCE_PROVIDER).toBe("openrouter");
   });
 
+  test("parseEnvContent reads .env the way Bun loads it", () => {
+    const parsed = parseEnvContent(
+      [
+        "# note=ignored",
+        "INLINE=value # comment",
+        'QUOTED="a # b" # after',
+        "export EXPORTED=yes",
+        "EMPTY=",
+        "DUP=first",
+        "DUP=second",
+      ].join("\n"),
+    );
+    expect(parsed).toEqual({
+      INLINE: "value",
+      QUOTED: "a # b",
+      EXPORTED: "yes",
+      EMPTY: "",
+      DUP: "second",
+    });
+  });
+
+  test("upsertEnvContent writes values parseEnvContent reads back", () => {
+    const existing = "# keep\nexport SECRET='s # 1' # why\nOLD=1\n";
+    const updated = upsertEnvContent(existing, { OLD: "two words # x" });
+
+    expect(updated).toStartWith("# keep\nexport SECRET='s # 1' # why\n");
+    expect(parseEnvContent(updated)).toEqual({
+      SECRET: "s # 1",
+      OLD: "two words # x",
+    });
+  });
+
   test("buildEnvUpdates preserves real secrets and replaces placeholders", () => {
     let counter = 0;
     const gen = () => `secret-${++counter}`;

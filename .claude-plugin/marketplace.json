@@ -1,0 +1,12 @@
+{
+  "name": "renkonos",
+  "description": "Plugins for people who run RenkonOS",
+  "owner": { "name": "RenkonOS" },
+  "plugins": [
+    {
+      "name": "renkonos",
+      "source": "./plugins/renkonos",
+      "category": "productivity"
+    }
+  ]
+}

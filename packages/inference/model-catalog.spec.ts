@@ -128,6 +128,41 @@ describe("refreshOllamaCatalog", () => {
     expect(bge?.embeddingDim).toBe(1024);
   });
 
+  test("takes an embedder's width from /api/show, and leaves an unknown one null", async () => {
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      if (String(input).includes("/api/tags")) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              { name: "qwen3-embedding:4b" },
+              { name: "custom-embed:latest" },
+              { name: "qwen3.5:4b" },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      const { model } = JSON.parse(String(init?.body ?? "{}"));
+      const model_info = {
+        "general.architecture": "qwen3",
+        "qwen3.embedding_length": 2560,
+      };
+      return new Response(
+        JSON.stringify(model === "custom-embed:latest" ? {} : { model_info }),
+        { status: 200 },
+      );
+    }) as unknown as typeof globalThis.fetch;
+
+    const { sink, rows } = makeFakeSink();
+    const result = await refreshOllamaCatalog("http://localhost:11434", sink);
+    expect(isOk(result)).toBe(true);
+    expect(rows.map((r) => [r.modelId, r.embeddingDim])).toEqual([
+      ["qwen3-embedding:4b", 2560],
+      ["custom-embed:latest", null],
+      ["qwen3.5:4b", null],
+    ]);
+  });
+
   test("propagates HTTP errors as Err", async () => {
     installFetchStub(
       async () =>

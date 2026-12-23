@@ -148,5 +148,64 @@ describe("GraphService", () => {
     }
   });
 
+  test("getRelationPassages returns the newest passage per relation", async () => {
+    const service = new GraphService(entityRepo, relationRepo);
+    const [relation] = unwrapOk(
+      await relationRepo.findBetween(aliceId, projectId, workspaceId),
+    );
+    const relationId = relation?.id ?? "";
+    const seedPassage = async (title: string, createdAt: Date) => {
+      const artifact = ArtifactSchema.parse({
+        id: crypto.randomUUID(),
+        workspaceId,
+        type: "text",
+        title,
+        content: title,
+        contentHash: title,
+        createdAt,
+      });
+      const chunk = ChunkSchema.parse({
+        id: crypto.randomUUID(),
+        workspaceId,
+        artifactId: artifact.id,
+        content: `${title} passage`,
+        index: 0,
+      });
+      unwrapOk(await artifactRepo.create(artifact));
+      unwrapOk(await chunkRepo.create(chunk));
+      unwrapOk(
+        await relationRepo.createEvidence(
+          EvidenceSchema.parse({
+            id: crypto.randomUUID(),
+            workspaceId,
+            relationId,
+            chunkId: chunk.id,
+          }),
+        ),
+      );
+    };
+    await seedPassage("Older", new Date("2020-01-01"));
+    await seedPassage("Newest", new Date("2999-01-01"));
+
+    const passages = unwrapOk(
+      await service.getRelationPassages(
+        [relationId, crypto.randomUUID()],
+        workspaceId,
+      ),
+    );
+    expect(passages).toMatchObject([
+      { relationId, artifactTitle: "Newest", chunkContent: "Newest passage" },
+    ]);
+
+    expect(
+      unwrapOk(
+        await service.getRelationPassages([relationId], crypto.randomUUID()),
+      ),
+    ).toEqual([]);
+    expect(
+      unwrapOk(await service.getRelationPassages([], workspaceId)),
+    ).toEqual([]);
+  });
+
   afterAll(teardownTestDatabase);
 });

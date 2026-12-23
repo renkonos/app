@@ -248,8 +248,8 @@ vector retrieval until everything is re-embedded.
 a clear error or triggers re-embedding.
 
 ### Embedding-model migration path — `planned` · P2
-**Problem:** `embedding` columns are a single 768-dim vector. Switching to a
-1024-dim model requires re-embedding everything offline.
+**Problem:** `embedding` columns are a single 1024-dim vector. Switching to a
+model of another width requires re-embedding everything offline.
 **Approach:** Add `embedding_v2` columns plus a backfill worker. Search
 reads whichever column has an index and matches the active model.
 **Done when:** a model swap is a config change + background backfill, not a
@@ -269,11 +269,10 @@ needs live `gemma4:e4b` + `bge-m3:latest`. Neither `bun run test:smoke` nor
 `test:e2e` can run on a hosted GitHub Actions runner, so
 [.github/workflows/nightly.yml](.github/workflows/nightly.yml) stops at the
 full `test:integration` tier instead of the whole `test:all` chain.
-**Mitigated:** nightly still runs the unmodified, full `test:integration`
-tier (the PR-gated `integration` job in
-[.github/workflows/ci.yml](.github/workflows/ci.yml) only covers
-packages/storage + packages/ingestion), pages `RENKONOS_ALERT_WEBHOOK` on
-failure, and uploads test output as an artifact.
+**Mitigated:** the PR-gated `integration` job in
+[.github/workflows/ci.yml](.github/workflows/ci.yml) and nightly both run the
+full `test:integration` tier. Nightly also pages `RENKONOS_ALERT_WEBHOOK` on
+failure and uploads test output as an artifact.
 **Still open:** make `system.smoke.test.ts` skip (not fail) when Ollama is
 unreachable, so `test:smoke` can run unattended in CI; `test:e2e` still needs
 a real model either way. Tracked in #223.

@@ -7,7 +7,7 @@
 #   docker compose -f docker-compose.dist.yml up -d
 #
 # To pin a specific release:
-#   export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.5.0 # x-release-please-version
+#   export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.6.0 # x-release-please-version
 #   docker compose -f docker-compose.dist.yml up -d
 #
 # Requires: Docker Compose v2, Postgres data volume, inference reachable from
