@@ -56,7 +56,7 @@ describe("embeddingModelLabel", () => {
 describe("embeddingModelPlaceholder", () => {
   test("uses per-provider defaults", () => {
     expect(embeddingModelPlaceholder(inference({ provider: "ollama" }))).toBe(
-      "nomic-embed-text:latest",
+      "bge-m3:latest",
     );
   });
 

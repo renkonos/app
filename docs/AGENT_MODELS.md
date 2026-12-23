@@ -26,9 +26,9 @@ the provider's models and marks the first tool-calling model, sorted by model
 id, as the default. That pick depends on what happens to be installed, so pin
 `agent.completionModel` in `settings.json`.
 
-If the resolved model id appears in `KNOWN_BAD_TOOL_CALLING_MODELS`, the agent
-logs a `warn` at boot time and continues. We never fail boot — there may be a
-deliberate reason for the choice.
+The catalog records whether a model can call tools. If it says that the
+resolved default cannot, the agent logs a `warn` and the model badge in chat
+turns red. The chat still runs: there may be a deliberate reason for the choice.
 
 ## Claude on your subscription
 
@@ -49,42 +49,40 @@ Setup and billing modes: [`INSTALL.md`](INSTALL.md).
 | Model id                          | Why                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------ |
 | `gemma4:e4b`                      | Fails to emit valid tool-call JSON; loops on `text-delta` instead.       |
-| `mistralai/mistral-7b-instruct`   | Drops tool args silently; halves recall on `artifact_search`.            |
 
-These models still work fine for **embeddings** and **non-streaming
-extraction** via `InferenceProvider`. They are only flagged for the chat agent
-path which depends on first-class tool calling.
+It still works for **non-streaming extraction** via `InferenceProvider`. Avoid it
+only for the chat agent, which depends on tool calling.
 
 ## Recommended (Ollama, local)
 
-In rough order of quality vs. footprint:
+From the smallest download to the largest. Ollama lists tool support for each:
 
-| Model id          | Notes                                                                  |
-| ----------------- | ---------------------------------------------------------------------- |
-| `qwen2.5:7b`      | Default. Best tool-calling reliability we've seen on a 7B local model. |
-| `qwen2.5:14b`     | Better synthesis, requires ~16 GB VRAM.                                |
-| `llama3.1:8b`     | Solid backup when Qwen pulls fail; slightly less reliable on tool args. |
-| `mistral-nemo`    | Good tool-calling, larger memory footprint than llama3.1:8b.            |
-| `gemma2:9b`+      | Acceptable from 9B upward; below 9B avoid for agent use.                |
+| Model id                 | Notes                                                     |
+| ------------------------ | --------------------------------------------------------- |
+| `gemma4:12b`             | The model that [`INSTALL.md`](INSTALL.md) pulls. 8 GB.    |
+| `gemma4:31b`             | The larger Gemma 4. 20 GB.                                |
+| `qwen3.6:35b-a3b-q4_K_M` | Mixture of experts. Our evals use it for answers. 24 GB.  |
 
 To override locally, set in `RENKONOS_HOME/settings.json`:
 
 ```jsonc
 {
   "agent": {
-    "completionModel": "qwen2.5:14b"
+    "completionModel": "gemma4:31b"
   }
 }
 ```
 
 ## Recommended (OpenRouter, hosted)
 
-| Model id                              | Notes                                                  |
-| ------------------------------------- | ------------------------------------------------------ |
-| `openai/gpt-4o-mini`                  | Default. Cheap, fast, reliable tool calling.           |
-| `anthropic/claude-3.5-haiku`          | Stronger reasoning on multi-step tool plans.           |
-| `meta-llama/llama-3.1-8b-instruct`    | Open-weights option with reliable tool calling.        |
-| `openai/gpt-4o`                       | Use when iteration cap (3) is too tight for a task.    |
+OpenRouter lists tool support for each:
+
+| Model id                      | Notes                                                          |
+| ----------------------------- | -------------------------------------------------------------- |
+| `anthropic/claude-haiku-5.5`  | Low cost, 1M context.                                          |
+| `openai/gpt-6-luna`           | Low cost, 1M context.                                          |
+| `google/gemma-4-26b-a4b-it`   | Open weights. The CLI also suggests it for graph extraction.   |
+| `anthropic/claude-sonnet-5.6` | Costs more. For long tool plans that reach `maxIterations`.    |
 
 OpenRouter API keys come from `settings.inference.openrouter.apiKey` (or the
 legacy `settings.apiKey`). When the key is missing we log a `warn` at the
@@ -102,8 +100,8 @@ The chat agent honours these `settings.agent` knobs:
 - `completionModel` — see above; pin a tool-calling-capable model without
   changing the global default used by extraction.
 
-## Adding a new model to the warning list
+## Flagging a model
 
-Edit `KNOWN_BAD_TOOL_CALLING_MODELS` in
-[`apps/dashboard/src/server/agent/model.ts`](../apps/dashboard/src/server/agent/model.ts).
-Keep the list short and document the failure mode here in the same PR.
+The code has no list of bad models. Each catalog refresh sets the tool-calling
+flag from what the provider reports. If a model reports tool support but fails
+in practice, add it to the table under "Known bad" with the failure mode.

@@ -1,5 +1,10 @@
 import type { AgentToolServices } from "@renkonos/agent-tools";
-import type { ArtifactReference, MessageModel, Settings } from "@renkonos/core";
+import type {
+  ArtifactReference,
+  MessageModel,
+  Settings,
+  ToolCall,
+} from "@renkonos/core";
 import type {
   ConversationRepository,
   LlmModelRepository,
@@ -78,7 +83,7 @@ export type AgentTurnError = AgentModelError | TurnNotPersistedError;
  * the user's answers in `resume`, so on any `resume-*` the user
  * message and the title seed already landed on the original turn and must not
  * be written again. The two resume cases then differ only in whether the
- * paused row was still there to adopt: `findResumedAssistantMessageId` is
+ * paused row was still there to adopt: `findResumedAssistantRow` is
  * best-effort, and a lookup miss legitimately falls back to a fresh
  * placeholder.
  *
@@ -87,7 +92,7 @@ export type AgentTurnError = AgentModelError | TurnNotPersistedError;
  */
 export type TurnRow =
   | { kind: "fresh"; id: string }
-  | { kind: "resume-adopted"; id: string }
+  | { kind: "resume-adopted"; id: string; toolCalls: ToolCall[] }
   | { kind: "resume-orphaned"; id: string };
 
 /** A resume must not re-append the user message or re-seed the title. */

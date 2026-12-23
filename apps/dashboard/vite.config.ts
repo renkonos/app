@@ -4,7 +4,6 @@ import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import svgr from "vite-plugin-svgr";
 
 const allowedHosts = process.env.RENKONOS_ALLOWED_HOSTS?.split(",")
   .map((host) => host.trim())
@@ -75,7 +74,6 @@ const config = defineConfig({
     },
   },
   plugins: [
-    svgr(),
     // consolePiping forwards browser console → server while Vite forwards
     // server → browser, so a single console.error ping-pongs forever, gaining
     // a "[Server] … [vite] (client)" prefix each lap until the log is GBs.

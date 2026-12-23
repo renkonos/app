@@ -122,6 +122,33 @@ async function* smoothWords(
   }
 }
 
+/**
+ * The stream, until the abort. A running tool holds back the next chunk and may
+ * ignore the signal, so a stopped turn must not wait for it.
+ */
+async function* untilAborted(
+  stream: AsyncIterable<StreamChunk>,
+  signal: AbortSignal,
+): AsyncGenerator<StreamChunk> {
+  const iterator = stream[Symbol.asyncIterator]();
+  const { promise: aborted, resolve } = Promise.withResolvers<null>();
+  const onAbort = () => resolve(null);
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) onAbort();
+  try {
+    while (true) {
+      const step = await Promise.race([iterator.next(), aborted]);
+      if (!step || step.done) return;
+      yield step.value;
+    }
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    // Not awaited: it waits for the running tool. The turn has ended, so a late
+    // failure has no reader.
+    iterator.return?.().catch(() => {});
+  }
+}
+
 const isRunEnd = ({ type }: StreamChunk): boolean =>
   type === "RUN_FINISHED" || type === "RUN_ERROR";
 
@@ -178,7 +205,8 @@ export function streamAgentTurn(
     // chunk waits until the row is written.
     let runEnd: StreamChunk | undefined;
     try {
-      for await (const chunk of chatStream(ctx, controller)) {
+      const chunks = untilAborted(chatStream(ctx, controller), signal);
+      for await (const chunk of chunks) {
         if (signal.aborted) break;
         foldChunk(partial, chunk);
         const visible = toClientChunk(ctx, partial, chunk);

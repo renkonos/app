@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { okAsync, type ResultAsync } from "@onrails/result";
 import { tryAsync } from "@renkonos/core";
@@ -328,7 +328,7 @@ export class PuppeteerSession implements BrowserSession {
       const buffer = Buffer.from(
         await this.#page.screenshot({ fullPage: !viewportOnly }),
       );
-      await writeFile(path, buffer);
+      await Bun.write(path, buffer);
       return { path, bytes: buffer.byteLength, blank: isBlankPng(buffer) };
     });
   }
@@ -349,7 +349,7 @@ export class PuppeteerSession implements BrowserSession {
       // element screenshot trips on native `<dialog>`, transformed and animated
       // elements, and the bbox is already known-good here.
       const buffer = Buffer.from(await this.#page.screenshot({ clip: box }));
-      await writeFile(path, buffer);
+      await Bun.write(path, buffer);
       return { path, bytes: buffer.byteLength, blank: isBlankPng(buffer) };
     });
   }

@@ -26,7 +26,8 @@ export const hasInFlightIngestTool = (messages: UIMessage[]): boolean =>
       (part) =>
         part.type === "tool-call" &&
         INGEST_TOOL_NAMES.has(part.name) &&
-        IN_FLIGHT_STATES.has(toolCallView(message, part).state),
+        // Not live: after a refresh, the shelf's own poll finds the job.
+        IN_FLIGHT_STATES.has(toolCallView(message, part, false).state),
     ),
   );
 

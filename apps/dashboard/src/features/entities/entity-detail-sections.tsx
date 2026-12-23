@@ -2,6 +2,7 @@ import { Badge, MetaLabel } from "@renkonos/ui";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type * as React from "react";
 import { CopyIdRow } from "~/components/copy-id-row";
+import { useViewer } from "~/hooks/use-viewer";
 import { absoluteLong, relativeShort } from "~/lib/dates";
 import type { EntityDetailShape } from "./types";
 
@@ -53,16 +54,17 @@ export const DatesSection = ({ createdAt, updatedAt }: DatesSectionProps) => (
 type DateRowProps = { label: string; value?: string | null };
 
 function DateRow({ label, value }: DateRowProps) {
+  const viewer = useViewer();
   return (
     <div className="flex items-center justify-between gap-3">
       <MetaLabel as="dt">{label}</MetaLabel>
       {value ? (
         <dd
           className="min-w-0 truncate text-xs text-foreground"
-          title={absoluteLong(value)}
+          title={absoluteLong(value, viewer)}
           suppressHydrationWarning
         >
-          {relativeShort(value)}
+          {relativeShort(value, viewer)}
         </dd>
       ) : (
         <dd className="text-xs text-muted-foreground">—</dd>

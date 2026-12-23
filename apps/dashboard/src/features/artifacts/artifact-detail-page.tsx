@@ -36,6 +36,7 @@ import {
 import { lazy, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "~/components/copy-button";
+import { useViewer } from "~/hooks/use-viewer";
 import { useShellView } from "~/layout/shell/workbench-views";
 import {
   displayArtifactTypeFor,
@@ -381,6 +382,7 @@ const ArtifactHeader = ({
   onDelete,
   onRename,
 }: ArtifactHeaderProps) => {
+  const viewer = useViewer();
   const pathSegments = sourcePathSegments(artifact);
   const path = sourcePathFromArtifact(artifact);
   const heading =
@@ -441,8 +443,11 @@ const ArtifactHeader = ({
         {artifact.createdAt && (
           <>
             <span>·</span>
-            <span>
-              Created {new Date(artifact.createdAt).toLocaleDateString()}
+            <span suppressHydrationWarning>
+              Created{" "}
+              {new Date(artifact.createdAt).toLocaleDateString(viewer.locale, {
+                timeZone: viewer.timeZone,
+              })}
             </span>
           </>
         )}

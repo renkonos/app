@@ -22,7 +22,6 @@
     "@renkonos/search": "workspace:*",
     "@renkonos/storage": "workspace:*",
     "cac": "^7.1.1",
-    "drizzle-orm": "catalog:",
-    "picocolors": "^1.1.1"
+    "drizzle-orm": "catalog:"
   }
 }

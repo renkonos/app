@@ -1,15 +1,9 @@
 import { formatDbEndpoint, targetEnvMismatched } from "@renkonos/core";
-import { absoluteLong, relativeShort } from "~/lib/dates";
 import type { EvalRunDto } from "~/server/services";
 import type { EvalDisplayStatus } from "./eval-status-badge";
 
 export const formatWhen = (iso: string): string =>
   iso.slice(0, 16).replace("T", " ");
-
-/** Relative time for list/detail chrome; pair with `absoluteLong` as title. */
-export const relativeWhen = (iso: string): string => relativeShort(iso);
-
-export const absoluteWhen = (iso: string): string => absoluteLong(iso);
 
 export function formatRunLine(run: EvalRunDto): string {
   const sha = run.gitSha?.slice(0, 7) ?? "no-sha";

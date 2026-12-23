@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { CopyButton } from "~/components/copy-button";
 import { InlineEmpty } from "~/components/inline-empty";
 import { SettingsCard } from "~/components/settings-card";
+import { useViewer } from "~/hooks/use-viewer";
+import type { Viewer } from "~/lib/viewer";
 import {
   createApiKey,
   revokeApiKey,
@@ -217,6 +219,7 @@ type ApiKeyRowProps = {
 };
 
 function ApiKeyRow({ apiKey, onEdit, onRevoke }: ApiKeyRowProps) {
+  const viewer = useViewer();
   const revoked = apiKey.revokedAt !== null;
   const scopeLabel =
     apiKey.allowedTools === null
@@ -232,11 +235,11 @@ function ApiKeyRow({ apiKey, onEdit, onRevoke }: ApiKeyRowProps) {
             {apiKey.keyPrefix}…
           </span>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground" suppressHydrationWarning>
           {revoked
-            ? `Revoked ${formatDate(apiKey.revokedAt)}`
+            ? `Revoked ${formatDate(apiKey.revokedAt, viewer)}`
             : apiKey.lastUsedAt
-              ? `Last used ${formatDate(apiKey.lastUsedAt)}`
+              ? `Last used ${formatDate(apiKey.lastUsedAt, viewer)}`
               : "Never used"}
         </p>
       </div>
@@ -289,5 +292,8 @@ function IssuedSecret({ secret, onDismiss }: IssuedSecretProps) {
   );
 }
 
-const formatDate = (value: Date | null): string =>
-  value ? new Date(value).toLocaleString() : "—";
+const formatDate = (
+  value: Date | null,
+  { locale, timeZone }: Viewer,
+): string =>
+  value ? new Date(value).toLocaleString(locale, { timeZone }) : "—";

@@ -1,3 +1,6 @@
+import { zonedCalendarDay } from "@renkonos/core";
+import type { Viewer } from "~/lib/viewer";
+
 /**
  * Compact relative-time string for "minutes/hours/days ago" callouts.
  *
@@ -9,8 +12,8 @@
  * variant. If a longer form is ever needed, add a parameter rather than
  * a parallel function.
  */
-export function relativeShort(iso: string): string {
-  const ms = Date.now() - new Date(iso).getTime();
+export function relativeShort(iso: string, { now }: Viewer): string {
+  const ms = now - new Date(iso).getTime();
   const sec = Math.round(ms / 1000);
   if (sec < 60) return `${sec}s ago`;
   const min = Math.round(sec / 60);
@@ -27,8 +30,32 @@ export function relativeShort(iso: string): string {
   return `${y}y ago`;
 }
 
-export const absoluteLong = (iso: string): string =>
-  new Intl.DateTimeFormat(undefined, {
+export const absoluteLong = (
+  iso: string,
+  { locale, timeZone }: Viewer,
+): string =>
+  new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone,
   }).format(new Date(iso));
+
+/** Month and day, for example `Dec 24`. */
+export const shortDay = (iso: string, { locale, timeZone }: Viewer): string =>
+  new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone,
+  }).format(new Date(iso));
+
+/** `Today`, `Yesterday` or the short day, by the viewer's calendar. */
+export function relativeDay(iso: string, viewer: Viewer): string {
+  const startOfDay = (time: string | number) =>
+    Date.parse(zonedCalendarDay(new Date(time), viewer.timeZone));
+  const daysAgo = Math.round(
+    (startOfDay(viewer.now) - startOfDay(iso)) / 86_400_000,
+  );
+  if (daysAgo === 0) return "Today";
+  if (daysAgo === 1) return "Yesterday";
+  return shortDay(iso, viewer);
+}

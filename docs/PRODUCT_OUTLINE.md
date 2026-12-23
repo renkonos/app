@@ -46,7 +46,7 @@ Knowledge is stored as:
 
 - structured entities and relations (implemented, with confidence and
   temporal validity)
-- semantic embeddings (768-dim vectors, HNSW cosine)
+- semantic embeddings (1024-dim vectors, HNSW cosine)
 - lexical BM25 index, fused with vector and graph branches via Reciprocal
   Rank Fusion, with an optional cross-encoder rerank sidecar
 - auditable document history (audit log still planned, #97)
@@ -89,7 +89,7 @@ Retrieval units extracted from artifacts via recursive character splitting
 
 ### 4.4 Embeddings
 Vector representations of chunks, linked to the inference model that
-produced them (e.g. `nomic-embed-text`).
+produced them (e.g. `bge-m3:latest`).
 
 ### 4.5 Entities & Relations
 LLM-extracted graph nodes and edges with evidence links back to chunks.
@@ -223,8 +223,10 @@ workspace), running through the durable `ingestion_jobs` queue.
 
 ## 12. Developer Experience
 
-SDK goals: typesafe client, declarative domain APIs, event-driven
-architecture.
+There is no published SDK. External clients use MCP. New inference providers,
+content extractors, web search providers and agent tools plug in at four
+documented seams ([EXTENDING.md](EXTENDING.md),
+[ADR 0007](adr/0007-seams-not-framework.md)).
 
 Integration docs are served as `llms.txt` / `llms-full.txt` from the
 dashboard for agent consumption.
@@ -252,7 +254,6 @@ dashboard for agent consumption.
 - [x] Shared agent-tool registry + dashboard chat agent
 - [x] Distribution (prod compose, GHCR, binaries)
 - [ ] Local voice chat (#191)
-- [ ] Plugin SDK
 - [ ] File system watcher (local sync)
 - [ ] Workflow automation
 

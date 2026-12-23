@@ -35,10 +35,12 @@ jobs:
   check:
     runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
-      - uses: useblacksmith/checkout@v1
-      - uses: astral-sh/setup-uv@v5
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
+          # The default is false since v9. The cache then keeps every torch wheel.
+          prune-cache: true
           python-version: "3.12"
       # ruff lint + format and strict mypy (pydantic plugin) against the
       # shared services/ruff.toml + services/mypy.ini configs.
@@ -59,7 +61,7 @@ jobs:
     outputs:
       targets: ${{ steps.filter.outputs.targets }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           # Full history: the PR diff below is three-dot, so it needs the merge
           # base with the target branch to exist locally.
@@ -140,7 +142,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.changes.outputs.targets) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # These images are multi-GB and `export --path=` writes a second full
       # copy as a tarball while the Dagger engine still holds the layers —
@@ -160,7 +162,7 @@ jobs:
       # dagger.json lives in dagger/, not the repo root — `module: .` fails
       # with "module name must be set".
       - name: build ${{ matrix.target.slug }}
-        uses: dagger/dagger-for-github@v8.4.1
+        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: "0.21.7"
           verb: call
@@ -173,7 +175,7 @@ jobs:
 
       # TODO(ops): flip trivy to blocking once the sidecar baselines are triaged
       - name: scan ${{ matrix.target.slug }} (trivy)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
         with:
           version: v0.77.0
@@ -186,7 +188,7 @@ jobs:
 
       - name: upload trivy SARIF (${{ matrix.target.slug }})
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-${{ matrix.target.slug }}-sarif
           path: trivy-${{ matrix.target.slug }}.sarif

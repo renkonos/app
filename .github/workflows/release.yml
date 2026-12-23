@@ -3,8 +3,8 @@ name: release
 # Public releases live on renkonos/app. Upstream release-please bumps
 # package.json and CHANGELOG.md; when that bump lands here through a sync PR,
 # this tags v<version>, builds the binaries and publishes the release with the
-# matching CHANGELOG section, then publishes the GHCR image. A version that is
-# already tagged is a no-op. Run it by hand with a tag to republish that tag's
+# matching CHANGELOG section, then publishes the GHCR image and renkonos.app. A
+# version that is already tagged is a no-op. Run it by hand with a tag to republish that tag's
 # image (a release whose image job failed).
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
       new: ${{ steps.version.outputs.new }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           fetch-depth: 0
       - name: version not yet released
@@ -44,7 +44,7 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: steps.version.outputs.new == 'true'
         with:
           bun-version-file: .bun-version
@@ -96,7 +96,7 @@ jobs:
           test -s release-notes.md || { echo "no CHANGELOG.md section for $VERSION"; exit 1; }
       - name: Create GitHub Release
         if: steps.version.outputs.new == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -126,7 +126,7 @@ jobs:
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.binaries.outputs.tag }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           ref: ${{ env.TAG }}
       - name: install dagger
@@ -155,7 +155,7 @@ jobs:
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.binaries.outputs.tag }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           ref: ${{ env.TAG }}
       - name: publish version, minor, latest and sha tags
@@ -185,3 +185,13 @@ jobs:
               "https://ghcr.io/v2/$REPO/manifests/$tag" | jq -r '[.manifests[]?.platform.architecture] | sort | join(" ")')"
             [ "$platforms" = "amd64 arm64" ] || { echo "ghcr.io/$REPO:$tag: expected public amd64 and arm64, got '$platforms'"; exit 1; }
           done
+
+  # Last, so the install page never names an image tag that does not exist yet.
+  www:
+    needs: image-tags
+    if: ${{ !cancelled() && needs.image-tags.result == 'success' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/www.yml

@@ -23,10 +23,11 @@ import { WebFetchError } from "./errors";
  *  - exhaust memory by serving a 5 GB response — see readBodyWithLimit
  *  - poison the parser with a content-type spoof — see detectAllowedContentType
  *
- * Residual risk we don't address: DNS rebinding (attacker's domain returns a
- * public IP at our DNS check, then a private IP at fetch time). Mitigation
- * would require pinning the fetch to the resolved IP via a custom
- * dispatcher; out of scope here. Document in the threat model.
+ * A check of the first URL alone is not enough: a public page can redirect to
+ * an internal one, and a domain can return a public IP for the check and a
+ * private one for the request (DNS rebinding). `WebFetcherService` therefore
+ * checks every redirect hop, and connects only to the addresses that
+ * `resolveSafeTarget` checked.
  *
  * Every helper returns `Result` / `ResultAsync<…, WebFetchError>` — no
  * throws — so callers can compose them via `@onrails/result` chains
@@ -52,9 +53,19 @@ export type AssertSafeUrlOptions = {
   lookup?: (host: string) => Promise<DnsAddressRecord[]>;
 };
 
+export type SafeTarget = {
+  url: URL;
+  /**
+   * The checked addresses, IPv4 first. Empty when the caller can connect to
+   * `url` as it is: an IP literal, or private addresses are allowed.
+   */
+  addresses: readonly string[];
+};
+
 /**
- * Validates a URL for outbound fetching. Returns a `ResultAsync` so the
- * caller can compose the check into a chain without `try` / `catch`.
+ * Validates a URL for outbound fetching, and returns the addresses it was
+ * checked against. Returns a `ResultAsync` so the caller can compose the check
+ * into a chain without `try` / `catch`.
  *
  * Checks, in order:
  *   1. URL is parseable.
@@ -63,16 +74,16 @@ export type AssertSafeUrlOptions = {
  *      link-local address. ALL resolved addresses are checked — a hostname
  *      with one public + one private IP is rejected (conservative).
  */
-export const assertSafeUrl = (
+export const resolveSafeTarget = (
   rawUrl: string,
   options: AssertSafeUrlOptions = {},
-): ResultAsync<URL, WebFetchError> =>
+): ResultAsync<SafeTarget, WebFetchError> =>
   asyncAfter(
     trySync(
       () => new URL(rawUrl),
       () => new WebFetchError("forbidden", `Invalid URL: ${rawUrl}`),
     ),
-    (parsed) => {
+    (parsed): ResultAsync<SafeTarget, WebFetchError> => {
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         return errAsync(
           new WebFetchError(
@@ -81,7 +92,9 @@ export const assertSafeUrl = (
           ),
         );
       }
-      if (options.allowPrivateAddresses) return okAsync(parsed);
+      if (options.allowPrivateAddresses) {
+        return okAsync({ url: parsed, addresses: [] });
+      }
 
       // URL keeps brackets around IPv6 literals (`[::1]`); classification
       // expects the bare address.
@@ -97,43 +110,63 @@ export const assertSafeUrl = (
                 `Refusing to fetch private address: ${host}`,
               ),
             )
-          : okAsync(parsed);
+          : okAsync({ url: parsed, addresses: [] });
       }
 
-      const lookup = options.lookup ?? defaultLookup;
-      return ResultAsync.fromPromise(
-        lookup(host),
-        (e) =>
-          // DNS failure isn't user-input rejection — it's a transient (or
-          // permanent) network issue. Classify as fetch_failed so the UI
-          // shows a retry button.
-          new WebFetchError(
-            "fetch_failed",
-            `DNS lookup failed for ${host}: ${e instanceof Error ? e.message : String(e)}`,
-            { retryable: true, cause: e },
-          ),
-      ).andThen((addresses) => {
-        if (addresses.length === 0) {
-          return err(
-            new WebFetchError("fetch_failed", `No DNS records for ${host}`, {
-              retryable: true,
-            }),
-          );
-        }
-        const offender = addresses.find(({ address }) =>
-          isPrivateAddress(address),
-        );
-        return offender
-          ? err(
-              new WebFetchError(
-                "forbidden",
-                `Refusing to fetch ${host}: resolves to private address ${offender.address}`,
-              ),
-            )
-          : ok(parsed);
-      });
+      return lookupPublicAddresses(host, options.lookup ?? defaultLookup).map(
+        (addresses) => ({ url: parsed, addresses }),
+      );
     },
   );
+
+/** {@link resolveSafeTarget} for callers that only need the verdict. */
+export const assertSafeUrl = (
+  rawUrl: string,
+  options: AssertSafeUrlOptions = {},
+): ResultAsync<URL, WebFetchError> =>
+  resolveSafeTarget(rawUrl, options).map(({ url }) => url);
+
+// Resolvers often list IPv6 first on hosts without an IPv6 route, where each
+// attempt would fail or time out before IPv4 gets its turn.
+const ipv4First = (records: readonly DnsAddressRecord[]): string[] =>
+  [...records]
+    .sort((a, b) => a.family - b.family)
+    .map(({ address }) => address);
+
+/** Resolves `host`, and fails when any of its addresses is private. */
+const lookupPublicAddresses = (
+  host: string,
+  lookup: NonNullable<AssertSafeUrlOptions["lookup"]>,
+): ResultAsync<string[], WebFetchError> =>
+  ResultAsync.fromPromise(
+    lookup(host),
+    (e) =>
+      // DNS failure isn't user-input rejection — it's a transient (or
+      // permanent) network issue. Classify as fetch_failed so the UI
+      // shows a retry button.
+      new WebFetchError(
+        "fetch_failed",
+        `DNS lookup failed for ${host}: ${e instanceof Error ? e.message : String(e)}`,
+        { retryable: true, cause: e },
+      ),
+  ).andThen((addresses) => {
+    if (addresses.length === 0) {
+      return err(
+        new WebFetchError("fetch_failed", `No DNS records for ${host}`, {
+          retryable: true,
+        }),
+      );
+    }
+    const offender = addresses.find(({ address }) => isPrivateAddress(address));
+    return offender
+      ? err(
+          new WebFetchError(
+            "forbidden",
+            `Refusing to fetch ${host}: resolves to private address ${offender.address}`,
+          ),
+        )
+      : ok(ipv4First(addresses));
+  });
 
 const defaultLookup = (host: string): Promise<DnsAddressRecord[]> =>
   dnsLookup(host, { all: true });

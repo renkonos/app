@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@renkonos/ui";
 import { PaginatedPanel } from "~/components/paginated-panel";
+import { useViewer } from "~/hooks/use-viewer";
 import { absoluteLong, relativeShort } from "~/lib/dates";
 import { EntitiesTableEmpty } from "./entities-table-empty";
 
@@ -27,6 +28,17 @@ type EntitiesTablePanelProps = {
   onEntityClick: (id: string) => void;
   onPageChange: (page: number) => void;
   onClearFilters: () => void;
+};
+
+type CreatedAgoProps = { createdAt: string };
+
+const CreatedAgo = ({ createdAt }: CreatedAgoProps) => {
+  const viewer = useViewer();
+  return (
+    <span title={absoluteLong(createdAt, viewer)} suppressHydrationWarning>
+      {relativeShort(createdAt, viewer)}
+    </span>
+  );
 };
 
 const HEAD_CLASS = "text-xs font-medium text-muted-foreground";
@@ -96,16 +108,7 @@ export const EntitiesTablePanel = ({
                 </Badge>
               </TableCell>
               <TableCell className="text-right text-xs text-muted-foreground">
-                {e.createdAt ? (
-                  <span
-                    title={absoluteLong(e.createdAt)}
-                    suppressHydrationWarning
-                  >
-                    {relativeShort(e.createdAt)}
-                  </span>
-                ) : (
-                  "—"
-                )}
+                {e.createdAt ? <CreatedAgo createdAt={e.createdAt} /> : "—"}
               </TableCell>
             </TableRow>
           ))}

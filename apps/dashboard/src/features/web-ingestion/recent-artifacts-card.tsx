@@ -8,6 +8,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, Newspaper } from "lucide-react";
 import { InlineEmpty } from "~/components/inline-empty";
+import { useViewer } from "~/hooks/use-viewer";
 import { absoluteLong, relativeShort } from "~/lib/dates";
 import { useAppState } from "~/providers/app-state";
 import type { RecentWebArtifact } from "~/server/services";
@@ -71,8 +72,9 @@ export const RecentWebArtifactsCard = ({
 function RecentArtifactRow({ artifact }: RecentArtifactRowProps) {
   const { workspaceId } = useAppState();
   const host = hostnameOf(artifact.url);
-  const relative = relativeShort(artifact.createdAt);
-  const absolute = absoluteLong(artifact.createdAt);
+  const viewer = useViewer();
+  const relative = relativeShort(artifact.createdAt, viewer);
+  const absolute = absoluteLong(artifact.createdAt, viewer);
 
   return (
     <article className="group relative">

@@ -24,6 +24,8 @@ import { Ban, MessageSquarePlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InlineEmpty } from "~/components/inline-empty";
+import { useViewer } from "~/hooks/use-viewer";
+import { absoluteLong, relativeShort } from "~/lib/dates";
 import { useElapsedMs } from "~/lib/ingestion-timing";
 import type {
   EvalComparisonDto,
@@ -34,7 +36,6 @@ import { createConversation } from "~/server/services";
 import { ComparisonPanel } from "./eval-comparison-panel";
 import { formatEvalProgressLine } from "./eval-eta";
 import {
-  absoluteWhen,
   formatDurationMs,
   formatRunLine,
   getEvalRunMetricPills,
@@ -42,7 +43,6 @@ import {
   getEvalRunScope,
   isComparableEvalPayload,
   recordedEvalStatus,
-  relativeWhen,
   runHasTargetEnvMismatch,
 } from "./eval-format";
 import { EvalLogPanel } from "./eval-log-panel";
@@ -712,6 +712,7 @@ function DetailChromeMeta({
   provenanceRunId,
   cancelPending,
 }: DetailChromeMetaProps) {
+  const viewer = useViewer();
   const modelTags = recorded ? getEvalRunModelTags(recorded.payload) : [];
   const scope = recorded ? getEvalRunScope(recorded.payload) : null;
   const progressLine =
@@ -731,8 +732,11 @@ function DetailChromeMeta({
         {startedIso != null && (
           <>
             {" · "}
-            <span title={absoluteWhen(startedIso)} suppressHydrationWarning>
-              {relativeWhen(startedIso)}
+            <span
+              title={absoluteLong(startedIso, viewer)}
+              suppressHydrationWarning
+            >
+              {relativeShort(startedIso, viewer)}
             </span>
           </>
         )}

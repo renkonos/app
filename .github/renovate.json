@@ -15,7 +15,19 @@
     "custom.regex"
   ],
   "ignorePaths": ["**/node_modules/**", "services/*/.venv/**"],
+  "minimumReleaseAge": "3 days",
   "packageRules": [
+    {
+      "description": "Our own packages skip the release age. bunfig.toml holds the same exclusions.",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["@onrails/**", "@re-reduced/**", "@styled-cva/**"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Only Docker Hub gives a release time. If the time is required, updates from ghcr.io wait forever.",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
     {
       "matchManagers": ["bun"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
@@ -61,7 +73,7 @@
       "description": "Trivy binary version passed to aquasecurity/trivy-action. The github-actions manager bumps the action ref but not this input, and the action's own default lags upstream trivy releases.",
       "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
       "matchStrings": [
-        "uses: aquasecurity/trivy-action@\\S+\\n(?:.*\\n)*?\\s+version: (?<currentValue>v[^\\s]+)"
+        "uses: aquasecurity/trivy-action@\\S+[^\\n]*\\n(?:.*\\n)*?\\s+version: (?<currentValue>v[^\\s]+)"
       ],
       "depNameTemplate": "aquasecurity/trivy",
       "datasourceTemplate": "github-releases"

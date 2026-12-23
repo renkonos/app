@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"${CLAUDE_PLUGIN_ROOT}\" && unset DATABASE_URL && bun --no-env-file hooks/recall.ts || true",
+            "async": true,
+            "timeout": 40
+          }
+        ]
+      }
+    ]
+  }
+}

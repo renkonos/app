@@ -9,7 +9,7 @@
     },
     "shadcn": {
       "command": "bunx",
-      "args": ["shadcn@latest", "mcp"]
+      "args": ["shadcn@4.24.0", "mcp"]
     }
   }
 }

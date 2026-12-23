@@ -116,7 +116,7 @@ export type CoreEnv = {
    * Override the completion model used for graph extraction (entity /
    * relation discovery) in the ingestion pipeline. Falls back to the
    * provider's default `completionModel` when unset. Lets the worker
-   * run a smaller / faster model (e.g. `qwen3:4b`) for extraction
+   * run a smaller / faster model (e.g. `qwen3.5:4b`) for extraction
    * while the dashboard chat agent keeps its own larger model.
    */
   RENKONOS_EXTRACTION_MODEL?: string;

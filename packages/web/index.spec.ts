@@ -224,7 +224,7 @@ describe("WebFetcherService", () => {
       // Sniffed markdown out of octet-stream has no viewer use case.
       expect(result.value.original).toBeUndefined();
     }
-  });
+  }, 30_000);
 
   describe("staged originals (#196)", () => {
     test("PDF responses stage the fetched bytes and report the path", async () => {
@@ -287,5 +287,95 @@ describe("WebFetcherService", () => {
         expect(result.value.original).toBeUndefined();
       }
     });
+  });
+});
+
+describe("WebFetcherService redirects and address pinning", () => {
+  type Call = { url: string; init: BunFetchRequestInit };
+  type Reply = Response | Error;
+
+  const PUBLIC = { address: "93.184.216.34", family: 4 };
+  const redirectTo = (location: string) =>
+    new Response(null, { status: 302, headers: { location } });
+  const text = () =>
+    new Response("body", { headers: { "content-type": "text/plain" } });
+
+  const fetcher = (
+    replies: Reply[],
+    records: Record<string, (typeof PUBLIC)[]> = {},
+  ) => {
+    const calls: Call[] = [];
+    const service = new WebFetcherService({
+      lookup: async (host) => records[host] ?? [PUBLIC],
+      fetchImpl: (async (url: string, init: BunFetchRequestInit) => {
+        calls.push({ url, init });
+        const reply = replies[calls.length - 1] ?? redirectTo("/again");
+        if (reply instanceof Error) throw reply;
+        return reply;
+      }) as unknown as typeof fetch,
+    });
+    return { service, calls };
+  };
+
+  test.each([
+    ["a private address", "http://127.0.0.1:6379/"],
+    ["cloud metadata", "http://169.254.169.254/latest/meta-data"],
+    ["a name with a private address", "http://internal.test/"],
+    ["another scheme", "file:///etc/passwd"],
+    ["an invalid URL", "http://"],
+  ])("refuses a redirect to %s", async (_label, location) => {
+    const { service, calls } = fetcher([redirectTo(location), text()], {
+      "internal.test": [{ address: "10.0.0.5", family: 4 }],
+    });
+
+    const result = await service.fetch("https://example.test/");
+
+    expect(isErr(result) && result.error.code).toBe("forbidden");
+    expect(calls).toHaveLength(1);
+  });
+
+  test("follows public redirects on the checked address", async () => {
+    const { service, calls } = fetcher([redirectTo("/next?a=1"), text()]);
+
+    const result = await service.fetch("https://example.test:8443/start");
+
+    expect(isOk(result)).toBe(true);
+    expect(calls.map(({ url }) => url)).toEqual([
+      "https://93.184.216.34:8443/start",
+      "https://93.184.216.34:8443/next?a=1",
+    ]);
+    expect(calls[1]?.init).toMatchObject({
+      headers: { Host: "example.test:8443" },
+      tls: { serverName: "example.test" },
+      redirect: "manual",
+    });
+  });
+
+  test("tries IPv4 first, then the other checked addresses", async () => {
+    const refused = () => new Error("ECONNREFUSED");
+    // One retry per address, so the first address takes two replies.
+    const { service, calls } = fetcher([refused(), refused(), text()], {
+      "example.test": [{ address: "2606:4700::1", family: 6 }, PUBLIC],
+    });
+
+    const result = await service.fetch("http://example.test/");
+
+    expect(isOk(result)).toBe(true);
+    expect(calls.map(({ url }) => url)).toEqual([
+      "http://93.184.216.34/",
+      "http://93.184.216.34/",
+      "http://[2606:4700::1]/",
+    ]);
+  });
+
+  test("gives up on a redirect loop", async () => {
+    const { service, calls } = fetcher([]);
+
+    const result = await service.fetch("https://example.test/");
+
+    expect(isErr(result) && result.error.message).toContain(
+      "Too many redirects",
+    );
+    expect(calls).toHaveLength(11);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { isErr, isOk, type Settings, SettingsSchema } from "@renkonos/core";
 import {
   OpenRouterProvider,
@@ -94,7 +94,7 @@ describe("OpenRouterProvider missing API key", () => {
 
 describe("reasoningOf", () => {
   test("turns reasoning off only for think: false", () => {
-    expect(reasoningOf(false)).toEqual({ reasoning: { effort: "minimal" } });
+    expect(reasoningOf(false)).toEqual({ reasoning: { effort: "none" } });
     expect(reasoningOf(true)).toEqual({});
     expect(reasoningOf(undefined)).toEqual({});
   });
@@ -132,5 +132,78 @@ describe("OpenRouterProvider retries", () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+type StubbedChatRequest = { reasoning?: { effort?: string } };
+
+describe("OpenRouterProvider with think: false", () => {
+  let restore = () => {};
+  afterEach(() => restore());
+
+  /** Answers like OpenRouter, and records the effort of each request. */
+  const stubOpenRouter = (mandatory: boolean): (string | undefined)[] => {
+    const efforts: (string | undefined)[] = [];
+    const answer = async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const request =
+        input instanceof Request ? input : new Request(String(input), init);
+      const body = (await request.json()) as StubbedChatRequest;
+      const effort = body.reasoning?.effort;
+      efforts.push(effort);
+      return mandatory && effort === "none"
+        ? Response.json(
+            {
+              error: {
+                code: 400,
+                message:
+                  "Reasoning is mandatory for this endpoint and cannot be disabled.",
+              },
+            },
+            { status: 400 },
+          )
+        : Response.json({
+            id: "gen-1",
+            object: "chat.completion",
+            created: 1,
+            model: "m",
+            system_fingerprint: null,
+            choices: [
+              {
+                index: 0,
+                finish_reason: "stop",
+                message: { role: "assistant", content: "ok" },
+              },
+            ],
+          });
+    };
+    const spy = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(answer, { preconnect: fetch.preconnect }),
+    );
+    restore = () => spy.mockRestore();
+    return efforts;
+  };
+
+  const chat = (think?: boolean) =>
+    new OpenRouterProvider(
+      SettingsSchema.parse({
+        inference: {
+          provider: "openrouter",
+          openrouter: { apiKey: "sk-test", completionModel: "m" },
+        },
+      }),
+    ).chat([{ role: "user", content: "hi" }], { think });
+
+  test.each([
+    ["optional reasoning is switched off", false, false, ["none"]],
+    ["mandatory reasoning falls back", true, false, ["none", "minimal"]],
+    ["unset keeps the model default", true, undefined, [undefined]],
+  ] as const)("%s", async (_name, mandatory, think, expected) => {
+    const efforts = stubOpenRouter(mandatory);
+    const result = await chat(think);
+    expect(isOk(result)).toBe(true);
+    expect(efforts).toEqual([...expected]);
   });
 });

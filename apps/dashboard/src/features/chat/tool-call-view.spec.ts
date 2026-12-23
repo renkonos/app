@@ -12,5 +12,7 @@ test("a denied call reads as denied before the resumed run reports it", () => {
     approval: { id: "approval_c1", needsApproval: true, approved: false },
   };
   const message = { id: "m1", role: "assistant" as const, parts: [call] };
-  expect(toolCallView(message, call)).toEqual({ state: "output-denied" });
+  expect(toolCallView(message, call, false)).toEqual({
+    state: "output-denied",
+  });
 });

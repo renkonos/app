@@ -12,6 +12,8 @@ import {
 } from "@renkonos/ui";
 import tw from "@styled-cva/react";
 import { Activity } from "lucide-react";
+import { useViewer } from "~/hooks/use-viewer";
+import { shortDay } from "~/lib/dates";
 import type { DailyCountRow } from "./overview-chart-types";
 
 const DayBar = tw.div("w-full transition-colors", {
@@ -27,13 +29,6 @@ type ExtractionTimelineChartProps = {
   timeline: DailyCountRow[];
 };
 
-const dayLabel = (day: string): string =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-
 /**
  * Entities extracted per day. One measure, one hue; empty days render as a
  * baseline tick so gaps between ingestion bursts stay visible instead of
@@ -42,6 +37,10 @@ const dayLabel = (day: string): string =>
 export function ExtractionTimelineChart({
   timeline,
 }: ExtractionTimelineChartProps) {
+  const viewer = useViewer();
+  // The server already cut the days, so UTC prints each one unchanged.
+  const dayLabel = (day: string): string =>
+    shortDay(`${day}T00:00:00Z`, { ...viewer, timeZone: "UTC" });
   const max = timeline.reduce((m, d) => Math.max(m, d.count), 0);
   const total = timeline.reduce((sum, d) => sum + d.count, 0);
   const activeDays = timeline.filter((d) => d.count > 0).length;
@@ -101,8 +100,12 @@ export function ExtractionTimelineChart({
               ))}
             </div>
             <div className="mt-2 flex justify-between font-mono text-[11px] text-muted-foreground">
-              <span>{first ? dayLabel(first.day) : ""}</span>
-              <span>{last ? dayLabel(last.day) : ""}</span>
+              <span suppressHydrationWarning>
+                {first ? dayLabel(first.day) : ""}
+              </span>
+              <span suppressHydrationWarning>
+                {last ? dayLabel(last.day) : ""}
+              </span>
             </div>
           </>
         )}

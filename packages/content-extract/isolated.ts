@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -145,7 +145,7 @@ export const extractBytesIsolated = (
         "payload.bin";
       const uploadPath = join(dir, safeName);
       try {
-        await writeFile(uploadPath, bytes);
+        await Bun.write(uploadPath, bytes);
         return await runIsolated(
           { uploadPath, mimeType, filename: safeName },
           opts,

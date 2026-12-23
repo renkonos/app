@@ -2,7 +2,13 @@
  * `.env` parsing and small CLI arg helpers for scripts.
  */
 
-/** Parse a `.env` file into a flat map (ignores comments + blank lines). */
+/**
+ * Parse a `.env` file into a flat map (ignores comments + blank lines).
+ *
+ * Not `parseEnv` from node:util: that ends an unquoted value at any `#`, but
+ * Compose and the shell, which also read `.env.prod`, need a space before it.
+ * `POSTGRES_PASSWORD=abc#def` must stay whole here.
+ */
 export async function parseEnv(file: string): Promise<Record<string, string>> {
   const f = Bun.file(file);
   if (!(await f.exists())) return {};

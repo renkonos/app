@@ -38,7 +38,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
-
+import { useViewer } from "~/hooks/use-viewer";
 import {
   readArtifactReferences,
   readMessageError,
@@ -291,6 +291,7 @@ type MessageHeaderProps = {
  * conversation can span several models (the switcher applies next turn).
  */
 function MessageHeader({ isUser, usage, model }: MessageHeaderProps) {
+  const { locale } = useViewer();
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-muted-foreground">
       {isUser ? <User className="size-3" /> : <Bot className="size-3" />}
@@ -306,7 +307,7 @@ function MessageHeader({ isUser, usage, model }: MessageHeaderProps) {
       {usage?.totalTokens != null && (
         <span
           className="shrink-0 whitespace-nowrap text-muted-foreground/60"
-          title={`~${usage.totalTokens.toLocaleString()} tokens for this turn (input + output)`}
+          title={`~${usage.totalTokens.toLocaleString(locale)} tokens for this turn (input + output)`}
         >
           · {formatTokens(usage.totalTokens)} tok
         </span>

@@ -14,7 +14,9 @@ export const memorySearchDescription =
   "graph facts (entities + relations) into one ranked response, with " +
   "optional grounding evidence attached. Use this instead of separately " +
   "calling artifact_search and graph_search when a query could be answered " +
-  "by either.";
+  "by either. Each hit has `occurredAt` (when its content is about, or null) " +
+  "and `createdAt` (when it was recorded); when hits disagree, use them to " +
+  "find the newer fact.";
 
 export const memorySearchInput = z.object({
   query: z.string().describe("Natural language query"),
@@ -62,12 +64,21 @@ export const memorySearchInput = z.object({
     .optional()
     .default(false)
     .describe(
-      "Attach grounding source chunks for each graph entity in the " +
-        "response (via graph_get_evidence). Entities only, not relations.",
+      "Attach the source text behind the graph facts: `evidence` has the " +
+        "chunks for each entity, `relationEvidence` has the newest chunk " +
+        "that states each relation. For the other chunks of a relation, call " +
+        "graph_get_evidence with its relationId.",
     ),
 });
 
 export type MemorySearchInput = z.infer<typeof memorySearchInput>;
+
+const evidenceChunk = z.object({
+  artifactId: z.uuid(),
+  artifactTitle: z.string(),
+  chunkId: z.uuid(),
+  chunkContent: z.string(),
+});
 
 export const memorySearchOutput = artifactSearchOutput.extend({
   evidence: z
@@ -75,22 +86,19 @@ export const memorySearchOutput = artifactSearchOutput.extend({
       z.object({
         entityId: z.uuid(),
         entityName: z.string(),
-        chunks: z.array(
-          z.object({
-            artifactId: z.uuid(),
-            artifactTitle: z.string(),
-            chunkId: z.uuid(),
-            chunkContent: z.string(),
-          }),
-        ),
+        chunks: z.array(evidenceChunk),
       }),
     )
+    .optional(),
+  /** Relations without a stored source have no entry. */
+  relationEvidence: z
+    .array(evidenceChunk.extend({ relationId: z.uuid() }))
     .optional(),
 });
 
 export type MemorySearchOutput = z.infer<typeof memorySearchOutput>;
 
-const fetchEvidence = (
+const fetchEntityEvidence = (
   entities: GraphContext["entities"],
   services: AgentToolServices,
   ctx: ToolCtx,
@@ -152,9 +160,16 @@ export const executeMemorySearch = (
 
     return !args.includeEvidence || !graphContext?.entities.length
       ? okAsync(base)
-      : fetchEvidence(graphContext.entities, services, ctx).map((evidence) => ({
+      : ResultAsyncNS.combineTupleParallel([
+          fetchEntityEvidence(graphContext.entities, services, ctx),
+          services.graphService.getRelationPassages(
+            graphContext.relations.map((relation) => relation.id),
+            ctx.workspaceId,
+          ),
+        ]).map(([evidence, relationEvidence]) => ({
           ...base,
           evidence,
+          relationEvidence,
         }));
   });
 };

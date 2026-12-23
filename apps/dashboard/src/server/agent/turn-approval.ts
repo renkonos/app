@@ -1,10 +1,16 @@
 import { V } from "@authaz/vorpal-ts/fn";
 import { match } from "@onrails/result";
-import { logger, logSwallow, type ToolCall } from "@renkonos/core";
+import {
+  logger,
+  logSwallow,
+  type Message,
+  type ToolCall,
+} from "@renkonos/core";
 import {
   type ConversationRepository,
   RESUMABLE_STATUSES,
 } from "@renkonos/storage";
+import type { RunAgentResumeItem } from "@tanstack/ai";
 import { isJsonObject, parseJson } from "./turn-accumulator";
 import {
   type AgentTurnContext,
@@ -24,11 +30,35 @@ export async function resolveTurnRow(
   if (!opts.resume?.length) {
     return { kind: "fresh", id: crypto.randomUUID() };
   }
-  const adopted = await findResumedAssistantMessageId(repo, opts);
+  const adopted = await findResumedAssistantRow(repo, opts);
   return adopted === undefined
     ? { kind: "resume-orphaned", id: crypto.randomUUID() }
-    : { kind: "resume-adopted", id: adopted };
+    : {
+        kind: "resume-adopted",
+        id: adopted.id,
+        toolCalls: withDenials(adopted.toolCalls ?? [], opts.resume),
+      };
 }
+
+const isDenial = ({ payload }: RunAgentResumeItem): boolean =>
+  isJsonObject(payload) && payload.approved === false;
+
+/**
+ * Marks the calls that the user just denied. The run reports a denial only
+ * after the approved calls of the same step end, and until then another tab
+ * would show the denied call as running.
+ */
+const withDenials = (
+  calls: ToolCall[],
+  resume: readonly RunAgentResumeItem[],
+): ToolCall[] => {
+  const denied = new Set(
+    resume.filter(isDenial).map(({ interruptId }) => interruptId),
+  );
+  return calls.map((call) =>
+    denied.has(approvalIdOf(call.id)) ? { ...call, state: "denied" } : call,
+  );
+};
 
 /**
  * Statuses the paused row can legitimately be in when the resume POST arrives.
@@ -58,10 +88,10 @@ const RESUMABLE_ASSISTANT_STATUSES: ReadonlySet<string> = new Set(
  * answer. Best-effort either way — a lookup miss falls back to a fresh
  * placeholder.
  */
-async function findResumedAssistantMessageId(
+async function findResumedAssistantRow(
   repo: ConversationRepository,
   opts: RunAgentTurnOptions,
-): Promise<string | undefined> {
+): Promise<Message | undefined> {
   const loaded = await repo.getWithMessages(
     opts.conversationId,
     opts.workspaceId,
@@ -75,7 +105,7 @@ async function findResumedAssistantMessageId(
               m.role === "assistant" &&
               RESUMABLE_ASSISTANT_STATUSES.has(m.status),
             conv.messages,
-          )?.id
+          )
         : undefined,
     (error) => {
       logger.warn(
@@ -91,8 +121,10 @@ async function findResumedAssistantMessageId(
 const approvalIdOf = (toolCallId: string): string => `approval_${toolCallId}`;
 
 /**
- * The calls this request answers an approval for. The earlier request
- * announced them, so the resumed stream carries only their results.
+ * The turn's calls so far. The earlier request announced them, so the resumed
+ * stream carries only the results of the calls this request answers. The row
+ * also has the calls that ended before the pause, and the save at the end of
+ * the run replaces its list, so those must be here too.
  */
 export const resumedCalls = ({
   row,
@@ -100,6 +132,9 @@ export const resumedCalls = ({
   messages,
 }: Pick<AgentTurnContext, "row" | "opts" | "messages">): ToolCall[] => {
   if (!isResume(row)) return [];
+  if (row.kind === "resume-adopted" && row.toolCalls.length > 0) {
+    return row.toolCalls.map(({ approvalId: _, ...call }) => call);
+  }
   const answered = new Set(opts.resume?.map((item) => item.interruptId));
   return messages
     .flatMap((message) => message.toolCalls ?? [])

@@ -1,0 +1,22 @@
+[install]
+# Refuse npm versions younger than 3 days (the value is in seconds). Most bad
+# releases are found and removed in that time. Versions already in bun.lock are
+# not checked. Keep the value equal to minimumReleaseAge in .github/renovate.json.
+minimumReleaseAge = 259200
+
+# Our own packages. Bun does not match globs here, so list each name.
+# To take an urgent fix early, add "name@version".
+minimumReleaseAgeExcludes = [
+  "@onrails/biome-plugin",
+  "@onrails/maybe",
+  "@onrails/pattern",
+  "@onrails/result",
+  "@re-reduced/biome-plugin",
+  "@re-reduced/core",
+  "@re-reduced/form",
+  "@re-reduced/react",
+  "@re-reduced/signals",
+  "@styled-cva/biome-plugin",
+  "@styled-cva/core",
+  "@styled-cva/react",
+]

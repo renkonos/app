@@ -405,7 +405,7 @@ export function TextShimmerLoader({
     lg: "text-base",
   };
 
-  // shadcn `shimmer` utility (ships in shadcn/tailwind.css) — highlight
+  // shadcn `shimmer` utility (ships in styles/shadcn.css) — highlight
   // sweeps on currentColor; reduced-motion falls back automatically.
   return (
     <span

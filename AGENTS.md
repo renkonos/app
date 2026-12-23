@@ -41,12 +41,13 @@ copies — edit here. Agent-neutral assets live in [`.agents/`](.agents)
 - `packages/search`: Search service.
 - `packages/storage`: Database schema, Drizzle, repositories (`repositories/`).
 - `packages/web`: Web layer, incl. web search providers (Brave / Tavily / SearXNG).
-- `packages/browser`: Playwright-backed headless browser sessions behind `browser_run`.
+- `packages/browser`: Headless browser sessions behind `browser_run`, over `belt webdriver` or a CDP sidecar (`puppeteer-core`).
 - `packages/content-extract`: Content extractor ports/adapters (pdf, html, text).
 - `packages/inference`: Inference-related logic.
 - `packages/agent-tools`: Canonical shared tool registry (MCP + dashboard agent).
 - `packages/mcp-client`: MCP client used by the dashboard agent.
 - `packages/cli`: RenkonOS CLI.
+- `plugins/renkonos`: Claude Code and Codex plugin (config, one hook, one skill). See [`docs/MCP_INTEGRATION.md`](docs/MCP_INTEGRATION.md).
 
 Shared libs keep code at the package root (no `src/`). Exceptions that keep `src/` for tooling: `packages/ui`, `packages/cli`, and `apps/dashboard`.
 
@@ -106,7 +107,7 @@ Use `bun <file>`, `bun run <script>`, `bunx <pkg>` instead of `node`/`npm`/`npx`
 | Integration | `*.integration.test.ts` | `test/` directory |
 | Smoke | `*.smoke.test.ts` | `test/` (app or `@renkonos/e2e`) |
 | E2E | `*.e2e.test.ts` | `test/` (app or `@renkonos/e2e`) |
-| Compile-time | `types.spec.ts` | `test/` (optional; add when public Zod/type surface warrants `ts-expect`) |
+| Compile-time | `types.spec.ts` | `test/` (optional; add when public Zod/type surface warrants `expectTypeOf`) |
 
 **Layout:**
 

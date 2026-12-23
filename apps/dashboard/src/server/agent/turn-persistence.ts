@@ -101,6 +101,7 @@ function openAssistantRow(
           messageId: row.id,
           conversationId: opts.conversationId,
           workspaceId: opts.workspaceId,
+          toolCalls: row.toolCalls,
         })
         .mapErr((error) =>
           turnNotPersisted(ctx, "reopen the resumed assistant row", error),

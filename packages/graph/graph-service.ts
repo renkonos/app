@@ -12,6 +12,7 @@ import {
 import type {
   EntityRepository,
   RelationFilter,
+  RelationPassage,
   RelationRepository,
   UpdateRelationFields,
 } from "@renkonos/storage";
@@ -172,6 +173,14 @@ export class GraphService {
     workspaceId: string,
   ): ResultAsync<EvidenceContext[], Error> {
     return this.#relationRepo.findEvidenceContext(targetId, workspaceId);
+  }
+
+  /** The newest passage behind each relation that has one. */
+  getRelationPassages(
+    relationIds: string[],
+    workspaceId: string,
+  ): ResultAsync<RelationPassage[], Error> {
+    return this.#relationRepo.findRelationPassages(relationIds, workspaceId);
   }
 
   /**

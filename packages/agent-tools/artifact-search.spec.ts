@@ -11,6 +11,7 @@ import type { AgentToolServices, ToolCtx } from "./types";
 const TEST_WORKSPACE_ID = "00000000-0000-4000-8000-000000000099";
 const FROM_ID = "11111111-1111-4111-8111-111111111111";
 const TO_ID = "22222222-2222-4222-8222-222222222222";
+const RELATION_ID = "55555555-5555-4555-8555-555555555555";
 
 const ctx: ToolCtx = { workspaceId: TEST_WORKSPACE_ID };
 
@@ -21,6 +22,7 @@ const graphContext = {
   ],
   relations: [
     {
+      id: RELATION_ID,
       fromId: FROM_ID,
       toId: TO_ID,
       type: "WORKS_ON",
@@ -74,6 +76,7 @@ describe("executeArtifactSearch graph context passthrough (M5.4)", () => {
         entities: [],
         relations: [
           {
+            relationId: RELATION_ID,
             fromId: FROM_ID,
             toId: TO_ID,
             type: "WORKS_ON",
@@ -99,6 +102,8 @@ describe("toHit distance sanitization", () => {
       title: "Some artifact",
       type: "note",
       metadata: {},
+      createdAt: new Date("2026-12-01T00:00:00.000Z"),
+      occurredAt: new Date("2023-05-29T15:01:00.000Z"),
     },
     // search-service's sentinel for a hit with no vector distance
     // (lexical/graph-only match).
@@ -114,6 +119,18 @@ describe("toHit distance sanitization", () => {
     expect(
       artifactSearchOutput.shape.results.element.safeParse(hit).success,
     ).toBe(true);
+  });
+
+  it("returns when the content is about, and when it was recorded", () => {
+    expect(toHit(lexicalOnlyResult)).toMatchObject({
+      createdAt: "2026-12-01T00:00:00.000Z",
+      occurredAt: "2023-05-29T15:01:00.000Z",
+    });
+    const undated = {
+      ...lexicalOnlyResult,
+      artifact: { ...lexicalOnlyResult.artifact, occurredAt: null },
+    };
+    expect(toHit(undated).occurredAt).toBeNull();
   });
 
   it("keeps a real vector distance unchanged", () => {
