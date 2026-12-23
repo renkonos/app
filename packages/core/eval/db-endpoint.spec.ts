@@ -7,7 +7,7 @@ import {
 } from "./db-endpoint";
 
 describe("parseDbEndpoint", () => {
-  test("parses a tilt-style local URL", () => {
+  test("parses a compose-style local URL", () => {
     const ep = parseDbEndpoint(
       "postgres://postgres:postgres@localhost:5433/postgres",
     );
@@ -38,7 +38,7 @@ describe("parseDbEndpoint", () => {
 });
 
 describe("isLocalDbHost", () => {
-  test("treats loopback and tilt service hosts as local", () => {
+  test("treats loopback and compose service hosts as local", () => {
     expect(isLocalDbHost("localhost", 5433)).toBe(true);
     expect(isLocalDbHost("postgres", 5433)).toBe(true);
     expect(isLocalDbHost("db.example.com", 5432)).toBe(false);

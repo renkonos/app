@@ -137,16 +137,6 @@ const ConversationListContent = ({
   </>
 );
 
-/** Desktop sidebar — permanently visible from md and up, hidden on mobile. */
-export const ConversationList = (props: ConversationListProps) => (
-  <div
-    data-testid="conversation-list"
-    className="hidden h-full w-72 shrink-0 flex-col border-r border-border/60 bg-muted/20 md:flex"
-  >
-    <ConversationListContent {...props} />
-  </div>
-);
-
 export type ConversationHistorySheetProps = ConversationListProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;

@@ -20,16 +20,10 @@ const ConversationKeyInputSchema = z.object({
   workspaceId: WorkspaceIdSchema,
   conversationId: z.string(),
 });
-const SetConversationTitleInputSchema = ConversationKeyInputSchema.extend({
-  title: z.string(),
-});
 
 type ListConversationsInput = z.infer<typeof ListConversationsInputSchema>;
 type CreateConversationInput = z.infer<typeof CreateConversationInputSchema>;
 type ConversationKeyInput = z.infer<typeof ConversationKeyInputSchema>;
-type SetConversationTitleInput = z.infer<
-  typeof SetConversationTitleInputSchema
->;
 type DeleteConversationResult = { ok: true };
 
 /** List conversations for a profile, newest-updated first. */
@@ -90,21 +84,4 @@ export const deleteConversation = createServerFn({ method: "POST" })
     );
     cancelLiveRun(data.conversationId);
     return { ok: true as const };
-  });
-
-/** Update a conversation's title (user-editable). */
-export const setConversationTitle = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((data: SetConversationTitleInput) =>
-    SetConversationTitleInputSchema.parse(data),
-  )
-  .handler(async ({ data }): Promise<ConversationDto> => {
-    const { conversationRepo } = await getDashboardServices();
-    return unwrapOrThrow(
-      conversationRepo.setTitle({
-        conversationId: data.conversationId,
-        workspaceId: data.workspaceId,
-        title: data.title,
-      }),
-    );
   });

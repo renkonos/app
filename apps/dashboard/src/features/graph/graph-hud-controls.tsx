@@ -1,4 +1,5 @@
 import {
+  ButtonGroup,
   buttonVariants,
   cn,
   Separator,
@@ -24,7 +25,6 @@ type GraphHudControlsProps = {
   showIsolated: boolean;
   isolatedCount: number;
   /** WebGPU only — layout modes don't apply to the 2D canvas. */
-  showLayoutToggle: boolean;
   /** True when flat 2.5D is active; false = free 3D. */
   layoutFlat: boolean;
   onZoomIn: () => void;
@@ -73,7 +73,6 @@ export const GraphHudControls = ({
   isFullscreen,
   showIsolated,
   isolatedCount,
-  showLayoutToggle,
   layoutFlat,
   onZoomIn,
   onZoomOut,
@@ -83,18 +82,20 @@ export const GraphHudControls = ({
   onToggleFullscreen,
 }: GraphHudControlsProps) => (
   <div className="absolute top-4 right-4 z-10 flex flex-col gap-2 rounded-lg border border-border/50 bg-background/80 p-1.5 shadow-sm backdrop-blur-md">
-    <HudIconButton
-      label="Zoom in"
-      tooltip="Zoom In"
-      onClick={onZoomIn}
-      icon={ZoomIn}
-    />
-    <HudIconButton
-      label="Zoom out"
-      tooltip="Zoom Out"
-      onClick={onZoomOut}
-      icon={ZoomOut}
-    />
+    <ButtonGroup orientation="vertical" aria-label="Zoom">
+      <HudIconButton
+        label="Zoom in"
+        tooltip="Zoom In"
+        onClick={onZoomIn}
+        icon={ZoomIn}
+      />
+      <HudIconButton
+        label="Zoom out"
+        tooltip="Zoom Out"
+        onClick={onZoomOut}
+        icon={ZoomOut}
+      />
+    </ButtonGroup>
     <HudIconButton
       label="Fit graph to view"
       tooltip="Fit View"
@@ -114,19 +115,15 @@ export const GraphHudControls = ({
         pressed={showIsolated}
       />
     )}
-    {showLayoutToggle && (
-      <HudIconButton
-        label={layoutFlat ? "Switch to 3D layout" : "Switch to 2.5D layout"}
-        tooltip={
-          layoutFlat
-            ? "2.5D layout — switch to 3D"
-            : "3D layout — switch to 2.5D"
-        }
-        onClick={onToggleLayout}
-        icon={layoutFlat ? Square : Box}
-        pressed={layoutFlat}
-      />
-    )}
+    <HudIconButton
+      label={layoutFlat ? "Switch to 3D layout" : "Switch to 2.5D layout"}
+      tooltip={
+        layoutFlat ? "2.5D layout — switch to 3D" : "3D layout — switch to 2.5D"
+      }
+      onClick={onToggleLayout}
+      icon={layoutFlat ? Square : Box}
+      pressed={layoutFlat}
+    />
     <Separator className="my-1" />
     <HudIconButton
       label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}

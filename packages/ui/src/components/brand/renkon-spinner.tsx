@@ -8,7 +8,7 @@ type RenkonSpinnerProps = Omit<
 
 /**
  * Brand loading mark — lotus-root breath loop (staggered ink draw/undraw).
- * Prefer over Lucide `Loader2` for page/panel pending states.
+ * Use for page and panel pending states; `Spinner` is for inline ones (buttons, fields, badges).
  * Decorative when `aria-hidden`; otherwise exposes `role="status"`.
  */
 export const RenkonSpinner = ({

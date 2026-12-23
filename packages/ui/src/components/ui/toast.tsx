@@ -4,7 +4,6 @@ import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import {
   CircleCheckIcon,
   InfoIcon,
-  Loader2Icon,
   OctagonXIcon,
   TriangleAlertIcon,
   XIcon,
@@ -12,6 +11,7 @@ import {
 import type * as React from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "./button";
+import { Spinner } from "./spinner";
 
 const toast = ToastPrimitive.createToastManager();
 
@@ -147,7 +147,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
       icon = <OctagonXIcon className="text-destructive" aria-hidden="true" />;
       break;
     case "loading":
-      icon = <Loader2Icon className="animate-spin" aria-hidden="true" />;
+      icon = <Spinner aria-hidden="true" />;
       break;
   }
 

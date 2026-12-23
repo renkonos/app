@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { stdin as input, stdout as output } from "node:process";
 /**
- * Warn when dangling / Tilt-tag image spam is piling up, offer light prune.
+ * Warn when dangling images are piling up, offer light prune.
  * Used by explicit image-build workflows. Non-interactive (no TTY): warn only,
  * never block.
  *
@@ -10,7 +10,6 @@ import { stdin as input, stdout as output } from "node:process";
 import { createInterface } from "node:readline/promises";
 import {
   countDanglingImages,
-  countTiltTags,
   dockerReachable,
   imagesReclaimPercent,
   pruneDocker,
@@ -29,7 +28,6 @@ if (!(await dockerReachable())) {
 
 const reasons = staleImageReasons({
   dangling: await countDanglingImages(),
-  tiltTags: await countTiltTags(),
   reclaimPercent: await imagesReclaimPercent(),
 });
 
@@ -39,7 +37,7 @@ if (reasons.length === 0) {
 
 console.log(yellow(`⚠  Docker image hygiene: ${reasons.join(", ")}`));
 console.log(
-  "   (Tilt/Dagger rebuilds leave dangling layers; prune keeps the VM thin.)",
+  "   (Dagger rebuilds leave dangling layers; prune keeps the VM thin.)",
 );
 
 if (!input.isTTY || !output.isTTY) {

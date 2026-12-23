@@ -1,5 +1,6 @@
+import { type ChartSpec, chartSpec } from "./chart-spec";
 import { CodeBlock, CodeBlockCode } from "./code-block";
-import { type ChartSpec, chartSpec, DataChart } from "./data-chart";
+import { DataChart } from "./on-demand";
 
 /** Parses a ```chart fence body, or null when it isn't (yet) a valid spec. */
 export function parseChartFence(source: string): ChartSpec | null {

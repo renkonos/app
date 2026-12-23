@@ -1,10 +1,9 @@
-import { Badge, Button, RenkonSpinner } from "@renkonos/ui";
+import { Badge, Button, RenkonSpinner, Spinner } from "@renkonos/ui";
 import tw from "@styled-cva/react";
 import {
   ChevronDown,
   ChevronUp,
   Cpu,
-  Loader2,
   Play,
   RefreshCw,
   Square,
@@ -349,7 +348,7 @@ function SidecarRow({
                 }}
               >
                 {isPending ? (
-                  <Loader2 className="size-3 animate-spin" aria-hidden />
+                  <Spinner className="size-3" aria-hidden />
                 ) : sc.online ? (
                   <Square className="size-3" aria-hidden />
                 ) : (

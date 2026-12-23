@@ -355,23 +355,6 @@ export class ChunkRepository extends Repository {
         );
   }
 
-  deleteByArtifactId(
-    artifactId: string,
-    workspaceId: string,
-  ): ResultAsync<void, Error> {
-    return tryAsync(
-      this.db
-        .delete(chunks)
-        .where(
-          and(
-            eq(chunks.artifactId, artifactId),
-            eq(chunks.workspaceId, workspaceId),
-          ),
-        )
-        .then(() => undefined),
-    );
-  }
-
   /**
    * Stamps the embedding start time and provider/model on a single chunk
    * just before the embed call. `markEmbedded` later computes the duration

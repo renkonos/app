@@ -475,54 +475,10 @@ describe("RelationRepository dashboard projections", () => {
     const alice = await seedEntity(workspaceId, `Alice-${tag}`);
     const bob = await seedEntity(workspaceId, `Bob-${tag}`);
     const carol = await seedEntity(workspaceId, `Carol-${tag}`);
-    const worksWithId = await seedRelation(
-      workspaceId,
-      alice.id,
-      bob.id,
-      "WORKS_WITH",
-    );
-    const knowsId = await seedRelation(workspaceId, bob.id, carol.id, "KNOWS");
-    return { workspaceId, alice, bob, carol, worksWithId, knowsId };
+    await seedRelation(workspaceId, alice.id, bob.id, "WORKS_WITH");
+    await seedRelation(workspaceId, bob.id, carol.id, "KNOWS");
+    return { workspaceId, alice, bob, carol };
   }
-
-  test("listPaginated resolves fromName/toName and filters by type", async () => {
-    const { workspaceId, alice, bob, carol, knowsId } = await seedGraph("page");
-
-    const full = unwrapOk(
-      await relationRepo.listPaginated(workspaceId, { limit: 10, offset: 0 }),
-    );
-    expect(full.total).toBe(2);
-    expect(full.items).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          type: "WORKS_WITH",
-          fromName: alice.name,
-          toName: bob.name,
-        }),
-        expect.objectContaining({
-          type: "KNOWS",
-          fromName: bob.name,
-          toName: carol.name,
-        }),
-      ]),
-    );
-
-    const byType = unwrapOk(
-      await relationRepo.listPaginated(workspaceId, {
-        type: "KNOWS",
-        limit: 10,
-        offset: 0,
-      }),
-    );
-    expect(byType.total).toBe(1);
-    expect(byType.items.map((i) => i.id)).toEqual([knowsId]);
-  });
-
-  test("listTypes returns distinct relation types sorted", async () => {
-    const { workspaceId } = await seedGraph("types");
-    const types = unwrapOk(await relationRepo.listTypes(workspaceId));
-    expect(types).toEqual(["KNOWS", "WORKS_WITH"]);
-  });
 
   test("listForEntityWithNames resolves direction and target name for both directions", async () => {
     const { workspaceId, alice, bob, carol } = await seedGraph("for-entity");
@@ -624,19 +580,6 @@ describe("workspace isolation across dashboard projections", () => {
       new Set([aliceA.id, bobA.id]),
     );
     expect(graphNodes.some((n) => n.id === aliceB.id)).toBe(false);
-
-    const relationPage = unwrapOk(
-      await relationRepo.listPaginated(workspaceA, {
-        type: "SHARED_REL",
-        limit: 10,
-        offset: 0,
-      }),
-    );
-    expect(relationPage.total).toBe(1);
-    expect(relationPage.items[0]).toMatchObject({
-      fromId: aliceA.id,
-      toId: bobA.id,
-    });
 
     const graphLinks = unwrapOk(await relationRepo.listGraphLinks(workspaceA));
     expect(graphLinks).toHaveLength(1);

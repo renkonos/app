@@ -15,7 +15,6 @@
     "@firecrawl/anydoc": "^0.2.5",
     "@lexical/react": "^0.54.0",
     "@modelcontextprotocol/client": "catalog:",
-    "@napi-rs/canvas": "^1.2.1",
     "@onrails/maybe": "catalog:",
     "@onrails/pattern": "catalog:",
     "@onrails/result": "catalog:",
@@ -62,7 +61,6 @@
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-force-graph-2d": "^1.29.3",
     "react-pdf": "^11.1.0",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5",
@@ -72,7 +70,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@tanstack/cli": "^0.72.16",
     "@tanstack/devtools-vite": "^0.8.7",
     "@tanstack/router-cli": "^1.168.1",
     "@types/bun": "^1.4.5",

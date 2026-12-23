@@ -246,27 +246,6 @@ export class WorkspaceRepository extends Repository {
         });
   }
 
-  updateName(id: string, name: string): ResultAsync<Workspace, Error> {
-    const trimmed = name.trim();
-    return trimmed.length === 0
-      ? errAsync(new Error("workspace name must not be empty"))
-      : this.patch({ workspaceId: id, name: trimmed });
-  }
-
-  setImageIcon(id: string, iconValue: string): ResultAsync<Workspace, Error> {
-    return tryAsync(
-      this.db
-        .update(workspaces)
-        .set({
-          iconType: "image",
-          iconValue,
-          updatedAt: new Date(),
-        })
-        .where(eq(workspaces.id, id))
-        .returning(),
-    ).andThen(parseFirstRowOr(rowToWorkspace, `workspace not found: ${id}`));
-  }
-
   patch(input: WorkspaceUpdateInput): ResultAsync<Workspace, Error> {
     return this.findById(input.workspaceId).andThen((existing) =>
       !existing

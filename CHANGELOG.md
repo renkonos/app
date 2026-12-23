@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/renkonos/renkonos/compare/v0.4.0...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* **dashboard:** adopt Spinner, Drawer, ButtonGroup ([#477](https://github.com/renkonos/renkonos/issues/477)) ([e47dd73](https://github.com/renkonos/renkonos/commit/e47dd73181aef9c1090c7eb5c1fb92e2431c1419))
+
+
+### Bug Fixes
+
+* **deps:** update es-toolkit and css-select ([#475](https://github.com/renkonos/renkonos/issues/475)) ([4063065](https://github.com/renkonos/renkonos/commit/406306556de6c05038520d4efbdc3e54b90c45e7))
+
+
+### Performance
+
+* **dashboard:** load charts and diagrams on demand ([#471](https://github.com/renkonos/renkonos/issues/471)) ([4dd8cdf](https://github.com/renkonos/renkonos/commit/4dd8cdf1288dec49b932ab9dd851cbf639d6ae45))
+
 ## [0.4.0](https://github.com/renkonos/renkonos/compare/v0.3.1...v0.4.0) (2026-12-22)
 
 

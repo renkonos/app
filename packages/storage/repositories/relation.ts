@@ -14,7 +14,6 @@ import {
 } from "@renkonos/core";
 import {
   and,
-  count,
   desc,
   eq,
   gt,
@@ -28,7 +27,6 @@ import {
 } from "drizzle-orm";
 import {
   type Db,
-  type Paged,
   parseRows,
   Repository,
   type Tx,
@@ -756,58 +754,6 @@ export class RelationRepository extends Repository {
   }
 
   /**
-   * One page of relation list rows plus the filter-wide total, with the
-   * endpoint entity names resolved for display.
-   */
-  listPaginated(
-    workspaceId: string,
-    filter: ListRelationsFilter,
-  ): ResultAsync<Paged<RelationListRow>, Error> {
-    const conds = [eq(relations.workspaceId, workspaceId)];
-    if (filter.fromId) conds.push(eq(relations.fromId, filter.fromId));
-    if (filter.toId) conds.push(eq(relations.toId, filter.toId));
-    if (filter.type) conds.push(eq(relations.type, filter.type));
-    const db = this.db;
-    return tryAsync(
-      Promise.all([
-        db
-          .select({
-            id: relations.id,
-            type: relations.type,
-            fromId: relations.fromId,
-            toId: relations.toId,
-            fromName: sql<string>`(SELECT ${entities.name} FROM ${entities} WHERE ${entities.id} = ${relations.fromId})`,
-            toName: sql<string>`(SELECT ${entities.name} FROM ${entities} WHERE ${entities.id} = ${relations.toId})`,
-            createdAt: relations.createdAt,
-          })
-          .from(relations)
-          .where(and(...conds))
-          .orderBy(desc(relations.createdAt))
-          .limit(filter.limit)
-          .offset(filter.offset),
-        db
-          .select({ total: count() })
-          .from(relations)
-          .where(and(...conds)),
-      ]).then(([items, [countResult]]) => ({
-        items,
-        total: countResult?.total ?? 0,
-      })),
-    );
-  }
-
-  /** Distinct relation types in a workspace, sorted — the list-view facet. */
-  listTypes(workspaceId: string): ResultAsync<string[], Error> {
-    return tryAsync(
-      this.db
-        .selectDistinct({ type: relations.type })
-        .from(relations)
-        .where(eq(relations.workspaceId, workspaceId))
-        .then((rows) => rows.map((r) => r.type).sort()),
-    );
-  }
-
-  /**
    * Every relation touching `entityId`, with the *other* endpoint's name
    * and the direction relative to the entity — the entity-detail view.
    */
@@ -877,24 +823,6 @@ export class RelationRepository extends Repository {
     );
   }
 }
-
-export type ListRelationsFilter = {
-  fromId?: string;
-  toId?: string;
-  type?: string;
-  limit: number;
-  offset: number;
-};
-
-export type RelationListRow = {
-  id: string;
-  type: string;
-  fromId: string;
-  toId: string;
-  fromName: string;
-  toName: string;
-  createdAt: Date | null;
-};
 
 export type EntityRelationRow = {
   id: string;

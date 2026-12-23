@@ -1,6 +1,6 @@
 import type { ResultAsync } from "@onrails/result";
 import { readSourceTrust } from "@renkonos/core";
-import type { SearchResult } from "@renkonos/search";
+import type { GraphContext, SearchResult } from "@renkonos/search";
 import { z } from "zod";
 import type { AgentToolServices, ToolCtx } from "./types";
 import { defineTool } from "./types";
@@ -128,6 +128,25 @@ export const toHit = (r: SearchResult): ArtifactSearchHit => ({
   graphScore: r.graphScore,
 });
 
+export const toGraphContext = (
+  graphContext: GraphContext,
+): NonNullable<ArtifactSearchOutput["graphContext"]> => ({
+  entities: graphContext.entities.map((e) => ({
+    id: e.id,
+    name: e.name,
+    type: e.type,
+  })),
+  relations: graphContext.relations.map((rel) => ({
+    fromId: rel.fromId,
+    toId: rel.toId,
+    type: rel.type,
+    weight: rel.weight,
+    confidence: rel.confidence,
+    validFrom: rel.validFrom,
+    validTo: rel.validTo,
+  })),
+});
+
 export const executeArtifactSearch = (
   args: ArtifactSearchInput,
   services: AgentToolServices,
@@ -153,26 +172,7 @@ export const executeArtifactSearch = (
     .searchWithGraphContext(args.query, ctx.workspaceId, options)
     .map(({ results, graphContext }) => ({
       results: results.map(toHit),
-      ...(graphContext
-        ? {
-            graphContext: {
-              entities: graphContext.entities.map((e) => ({
-                id: e.id,
-                name: e.name,
-                type: e.type,
-              })),
-              relations: graphContext.relations.map((rel) => ({
-                fromId: rel.fromId,
-                toId: rel.toId,
-                type: rel.type,
-                weight: rel.weight,
-                confidence: rel.confidence,
-                validFrom: rel.validFrom,
-                validTo: rel.validTo,
-              })),
-            },
-          }
-        : {}),
+      ...(graphContext ? { graphContext: toGraphContext(graphContext) } : {}),
     }));
 };
 

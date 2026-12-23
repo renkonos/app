@@ -155,7 +155,7 @@ jobs:
   # module (dagger/). Neither is otherwise exercised in CI — `check`/
   # `integration` run bun directly on the runner — so a workspace package
   # missing from the manifest set (or any other build-only break) would only
-  # surface the first time someone runs `tilt up` or cuts a release. This job
+  # surface the first time someone runs `just build-app` or cuts a release. This job
   # is the backstop for that gap.
   #
   # The 4 Python sidecar images build in sidecars.yml instead: they're

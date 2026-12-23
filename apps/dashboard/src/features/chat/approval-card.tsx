@@ -1,5 +1,5 @@
-import { Button } from "@renkonos/ui";
-import { Check, Loader2, X } from "lucide-react";
+import { Button, Spinner } from "@renkonos/ui";
+import { Check, X } from "lucide-react";
 import { useState } from "react";
 
 export type ApprovalCardProps = {
@@ -48,7 +48,7 @@ export function ApprovalCard({
           disabled={busy}
         >
           {pending === "approve" ? (
-            <Loader2 className="size-3.5 animate-spin" />
+            <Spinner className="size-3.5" aria-hidden />
           ) : (
             <Check className="size-3.5" />
           )}
@@ -65,7 +65,7 @@ export function ApprovalCard({
           disabled={busy}
         >
           {pending === "deny" ? (
-            <Loader2 className="size-3.5 animate-spin" />
+            <Spinner className="size-3.5" aria-hidden />
           ) : (
             <X className="size-3.5" />
           )}

@@ -1,8 +1,7 @@
 # RenkonOS local stack.
 #
 # Image builds: Dagger (`just build-app` / `just build-sidecar …`) — type-safe
-# IaC source of truth. Runtime: plain `docker compose`, or optional `tilt up`
-# for live_update across containerized Bun services.
+# IaC source of truth. Runtime: plain `docker compose`.
 #
 # Daily dashboard loop: `just dev-up` + `just dashboard` (host Vite).
 #

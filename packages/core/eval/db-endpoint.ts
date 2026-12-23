@@ -15,18 +15,18 @@ export type DbEndpoint = z.infer<typeof DbEndpointSchema>;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0"]);
 
-/** Docker-compose service hostnames commonly used on a laptop Tilt stack. */
+/** Docker-compose service hostnames commonly used on a laptop stack. */
 const LOCAL_SERVICE_HOSTS = new Set(["postgres", "db", "renkonos-postgres"]);
 
 /**
- * Best-effort "is this the laptop/Tilt Postgres?" — used only for warnings.
+ * Best-effort "is this the laptop Postgres?" — used only for warnings.
  * Never invents targetEnv from the URL (see EvalTargetEnvSchema).
  */
 export function isLocalDbHost(host: string, port: number): boolean {
   const h = host.toLowerCase();
   if (LOOPBACK_HOSTS.has(h)) return true;
   if (h.endsWith(".local")) return true;
-  // Tilt's published port is 5433; compose service name + that port ≈ local.
+  // Compose publishes 5433; compose service name + that port ≈ local.
   if (LOCAL_SERVICE_HOSTS.has(h) && (port === 5432 || port === 5433)) {
     return true;
   }

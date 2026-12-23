@@ -6,7 +6,7 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { ChartFence } from "./chart-fence";
 import { CodeBlock, CodeBlockCode } from "./code-block";
-import { MermaidDiagram } from "./mermaid-diagram";
+import { MermaidDiagram } from "./on-demand";
 
 /** Element overrides, merged over the defaults (code, mermaid, charts). */
 export type MarkdownComponents = Partial<Components>;

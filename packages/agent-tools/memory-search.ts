@@ -5,7 +5,7 @@ import {
 } from "@onrails/result";
 import type { GraphContext, SearchResult } from "@renkonos/search";
 import { z } from "zod";
-import { toHit } from "./artifact-search";
+import { artifactSearchOutput, toGraphContext, toHit } from "./artifact-search";
 import type { AgentToolServices, ToolCtx } from "./types";
 import { defineTool } from "./types";
 
@@ -69,44 +69,7 @@ export const memorySearchInput = z.object({
 
 export type MemorySearchInput = z.infer<typeof memorySearchInput>;
 
-export const memorySearchOutput = z.object({
-  results: z.array(
-    z.object({
-      artifactId: z.uuid(),
-      artifactTitle: z.string(),
-      artifactType: z.string(),
-      chunkId: z.uuid(),
-      chunkIndex: z.number().int().nonnegative(),
-      content: z.string(),
-      /** null when the hit has no vector distance (lexical/graph-only match). */
-      distance: z.number().nullable(),
-      sourceTrust: z.enum(["user", "web", "upload", "agent"]),
-      lexicalScore: z.number().optional(),
-      graphScore: z.number().optional(),
-    }),
-  ),
-  graphContext: z
-    .object({
-      entities: z.array(
-        z.object({
-          id: z.uuid(),
-          name: z.string(),
-          type: z.string(),
-        }),
-      ),
-      relations: z.array(
-        z.object({
-          fromId: z.uuid(),
-          toId: z.uuid(),
-          type: z.string(),
-          weight: z.number(),
-          confidence: z.number(),
-          validFrom: z.string().nullable(),
-          validTo: z.string().nullable(),
-        }),
-      ),
-    })
-    .optional(),
+export const memorySearchOutput = artifactSearchOutput.extend({
   evidence: z
     .array(
       z.object({
@@ -126,25 +89,6 @@ export const memorySearchOutput = z.object({
 });
 
 export type MemorySearchOutput = z.infer<typeof memorySearchOutput>;
-
-const toGraphContext = (
-  graphContext: GraphContext,
-): NonNullable<MemorySearchOutput["graphContext"]> => ({
-  entities: graphContext.entities.map((e) => ({
-    id: e.id,
-    name: e.name,
-    type: e.type,
-  })),
-  relations: graphContext.relations.map((rel) => ({
-    fromId: rel.fromId,
-    toId: rel.toId,
-    type: rel.type,
-    weight: rel.weight,
-    confidence: rel.confidence,
-    validFrom: rel.validFrom,
-    validTo: rel.validTo,
-  })),
-});
 
 const fetchEvidence = (
   entities: GraphContext["entities"],

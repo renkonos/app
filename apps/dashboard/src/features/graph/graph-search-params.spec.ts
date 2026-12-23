@@ -8,7 +8,6 @@ describe("parseGraphSearchParams", () => {
       focus: "entity-1",
       hops: "3",
       layout: "flat",
-      renderer: "2d",
     });
 
     expect(result).toEqual({
@@ -16,7 +15,6 @@ describe("parseGraphSearchParams", () => {
       focus: "entity-1",
       hops: 3,
       layout: "flat",
-      renderer: "2d",
       isolated: undefined,
     });
   });
@@ -28,7 +26,6 @@ describe("parseGraphSearchParams", () => {
       q: undefined,
       focus: undefined,
       hops: undefined,
-      renderer: undefined,
       layout: undefined,
       isolated: undefined,
     });

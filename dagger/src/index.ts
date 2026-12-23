@@ -17,8 +17,7 @@ import {
 
 export { RunnerArch, SidecarName };
 
-// Keep the build context (and Tilt's custom_build
-// `deps` watch) free of node_modules / build output / the Python sidecars'
+// Keep the build context free of node_modules / build output / the Python sidecars'
 // multi-gigabyte .venvs, which is what was wedging the Docker daemon before
 // this migration.
 const SOURCE_IGNORE = [
@@ -39,7 +38,6 @@ const SOURCE_IGNORE = [
   ".env",
   ".env.local",
   "*.log",
-  ".tilt",
   ".DS_Store",
   "dagger/sdk",
   "services/.venv",

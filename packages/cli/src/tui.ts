@@ -513,7 +513,7 @@ async function runEvalInteractive(): Promise<void> {
   const targetEnv = await p.select({
     message: "Target environment (recorded on the eval_runs row)",
     options: [
-      { value: "dev", label: "dev — local / Tilt stack" },
+      { value: "dev", label: "dev — local stack" },
       {
         value: "prod",
         label: "prod — only if DATABASE_URL already points at prod",

@@ -7,7 +7,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "~/server/middleware/session";
 import {
-  getEpisode,
   getPodcastCapability,
   listEpisodesForConversation,
   listEpisodesForWorkspace,
@@ -48,22 +47,6 @@ export const startPodcast = createServerFn({ method: "POST" })
   )
   .handler(
     async ({ data }): Promise<StartPodcastOutcome> => startPodcastRun(data),
-  );
-
-const EpisodeKeyInputSchema = z.object({
-  workspaceId: WorkspaceIdSchema,
-  episodeId: z.uuid(),
-});
-
-/** The row is the progress snapshot — polling reads it back. */
-export const getPodcastEpisode = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .validator((data: z.infer<typeof EpisodeKeyInputSchema>) =>
-    EpisodeKeyInputSchema.parse(data),
-  )
-  .handler(
-    async ({ data }): Promise<PodcastEpisodeDto | null> =>
-      getEpisode(data.episodeId, data.workspaceId),
   );
 
 const ConversationEpisodesInputSchema = z.object({

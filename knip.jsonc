@@ -27,6 +27,9 @@
       // GPU check) rather than assuming they exist.
       "ignoreBinaries": ["getfacl", "readlink", "nvidia-smi"]
     },
+    // Every module here is an entry point, so without this knip never looks
+    // for exports that no app uses.
+    "packages/ui": { "includeEntryExports": true },
     // dagger/ isn't a bun workspace member (own package.json, own
     // dagger.json), so its entry has to be declared explicitly too.
     "dagger": {

@@ -813,17 +813,6 @@ export class IngestionJobRepository extends Repository {
     );
   }
 
-  markCanceled(jobId: string, errorMessage: string): ResultAsync<void, Error> {
-    const now = new Date();
-    return tryAsync(
-      this.db
-        .update(ingestionJobs)
-        .set(canceledUpdatePayload(errorMessage, now))
-        .where(eq(ingestionJobs.id, jobId))
-        .then(() => undefined),
-    );
-  }
-
   cancel(
     jobId: string,
     workspaceId: string,

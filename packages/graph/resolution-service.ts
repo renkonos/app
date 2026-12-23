@@ -62,17 +62,6 @@ export class ResolutionService {
   }
 
   /**
-   * Finds an entity that might match the given name, looking through primary
-   * names and aliases.
-   */
-  findMatch(
-    name: string,
-    workspaceId: string,
-  ): ResultAsync<Entity | null, Error> {
-    return this.#entityRepo.findByName(name, workspaceId);
-  }
-
-  /**
    * Suggests potential merges within a profile by clustering entities whose
    * normalized names or aliases coincide, augmented by pgvector semantic pairs
    * and — when the Splink sidecar is configured — Fellegi-Sunter probabilistic

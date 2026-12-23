@@ -1,5 +1,5 @@
-import { Button } from "@renkonos/ui";
-import { Loader2, Save } from "lucide-react";
+import { Button, Spinner } from "@renkonos/ui";
+import { Save } from "lucide-react";
 import type { SettingsFormApi } from "./use-settings-form";
 
 type SettingsSaveBarProps = {
@@ -44,10 +44,7 @@ export const SettingsSaveBar = ({ form }: SettingsSaveBarProps) => (
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2
-                      className="mr-2 size-4 animate-spin motion-reduce:animate-none"
-                      aria-hidden
-                    />
+                    <Spinner className="mr-2" aria-hidden />
                     Saving…
                   </>
                 ) : (

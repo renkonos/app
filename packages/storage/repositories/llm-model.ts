@@ -263,30 +263,6 @@ export class LlmModelRepository extends Repository {
   }
 
   /**
-   * Manual override for the tool-calling capability flag. Discovery
-   * sets a best-guess value from provider metadata; users may need to
-   * flip it for known-bad combinations the catalog doesn't yet know
-   * about.
-   */
-  setToolCalling(
-    id: string,
-    toolCalling: boolean,
-  ): ResultAsync<LlmModel, Error> {
-    return tryAsync(
-      this.db
-        .update(llmModels)
-        .set({ toolCalling, updatedAt: new Date() })
-        .where(eq(llmModels.id, id))
-        .returning(),
-    ).andThen(
-      parseFirstRowOr(
-        rowToLlmModel,
-        `llm-model setToolCalling: no row with id ${id}`,
-      ),
-    );
-  }
-
-  /**
    * Cheap existence check used by boot-time seeding. Returns true when
    * the catalog has zero rows; the seed pass populates from discovery
    * (or, if discovery fails offline, from settings.json fallbacks).

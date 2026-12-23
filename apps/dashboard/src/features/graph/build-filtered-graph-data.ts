@@ -103,7 +103,7 @@ function bfsNeighborhood(
  * Decorates loader nodes/links for force-graph rendering (degree-driven
  * `val`, type color, defaults). Depends on the loader payload alone so
  * the produced object identities stay stable across search/focus
- * changes — react-force-graph stores simulation coordinates on these
+ * changes — the runtime stores simulation coordinates on these
  * objects, and fresh copies per keystroke would re-run the layout.
  */
 export function decorateGraphData(

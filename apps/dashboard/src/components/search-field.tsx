@@ -4,8 +4,9 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
+  Spinner,
 } from "@renkonos/ui";
-import { Loader2, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import type { ComponentProps } from "react";
 
 type SearchFieldSize = "default" | "sm";
@@ -66,7 +67,7 @@ export const SearchField = ({
       />
       {pending ? (
         <InputGroupAddon align="inline-end">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
+          <Spinner aria-hidden />
         </InputGroupAddon>
       ) : showClear ? (
         <InputGroupAddon align="inline-end">

@@ -12,8 +12,9 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Spinner,
 } from "@renkonos/ui";
-import { Loader2, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "~/lib/auth-client";
@@ -120,7 +121,7 @@ export function CreateUserDialog({ onCreated }: CreateUserDialogProps) {
           <RoleSelect value={role} onChange={setRole} />
           <DialogFooter>
             <Button type="submit" disabled={submitting}>
-              {submitting ? <Loader2 className="animate-spin" /> : null}
+              {submitting ? <Spinner aria-hidden /> : null}
               Create account
             </Button>
           </DialogFooter>

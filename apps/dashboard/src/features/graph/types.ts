@@ -7,7 +7,7 @@ export type GraphLinkInput = {
   /** Evidence-inferred edge (CO_OCCURS) — rendered dashed. */
   inferred?: boolean;
   /**
-   * Feedback-learned edge weight; drives thickness (2D / 2.5D) and
+   * Feedback-learned edge weight; drives thickness (2.5D) and
    * layout pull + brightness (free 3D).
    */
   weight?: number;
@@ -42,7 +42,7 @@ export type GraphNode = GraphNodeInput & {
 
 /**
  * A link endpoint. Links are built with plain string ids, but
- * react-force-graph hydrates `source`/`target` to node references in
+ * the force simulation hydrates `source`/`target` to node references in
  * place once it ingests the data, so every consumer downstream of the
  * decorate stage must read ids through {@link linkEndpointId}.
  */
@@ -54,7 +54,7 @@ export type GraphLink = {
   target: GraphLinkEndpoint;
   inferred?: boolean;
   /**
-   * Feedback-learned edge weight; drives thickness (2D / 2.5D) and
+   * Feedback-learned edge weight; drives thickness (2.5D) and
    * layout pull + brightness (free 3D).
    */
   weight?: number;
@@ -75,19 +75,13 @@ export type ViewportDimensions = {
   height: number;
 };
 
-/**
- * Renderer-agnostic camera/engine surface the page chrome drives.
- * The 2D canvas adapts ForceGraphMethods onto it; the WebGPU renderer
- * implements it natively — HUD/selection code never sees the renderer.
- */
+/** Camera surface that the page chrome drives; the graph runtime implements it. */
 export type GraphViewController = {
   zoomIn: () => void;
   zoomOut: () => void;
   zoomToFit: (ms?: number, padding?: number) => void;
   /** Center + close in on a node (3D reads the node's own coordinates). */
   centerOnNode: (node: GraphNode, ms?: number) => void;
-  /** Kick the render/simulation loop (e.g. after a theme change). */
-  resumeAnimation: () => void;
 };
 
 /** Reads the stable node id off an endpoint, hydrated or not. */
