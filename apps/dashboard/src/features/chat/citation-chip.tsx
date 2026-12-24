@@ -5,15 +5,16 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@renkonos/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useArtifactPassage } from "~/hooks/use-artifact-passage";
+import { passageHash } from "~/lib/cited-passage";
 import { useAppState } from "~/providers/app-state";
-import { getArtifact } from "~/server/services";
 import { parseCitationHref } from "./citation-links";
+import { useChatArtifact } from "./use-chat-artifact";
 
 type CitationChipProps = CitationTarget & { label: string };
 
-const ARTIFACT_LIST_SEARCH = {
+export const ARTIFACT_LIST_SEARCH = {
   q: "",
   repo: "",
   view: "list",
@@ -21,16 +22,31 @@ const ARTIFACT_LIST_SEARCH = {
   limit: 25,
 } as const;
 
-/** Inline source chip: the ordinal in the text, the title on hover. */
+/** The quote is plain text, so Markdown heading marks would only be noise. */
+const HEADING_MARKS = /^#{1,6}\s+/gm;
+
+type CitedPassageProps = CitationTarget & { title: string };
+
+/** Mounts when the tooltip opens, so a passage is read only on demand. */
+function CitedPassage({ artifactId, chunkIndex, title }: CitedPassageProps) {
+  const { workspaceId } = useAppState();
+  const passage = useArtifactPassage({ workspaceId, artifactId, chunkIndex });
+  return (
+    <span className="flex flex-col gap-1.5">
+      <span className="font-medium">{title}</span>
+      {passage && (
+        <span className="line-clamp-6 whitespace-pre-line text-muted-foreground">
+          {passage.replace(HEADING_MARKS, "").trim()}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Inline source chip: the ordinal in the text, the cited words on hover. */
 function CitationChip({ artifactId, chunkIndex, label }: CitationChipProps) {
   const { workspaceId } = useAppState();
-  const { data: artifact } = useQuery({
-    queryKey: ["chat-citation", workspaceId, artifactId],
-    queryFn: () => getArtifact({ data: { workspaceId, artifactId } }),
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnWindowFocus: false,
-  });
-  const title = artifact?.title ?? "Source";
+  const title = useChatArtifact(artifactId)?.title ?? "Source";
   return (
     <Tooltip>
       <TooltipTrigger
@@ -39,6 +55,7 @@ function CitationChip({ artifactId, chunkIndex, label }: CitationChipProps) {
             to="/w/$workspaceId/artifacts/$artifactId"
             params={{ workspaceId, artifactId }}
             search={ARTIFACT_LIST_SEARCH}
+            hash={passageHash(chunkIndex)}
             aria-label={`Source ${label}: ${title}, passage ${chunkIndex + 1}`}
             data-citation={`${artifactId}#${chunkIndex}`}
             className="mx-0.5 inline-flex h-[1.35em] min-w-[1.35em] -translate-y-px items-center justify-center rounded-full border border-primary/40 bg-primary/10 px-1.5 align-middle font-mono text-[0.7em] font-medium text-primary no-underline transition-colors hover:bg-primary/20"
@@ -47,8 +64,15 @@ function CitationChip({ artifactId, chunkIndex, label }: CitationChipProps) {
           </Link>
         }
       />
-      <TooltipContent side="top">
-        {title} · passage {chunkIndex + 1}
+      <TooltipContent
+        side="top"
+        className="max-w-sm border border-border bg-popover px-3 py-2.5 text-left text-xs leading-relaxed text-popover-foreground shadow-md [&>[aria-hidden]]:hidden"
+      >
+        <CitedPassage
+          artifactId={artifactId}
+          chunkIndex={chunkIndex}
+          title={title}
+        />
       </TooltipContent>
     </Tooltip>
   );

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/renkonos/renkonos/compare/v0.8.0...v0.9.0) (2026-12-24)
+
+
+### Features
+
+* **dashboard:** redesign the chat surface ([#509](https://github.com/renkonos/renkonos/issues/509)) ([1a1ccf1](https://github.com/renkonos/renkonos/commit/1a1ccf111ac4515773a5d2a6f33a80e2a8f42062))
+
+
+### Bug Fixes
+
+* **dashboard:** code blocks, evals header and graph on phones ([#512](https://github.com/renkonos/renkonos/issues/512)) ([cd9171f](https://github.com/renkonos/renkonos/commit/cd9171f620cc5789d896930870bdf1e2a8365708))
+* **dashboard:** stop the PDF crash and open citations at the passage ([#511](https://github.com/renkonos/renkonos/issues/511)) ([ac1cec8](https://github.com/renkonos/renkonos/commit/ac1cec8a34bd5198be88b1edcf492d55e5a58c78))
+
 ## [0.8.0](https://github.com/renkonos/renkonos/compare/v0.7.0...v0.8.0) (2026-12-24)
 
 

@@ -33,9 +33,9 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 
 - **Sans:** `"IBM Plex Sans", system-ui, sans-serif` — body and UI (`--font-sans`).
 - **Mono:** `"JetBrains Mono", ui-monospace, monospace` — code, IDs, and chrome labels (`--font-mono`).
-- **Display:** `"Newsreader", Georgia, serif` — headings and feature copy (`--font-display`). Apply via `font-display`; headings inherit it via the base layer.
+- **Display:** `"Zen Old Mincho", "Newsreader", Georgia, "Times New Roman", serif` — headings and feature copy (`--font-display`). Apply via `font-display`; headings inherit it via the base layer.
 - **Weights:** Use `font-medium` for labels and emphasis; avoid inventing new weights outside the design tokens.
-- **Fonts load once** from `@renkonos/ui/theme.css` (via dashboard `src/styles.css` → preset) — do not add duplicate Google Font links in `__root.tsx`.
+- **Fonts load once**, through the `GOOGLE_FONTS_STYLESHEET_HREF` link in `__root.tsx` (`packages/ui/src/styles/fonts.ts`). `theme.css` only names the stacks, so a new font needs a change in both files.
 
 ### 1.4 Product language
 
@@ -180,8 +180,8 @@ A server function is an RPC endpoint reachable on its own, independently of the 
 | Concern              | Rule |
 |----------------------|------|
 | Aesthetic            | Memory console — archival, plain copy, no glow/pulse marketing. |
-| Theme                | Dark by default; OKLCH; sage primary; `--status-healthy` / `--status-active`. |
-| Typography           | IBM Plex Sans (UI), JetBrains Mono (code/chrome), Newsreader (display). |
+| Theme                | Dark by default; OKLCH; warm stone primary; sage only for `--status-healthy`; amber `--status-active`. |
+| Typography           | IBM Plex Sans (UI), JetBrains Mono (code/chrome), Zen Old Mincho with Newsreader as fallback (display). |
 | shadcn components    | Don’t edit `packages/ui/src/components/ui/`. App wrappers stay in dashboard; import primitives from `@renkonos/ui`. |
 | New variants / CVA   | Use `@styled-cva/react` (`tw.tag(base, config)`); `$`-prefixed variant props. Biome plugin enforces `tw\`…\`` hygiene. |
 | Dropdowns (Base UI)  | `render` prop for trigger and link items; no `asChild`. |

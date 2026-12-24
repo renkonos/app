@@ -14,13 +14,14 @@ import {
   SheetTitle,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { formatDistanceToNow } from "date-fns";
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import { useViewer } from "~/hooks/use-viewer";
 import { useAppState } from "~/providers/app-state";
-import type { ConversationDto } from "~/server/services";
+import type { ConversationSummaryDto } from "~/server/services";
+import { groupByAge, shortAge } from "./conversation-groups";
 
 export type ConversationListProps = {
-  conversations: readonly ConversationDto[];
+  conversations: readonly ConversationSummaryDto[];
   activeId: string | undefined;
   onCreate: () => void;
   onDelete: (id: string) => void;
@@ -28,18 +29,15 @@ export type ConversationListProps = {
 };
 
 type ConversationListItemProps = {
-  conversation: ConversationDto;
+  conversation: ConversationSummaryDto;
   isActive: boolean;
   onDelete: () => void;
   onSelect?: () => void;
 };
 
 export const conversationTitle = (
-  conversation: Pick<ConversationDto, "id" | "title"> | null | undefined,
-) =>
-  !conversation
-    ? "New chat"
-    : conversation.title?.trim() || `Untitled — ${conversation.id.slice(0, 8)}`;
+  conversation: Pick<ConversationSummaryDto, "title"> | null | undefined,
+) => conversation?.title?.trim() || "New chat";
 
 type ConversationListContentProps = ConversationListProps & {
   onSelect?: () => void;
@@ -51,52 +49,67 @@ type ConversationListBodyProps = Omit<ConversationListProps, "onCreate"> & {
 };
 
 /** Scrollable conversation items without the outer header — for shell Views panels. */
-export const ConversationListBody = ({
+export function ConversationListBody({
   conversations,
   activeId,
   onCreate,
   onDelete,
   isCreating,
   onSelect,
-}: ConversationListBodyProps) => (
-  <ScrollArea className="h-full flex-1">
-    {conversations.length === 0 ? (
-      <Empty className="border-none py-8">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <MessageSquare aria-hidden />
-          </EmptyMedia>
-          <EmptyTitle className="text-sm">No conversations yet</EmptyTitle>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => {
-              onCreate();
-              onSelect?.();
-            }}
-            disabled={isCreating}
-          >
-            Start a new chat
-          </Button>
-        </EmptyContent>
-      </Empty>
-    ) : (
-      <ul className="flex flex-col gap-px p-2">
-        {conversations.map((c) => (
-          <ConversationListItem
-            key={c.id}
-            conversation={c}
-            isActive={c.id === activeId}
-            onDelete={() => onDelete(c.id)}
-            onSelect={onSelect}
-          />
-        ))}
-      </ul>
-    )}
-  </ScrollArea>
-);
+}: ConversationListBodyProps) {
+  const viewer = useViewer();
+  return (
+    <ScrollArea className="h-full flex-1">
+      {conversations.length === 0 ? (
+        <Empty className="border-none py-8">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MessageSquare aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle className="text-sm">No conversations yet</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                onCreate();
+                onSelect?.();
+              }}
+              disabled={isCreating}
+            >
+              Start a new chat
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <div className="flex flex-col gap-4 p-2">
+          {groupByAge(conversations, viewer).map(({ label, items }) => (
+            <section key={label} aria-label={label}>
+              <h3
+                suppressHydrationWarning
+                className="px-2 pb-1 text-xs text-muted-foreground"
+              >
+                {label}
+              </h3>
+              <ul className="flex flex-col gap-px">
+                {items.map((c) => (
+                  <ConversationListItem
+                    key={c.id}
+                    conversation={c}
+                    isActive={c.id === activeId}
+                    onDelete={() => onDelete(c.id)}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </ScrollArea>
+  );
+}
 
 /** Header + scrollable list, shared by the desktop sidebar and the mobile sheet. */
 const ConversationListContent = ({
@@ -108,13 +121,12 @@ const ConversationListContent = ({
   onSelect,
 }: ConversationListContentProps) => (
   <>
-    <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
-      <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-        Conversations
-      </h2>
+    <div className="flex h-16 items-center justify-between gap-2 pr-12 pl-4">
+      <h2 className="text-sm font-medium">Conversations</h2>
       <Button
-        size="icon-xs"
-        variant="outline"
+        size="icon"
+        variant="ghost"
+        className="size-11 text-muted-foreground"
         onClick={() => {
           onCreate();
           onSelect?.();
@@ -164,6 +176,7 @@ export const ConversationHistorySheet = ({
   </Sheet>
 );
 
+/** One title and one piece of meta; delete takes the place of the age. */
 function ConversationListItem({
   conversation,
   isActive,
@@ -171,54 +184,53 @@ function ConversationListItem({
   onSelect,
 }: ConversationListItemProps) {
   const { workspaceId } = useAppState();
+  const viewer = useViewer();
   const title = conversationTitle(conversation);
-  const updated = conversation.updatedAt
-    ? formatDistanceToNow(conversation.updatedAt, { addSuffix: true })
-    : null;
 
   return (
-    <li className="group/item">
+    <li className="group/item relative">
       <Link
         to="/w/$workspaceId/chat"
         params={{ workspaceId }}
         search={(prev) => ({ ...prev, conversation: conversation.id })}
         onClick={onSelect}
+        aria-current={isActive ? "page" : undefined}
+        title={title}
         className={cn(
-          "flex items-start gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60",
-          isActive && "bg-muted text-foreground",
+          "flex h-8 items-center gap-2 rounded-md px-2 text-[13px] transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:pr-12 pointer-coarse:text-sm",
+          isActive && "bg-muted font-medium",
         )}
       >
-        <MessageSquare className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium">{title}</span>
-          {updated && (
-            <span className="text-[10px] font-mono text-muted-foreground/70">
-              {updated}
-            </span>
-          )}
-        </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onDelete();
-          }}
-          className={cn(
-            "mt-0.5 rounded p-1 text-muted-foreground transition-opacity",
-            "hover:bg-destructive/10 hover:text-destructive",
-            "focus-visible:bg-destructive/10 focus-visible:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            // Hover/fine pointer: reveal on row hover or focus-within.
-            // Coarse pointer (touch): always available.
-            "opacity-100 [@media(hover:hover)]:opacity-0",
-            "[@media(hover:hover)]:group-hover/item:opacity-100",
-            "[@media(hover:hover)]:group-focus-within/item:opacity-100",
-          )}
-          aria-label={`Delete ${title}`}
-        >
-          <Trash2 className="size-3" />
-        </button>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        {conversation.awaitingApproval ? (
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-status-active">
+            <span
+              aria-hidden
+              className="size-1.5 rounded-full bg-status-active"
+            />
+            Approval
+          </span>
+        ) : (
+          <span
+            suppressHydrationWarning
+            className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground group-focus-within/item:opacity-0 [@media(hover:hover)]:group-hover/item:opacity-0"
+          >
+            {shortAge(conversation.updatedAt, viewer)}
+          </span>
+        )}
       </Link>
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label={`Delete ${title}`}
+        className={cn(
+          "absolute inset-y-0 right-0 flex w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-destructive focus-visible:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:w-11",
+          "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/item:opacity-100 [@media(hover:hover)]:group-hover/item:opacity-100",
+          conversation.awaitingApproval && "hidden",
+        )}
+      >
+        <Trash2 aria-hidden className="size-3.5" />
+      </button>
     </li>
   );
 }

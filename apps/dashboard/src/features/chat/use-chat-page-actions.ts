@@ -1,8 +1,9 @@
+import type { ArtifactReference } from "@renkonos/core";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  type ConversationDto,
+  type ConversationSummaryDto,
   createConversation as createConversationFn,
   deleteConversation as deleteConversationFn,
 } from "~/server/services";
@@ -29,7 +30,7 @@ const removeId = (
 /** Drop pending ids the loader no longer returns (delete settled). */
 const pruneAbsentIds = (
   prev: ReadonlySet<string>,
-  conversations: readonly ConversationDto[],
+  conversations: readonly ConversationSummaryDto[],
 ): ReadonlySet<string> => {
   if (prev.size === 0) return prev;
   const present = new Set(conversations.map((c) => c.id));
@@ -43,20 +44,20 @@ const pruneAbsentIds = (
 };
 
 const filterPendingDeletes = (
-  conversations: readonly ConversationDto[],
+  conversations: readonly ConversationSummaryDto[],
   pendingDeleteIds: ReadonlySet<string>,
-): ConversationDto[] =>
+): ConversationSummaryDto[] =>
   pendingDeleteIds.size === 0
     ? [...conversations]
     : conversations.filter((c) => !pendingDeleteIds.has(c.id));
 
 /** Prefer the next row in the list after a delete; undefined → empty pane. */
 const nextConversationId = (
-  conversations: readonly ConversationDto[],
+  conversations: readonly ConversationSummaryDto[],
   deletedId: string,
 ): string | undefined => conversations.find((c) => c.id !== deletedId)?.id;
 
-function usePendingDeleteIds(conversations: readonly ConversationDto[]) {
+function usePendingDeleteIds(conversations: readonly ConversationSummaryDto[]) {
   const [pendingDeleteIds, setPendingDeleteIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -85,7 +86,10 @@ function useCreateConversation(workspaceId: string) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
 
-  const onCreate = async (seedPrompt?: string) => {
+  const onCreate = async (
+    seedPrompt?: string,
+    references: readonly ArtifactReference[] = [],
+  ) => {
     if (creating) return;
     setCreating(true);
     try {
@@ -97,6 +101,9 @@ function useCreateConversation(workspaceId: string) {
           ...prev,
           conversation: conv.id,
           prompt: seedPrompt,
+          ref:
+            references.map(({ artifactId }) => artifactId).join(",") ||
+            undefined,
         }),
       });
     } catch (err) {
@@ -114,7 +121,7 @@ function useCreateConversation(workspaceId: string) {
 export function useChatPageActions(
   workspaceId: string,
   search: ChatSearchParams,
-  conversations: readonly ConversationDto[],
+  conversations: readonly ConversationSummaryDto[],
 ) {
   const navigate = useNavigate();
   const router = useRouter();

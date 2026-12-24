@@ -6,50 +6,23 @@ import type React from "react";
 import { Button } from "./ui/button";
 
 const StyledSystemMessage = tw.div(
-  "flex flex-row items-center gap-3 rounded-lg border py-2 pr-2 pl-3",
+  [
+    "flex flex-row items-center gap-3 rounded-lg border py-2 pr-2 pl-3",
+    "text-foreground",
+  ],
   {
     variants: {
       $variant: {
-        action: "text-zinc-700 dark:text-zinc-300",
-        error: "text-red-700 dark:text-red-800",
-        warning: "text-amber-700 dark:text-amber-700",
+        action: "border-border [&_svg]:text-muted-foreground",
+        error: "border-destructive/40 [&_svg]:text-destructive",
+        warning: "border-status-active/40 [&_svg]:text-status-active",
       },
-      $fill: {
-        true: "bg-background",
-        false: "",
-      },
+      $fill: { true: "border-transparent", false: "" },
     },
     compoundVariants: [
-      {
-        $variant: "action",
-        $fill: true,
-        class: "bg-zinc-100 dark:bg-zinc-900 border-transparent",
-      },
-      {
-        $variant: "error",
-        $fill: true,
-        class: "bg-red-100 dark:bg-red-900/20 border-transparent",
-      },
-      {
-        $variant: "warning",
-        $fill: true,
-        class: "bg-amber-100 dark:bg-amber-900/20 border-transparent",
-      },
-      {
-        $variant: "action",
-        $fill: false,
-        class: "border-zinc-200 dark:border-zinc-800",
-      },
-      {
-        $variant: "error",
-        $fill: false,
-        class: "border-red-600 dark:border-red-900",
-      },
-      {
-        $variant: "warning",
-        $fill: false,
-        class: "border-amber-600 dark:border-amber-900",
-      },
+      { $variant: "action", $fill: true, class: "bg-muted/40" },
+      { $variant: "error", $fill: true, class: "bg-destructive/10" },
+      { $variant: "warning", $fill: true, class: "bg-status-active/10" },
     ],
     defaultVariants: {
       $variant: "action",
@@ -122,7 +95,7 @@ export function SystemMessage({
       </div>
 
       {cta && (
-        <Button variant="default" size="sm" onClick={cta.onClick}>
+        <Button variant="outline" size="sm" onClick={cta.onClick}>
           {cta.label}
         </Button>
       )}

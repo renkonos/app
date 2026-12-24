@@ -31,6 +31,16 @@ const outcomeOf = (call: ToolCall): CallOutcome =>
     }))
     .exhaustive();
 
+type PausedToolCall = ToolCall & { approvalId: string };
+
+const isAwaitingAnswer = (
+  call: ToolCall,
+  status: MessageDto["status"],
+): call is PausedToolCall =>
+  status === "awaiting_approval" &&
+  !!call.approvalId &&
+  (call.state ?? "unresolved") === "unresolved";
+
 /**
  * Rebuilds one persisted call as the live client leaves it: the call plus its
  * result, or the call alone while it waits for approval.
@@ -43,11 +53,7 @@ function toolCallParts(call: ToolCall, status: MessageDto["status"]): UIPart[] {
     arguments: JSON.stringify(call.arguments),
     input: call.arguments,
   };
-  if (
-    status === "awaiting_approval" &&
-    call.approvalId &&
-    (call.state ?? "unresolved") === "unresolved"
-  ) {
+  if (isAwaitingAnswer(call, status)) {
     return [
       {
         ...base,
@@ -86,6 +92,9 @@ function toolCallParts(call: ToolCall, status: MessageDto["status"]): UIPart[] {
  *     rejects *every* later turn in the conversation with "Tool results are
  *     missing for tool calls ...", permanently, since retrying resends the same
  *     broken history.
+ *   - the row does not record how text and calls interleaved. The answer closes
+ *     a turn, so the calls come first; only a call that waits for the user's
+ *     answer comes after the text.
  *   - a row still in `awaiting_approval` re-emits `approval-requested`, so a
  *     refresh mid-pause rebuilds a card the user can still act on.
  *
@@ -109,11 +118,13 @@ export function dtoToUIMessage(dto: MessageDto): UIMessage | null {
   }
 
   const isAssistant = dto.role === "assistant";
+  const calls = isAssistant ? (dto.toolCalls ?? []) : [];
+  const partsOf = (shown: ToolCall[]) =>
+    shown.flatMap((call) => toolCallParts(call, dto.status));
   const parts: UIPart[] = [
+    ...partsOf(calls.filter((call) => !isAwaitingAnswer(call, dto.status))),
     ...(dto.content ? [{ type: "text" as const, content: dto.content }] : []),
-    ...(isAssistant
-      ? (dto.toolCalls ?? []).flatMap((call) => toolCallParts(call, dto.status))
-      : []),
+    ...partsOf(calls.filter((call) => isAwaitingAnswer(call, dto.status))),
   ];
   const metadata = {
     ...(dto.references?.length ? { references: dto.references } : {}),

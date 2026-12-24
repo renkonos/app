@@ -1,6 +1,7 @@
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import type { ComposerProps } from "./composer";
+import { COMPOSER_SURFACE } from "./composer-surface";
 
 /**
  * Lexical 0.49's `@lexical/clipboard` hits a TDZ on `CoreImportExtension`
@@ -17,13 +18,13 @@ type ComposerFallbackProps = {
 
 /** Layout-stable stand-in while Lexical loads on the client. */
 const ComposerFallback = ({ placeholder }: ComposerFallbackProps) => (
-  <div className="relative overflow-hidden rounded-xl border border-border/45 bg-card shadow-sm">
-    <div className="relative px-4 pt-3 pb-2">
-      <div className="min-h-10 text-sm text-muted-foreground">
-        {placeholder ?? "Ask RenkonOS anything…"}
+  <div className={COMPOSER_SURFACE}>
+    <div className="px-4 pt-3 pb-2">
+      <div className="min-h-10 truncate text-base leading-relaxed text-muted-foreground sm:text-sm">
+        {placeholder ?? "Ask RenkonOS anything."}
       </div>
     </div>
-    <div className="h-12 border-t border-border/50" />
+    <div className="h-10" />
   </div>
 );
 

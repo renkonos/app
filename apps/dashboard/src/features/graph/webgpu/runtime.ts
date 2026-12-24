@@ -27,7 +27,7 @@ import type {
 import { CameraRig } from "./camera-rig";
 import { EdgeParticles } from "./edge-particles";
 import { EdgeSegments } from "./edge-segments";
-import { isSpreadEnoughForFit } from "./fit-spread";
+import { fitRadius, isSpreadEnoughForFit } from "./fit-spread";
 import { computeLabelLayout, type LabelCandidate } from "./label-layout";
 import { LabelOverlay } from "./label-overlay";
 import { type NodeEmphasis, NodeInstances } from "./node-instances";
@@ -361,17 +361,18 @@ export class GraphWebgpuRuntime {
     if (this.nodes.length > 1 && !isSpreadEnoughForFit(sphere.radius)) {
       return;
     }
+    const radius = fitRadius(sphere.radius, this.dims);
     this.rig.fitSphere(
       sphere.center,
-      sphere.radius,
+      radius,
       ms,
       padding,
-      this.dims.height,
+      Math.min(this.dims.width, this.dims.height),
     );
     // Depth cue: fog starts past the far side of the graph so nothing
     // in-frame vanishes, but distant clutter recedes into background.
-    this.fog.near = sphere.radius * 2.5;
-    this.fog.far = sphere.radius * 8;
+    this.fog.near = radius * 2.5;
+    this.fog.far = radius * 8;
   }
 
   private centerOnNode(node: GraphNode, ms: number): void {

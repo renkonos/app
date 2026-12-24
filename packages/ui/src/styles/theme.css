@@ -26,6 +26,36 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * Syntax colours for every palette family. The accents are mixed with the
+ * foreground so that small mono text keeps its contrast in both modes.
+ */
+html {
+  --shiki-foreground: var(--foreground);
+  --shiki-background: transparent;
+  --shiki-token-comment: var(--muted-foreground);
+  --shiki-token-punctuation: var(--muted-foreground);
+  --shiki-token-keyword: color-mix(
+    in oklch,
+    var(--destructive) 75%,
+    var(--foreground)
+  );
+  --shiki-token-string: color-mix(
+    in oklch,
+    var(--status-healthy) 80%,
+    var(--foreground)
+  );
+  --shiki-token-string-expression: var(--shiki-token-string);
+  --shiki-token-constant: color-mix(
+    in oklch,
+    var(--status-active) 70%,
+    var(--foreground)
+  );
+  --shiki-token-parameter: var(--shiki-token-constant);
+  --shiki-token-function: var(--foreground);
+  --shiki-token-link: var(--primary);
+}
+
 html:not(.dark) {
   color-scheme: light;
 }

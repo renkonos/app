@@ -1,7 +1,7 @@
 {
   "name": "renkonos",
   "displayName": "RenkonOS memory",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Recall notes about the repository at session start and save a short summary of finished work, through your own RenkonOS server.",
   "author": {
     "name": "RenkonOS"

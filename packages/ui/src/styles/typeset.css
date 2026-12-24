@@ -509,3 +509,38 @@
     margin-block-start: 0;
   }
 }
+
+/*
+ * Chat answers: compact rhythm, and headings that weight sets apart rather
+ * than size. The display face stays on document pages.
+ */
+@layer components {
+  .typeset-chat {
+    --typeset-font-heading: var(--font-sans);
+    --typeset-size: 0.875rem;
+    --typeset-leading: 1.6;
+    --typeset-flow: 0.75em;
+  }
+
+  /* Code, diagrams and charts render as a `div`, which has no flow rule. */
+  .typeset-chat > :where(* + div) {
+    margin-block-start: var(--typeset-flow);
+  }
+
+  .typeset-chat :where(h1, h2, h3, h4) {
+    letter-spacing: -0.01em;
+    margin-block-start: 1.5em;
+  }
+  .typeset-chat :where(h1) {
+    font-size: 1.25em;
+  }
+  .typeset-chat :where(h2) {
+    font-size: 1.125em;
+  }
+  .typeset-chat :where(h3, h4) {
+    font-size: 1em;
+  }
+  .typeset-chat :where(h1 + *, h2 + *, h3 + *, h4 + *) {
+    margin-block-start: 0.5em;
+  }
+}

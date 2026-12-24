@@ -14,6 +14,16 @@ const TRAILING_PARTIAL_MARKER = /\[\[cite:[^\]\n]*\]?$/;
 const citationHref = ({ artifactId, chunkIndex }: CitationTarget): string =>
   `${CITE_HREF_PREFIX}${artifactId}/${chunkIndex}`;
 
+/** The sources an answer cites, in the order of their chip numbers. */
+export const citedArtifactIds = (text: string): string[] => {
+  const ids = new Set<string>();
+  replaceCitations(text, ({ artifactId }) => {
+    ids.add(artifactId);
+    return "";
+  });
+  return [...ids];
+};
+
 /** Markdown with every complete marker swapped for a numbered chip link. */
 export const linkCitations = (text: string): string => {
   const order: string[] = [];

@@ -23,7 +23,7 @@ const CompactPageHeaderRail = ({
   onScrollTop,
 }: CompactPageHeaderRailProps) => (
   <div className="pointer-events-auto flex h-8 shrink-0 items-center border-b border-sidebar-border bg-sidebar/95 backdrop-blur-sm">
-    <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-2 px-6 lg:px-10">
+    <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-2 px-3 md:px-6 lg:px-10">
       <button
         type="button"
         onClick={onScrollTop}

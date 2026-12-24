@@ -98,17 +98,14 @@ export function WorkspaceSwitcherTrigger(props: WorkspaceSwitcherTriggerProps) {
   const { label, workspaceId, className, variant: _variant, ...rest } = props;
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
       {...rest}
-      className={cn(
-        "h-8 cursor-pointer gap-2 border-border/60 hover:bg-accent",
-        className,
-      )}
+      className={cn("h-8 min-w-0 gap-2 px-2 font-normal", className)}
       aria-label="Switch workspace"
     >
       <WorkspaceAvatar id={workspaceId} name={label} className="size-5" />
-      <span className="hidden max-w-32 truncate font-mono text-xs font-medium sm:inline">
+      <span className="hidden max-w-40 truncate text-sm sm:inline">
         {label}
       </span>
       <ChevronDown className="size-3.5 shrink-0 opacity-50" aria-hidden />

@@ -19,8 +19,10 @@ import {
   asc,
   desc,
   eq,
+  getTableColumns,
   gt,
   inArray,
+  isNull,
   lt,
   ne,
   notInArray,
@@ -67,6 +69,23 @@ const rowToMessage = (row: typeof messages.$inferSelect): Message =>
 export type ConversationWithMessages = Conversation & {
   messages: Message[];
 };
+
+/** A row of the conversation list. */
+export type ConversationSummary = Conversation & {
+  /** The newest message is a tool call that waits for the user's approval. */
+  awaitingApproval: boolean;
+};
+
+/**
+ * The outer table is spelled out: in a query on one table Drizzle writes
+ * columns without their table, and a bare `id` would mean `messages.id` here.
+ */
+const lastMessageStatus = sql<MessageStatus | null>`(
+  select m.status from ${messages} m
+  where m.conversation_id = "conversations"."id"
+  order by m.position desc
+  limit 1
+)`;
 
 export type AppendMessageInput = {
   id?: string;
@@ -192,20 +211,55 @@ export class ConversationRepository extends Repository {
     );
   }
 
+  /**
+   * Hands out the workspace's unused conversation, if it has one, and moves it
+   * to the top of the list. Unused: no title, no agent mode and no messages.
+   */
+  takeUnused(workspaceId: string): ResultAsync<Conversation | null, Error> {
+    const unused = this.db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.workspaceId, workspaceId),
+          isNull(conversations.title),
+          isNull(conversations.agentMode),
+          isNull(lastMessageStatus),
+        ),
+      )
+      .orderBy(desc(conversations.updatedAt))
+      .limit(1);
+    return tryAsync(
+      this.db
+        .update(conversations)
+        .set({ updatedAt: sql`now()` })
+        .where(inArray(conversations.id, unused))
+        .returning(),
+    ).map(([row]) => (row ? rowToConversation(row) : null));
+  }
+
   /** List conversations for a profile, newest-updated first. */
   listForWorkspace(
     workspaceId: string,
     opts: ListForProfileOptions = {},
-  ): ResultAsync<Conversation[], Error> {
+  ): ResultAsync<ConversationSummary[], Error> {
     const limit = Math.max(1, Math.min(opts.limit ?? 50, 200));
     return tryAsync(
       this.db
-        .select()
+        .select({
+          conversation: getTableColumns(conversations),
+          lastStatus: lastMessageStatus,
+        })
         .from(conversations)
         .where(eq(conversations.workspaceId, workspaceId))
         .orderBy(desc(conversations.updatedAt))
         .limit(limit),
-    ).map((rows) => rows.map(rowToConversation));
+    ).map((rows) =>
+      rows.map(({ conversation, lastStatus }) => ({
+        ...rowToConversation(conversation),
+        awaitingApproval: lastStatus === "awaiting_approval",
+      })),
+    );
   }
 
   /** Find a conversation by id, scoped to profile. */

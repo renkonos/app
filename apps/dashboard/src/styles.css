@@ -14,3 +14,22 @@
 
 @source "../**/*.{ts,tsx}";
 @source "../../../packages/ui/src/**/*.{ts,tsx}";
+
+/* The passage a chat citation points at, on the source page. */
+::highlight(cited-passage) {
+  background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+
+/*
+ * Cards sit inside the page gutter, so on a phone the full inset is spent
+ * twice. Matching the inset classes leaves flush card parts (`p-0`) alone.
+ */
+@media (width < 48rem) {
+  :is(
+    [data-slot="card-header"],
+    [data-slot="card-content"],
+    [data-slot="card-footer"]
+  ):is(.px-6, .p-6) {
+    padding-inline: --spacing(4);
+  }
+}

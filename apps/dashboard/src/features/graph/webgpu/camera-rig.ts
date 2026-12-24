@@ -118,16 +118,16 @@ export class CameraRig {
     this.moveTo(this.controls.target.clone(), this.distance * 1.8, 600);
   }
 
-  /** Frame a bounding sphere; padding in px scales against viewport height. */
+  /** Frame a bounding sphere; padding in px scales against the short side. */
   fitSphere(
     center: Vector3,
     radius: number,
     ms: number,
     paddingPx: number,
-    viewportHeight: number,
+    viewportSize: number,
   ): void {
     const halfFov = MathUtils.degToRad(this.camera.fov / 2);
-    const padFactor = 1 + (2 * paddingPx) / Math.max(viewportHeight, 1);
+    const padFactor = 1 + (2 * paddingPx) / Math.max(viewportSize, 1);
     const dist = Math.max(
       (Math.max(radius, 1) / Math.tan(halfFov)) * padFactor,
       20,

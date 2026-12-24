@@ -1,5 +1,9 @@
-import { describe, expect, it } from "bun:test";
-import { linkCitations, parseCitationHref } from "./citation-links";
+import { describe, expect, it, test } from "bun:test";
+import {
+  citedArtifactIds,
+  linkCitations,
+  parseCitationHref,
+} from "./citation-links";
 
 const A = "8d46709f-411e-4c23-8fb1-29662b9a8174";
 const B = "e2e5a295-b1ca-4603-909f-f6f9a1944f55";
@@ -25,6 +29,12 @@ describe("linkCitations", () => {
       "No sources [here](https://x.test).",
     );
   });
+});
+
+test("citedArtifactIds lists each source once, in chip order", () => {
+  expect(
+    citedArtifactIds(`[[cite:${B}#0]] [[cite:${A}#1]] [[cite:${B}#2]]`),
+  ).toEqual([B, A]);
 });
 
 describe("parseCitationHref", () => {

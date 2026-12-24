@@ -23,7 +23,13 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
 } from "@renkonos/ui";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  ClientOnly,
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import {
   Download,
   FileText,
@@ -33,11 +39,13 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "~/components/copy-button";
+import { useArtifactPassage } from "~/hooks/use-artifact-passage";
 import { useViewer } from "~/hooks/use-viewer";
 import { useShellView } from "~/layout/shell/workbench-views";
+import { parsePassageHash } from "~/lib/cited-passage";
 import {
   displayArtifactTypeFor,
   isCodeLanguage,
@@ -56,6 +64,7 @@ import { ArtifactDetailMeta } from "./artifact-detail-meta";
 import { ArtifactGraphPanel } from "./artifact-graph-panel";
 import { ArtifactSourceBreadcrumbs } from "./artifact-source-breadcrumbs";
 import { ArtifactTitleEditor } from "./artifact-title-editor";
+import { CitedPassageView } from "./cited-passage-view";
 
 type ContentView = "markdown" | "code" | "raw" | "pdf";
 
@@ -463,6 +472,11 @@ type ArtifactDetailPageProps = {
   artifact: ArtifactDetail;
 };
 
+const hasMetadata = ({ metadata }: ArtifactDetail): boolean =>
+  typeof metadata === "object" &&
+  metadata !== null &&
+  Object.keys(metadata).length > 0;
+
 type ArtifactMetadataPanelProps = {
   readonly artifact: ArtifactDetail;
   readonly workspaceId: string;
@@ -474,11 +488,6 @@ function ArtifactMetadataPanel({
   workspaceId,
   artifactId,
 }: ArtifactMetadataPanelProps) {
-  const hasMetadata =
-    typeof artifact.metadata === "object" &&
-    artifact.metadata !== null &&
-    Object.keys(artifact.metadata).length > 0;
-
   return (
     <div className="flex flex-col gap-4 p-3">
       <ArtifactDetailMeta workspaceId={workspaceId} artifactId={artifactId} />
@@ -488,7 +497,7 @@ function ArtifactMetadataPanel({
         </MetaLabel>
         <IdChip className="break-all">{artifact.contentHash}</IdChip>
       </div>
-      {hasMetadata && (
+      {hasMetadata(artifact) && (
         <div>
           <MetaLabel as="p" className="mb-1">
             Metadata
@@ -668,6 +677,24 @@ const ContentViewControls = ({
   </div>
 );
 
+/** The chosen view, and the passage that a citation link names in its hash. */
+function useContentView(
+  workspaceId: string,
+  artifactId: string,
+  initialView: ContentView,
+) {
+  const [view, setView] = useState(initialView);
+  const chunkIndex = parsePassageHash(
+    useLocation({ select: ({ hash }) => hash }),
+  );
+  const passage = useArtifactPassage({ workspaceId, artifactId, chunkIndex });
+  // A passage is a piece of the extracted text, so show that, not the PDF.
+  useEffect(() => {
+    if (passage) setView((v) => (v === "pdf" ? "markdown" : v));
+  }, [passage]);
+  return { view, setView, passage };
+}
+
 /** The "Content" card: view toggle + payload, or the in-place editor. */
 function ContentCard({
   artifact,
@@ -683,14 +710,11 @@ function ContentCard({
   const language = languageFromPath(sourcePathFromArtifact(artifact));
   const isCode = isCodeLanguage(language);
   const isPdf = artifact.hasOriginal && artifact.mimeType === "application/pdf";
-  const [view, setView] = useState<ContentView>(
+  const { view, setView, passage } = useContentView(
+    workspaceId,
+    artifact.id,
     isPdf ? "pdf" : isCode ? "code" : "markdown",
   );
-
-  const hasMetadata =
-    typeof artifact.metadata === "object" &&
-    artifact.metadata !== null &&
-    Object.keys(artifact.metadata).length > 0;
 
   return (
     <Card className="transition-colors duration-200">
@@ -733,11 +757,12 @@ function ContentCard({
             isMarkdown={!isCode}
           />
         ) : (
-          <ContentBlock
+          <CitedContentBlock
             content={artifact.content}
             view={view}
             language={language}
             pdfUrl={isPdf ? originalUrl(artifact.id, workspaceId) : null}
+            passage={passage}
           />
         )}
         <div className="md:hidden">
@@ -746,7 +771,7 @@ function ContentCard({
           </MetaLabel>
           <IdChip className="break-all">{artifact.contentHash}</IdChip>
         </div>
-        {hasMetadata && (
+        {hasMetadata(artifact) && (
           <div className="md:hidden">
             <MetaLabel as="p" className="mb-1">
               Metadata
@@ -788,14 +813,16 @@ type ContentBlockProps = {
 
 function ContentBlock({ content, view, language, pdfUrl }: ContentBlockProps) {
   if (view === "pdf" && pdfUrl) {
+    const loading = (
+      <p className="text-sm text-muted-foreground">Loading PDF viewer…</p>
+    );
+    // pdfjs reads `window` as it loads, which would stop the server process.
     return (
-      <Suspense
-        fallback={
-          <p className="text-sm text-muted-foreground">Loading PDF viewer…</p>
-        }
-      >
-        <ArtifactPdfView url={pdfUrl} />
-      </Suspense>
+      <ClientOnly fallback={loading}>
+        <Suspense fallback={loading}>
+          <ArtifactPdfView url={pdfUrl} />
+        </Suspense>
+      </ClientOnly>
     );
   }
   if (!content) {
@@ -830,3 +857,17 @@ function ContentBlock({ content, view, language, pdfUrl }: ContentBlockProps) {
     </CodeBlock>
   );
 }
+
+type CitedContentBlockProps = ContentBlockProps & {
+  /** Undefined when the page was not opened from a citation. */
+  passage: string | null | undefined;
+};
+
+const CitedContentBlock = ({ passage, ...block }: CitedContentBlockProps) =>
+  passage === undefined || block.view === "pdf" ? (
+    <ContentBlock {...block} />
+  ) : (
+    <CitedPassageView key={block.view} passage={passage}>
+      <ContentBlock {...block} />
+    </CitedPassageView>
+  );

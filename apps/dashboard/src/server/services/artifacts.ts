@@ -54,7 +54,12 @@ const RepoActionInputSchema = z.object({
   repo: z.string().min(1),
 });
 
+const PassageInputSchema = ArtifactInputSchema.extend({
+  chunkIndex: z.number().int().nonnegative(),
+});
+
 type ArtifactInput = z.infer<typeof ArtifactInputSchema>;
+type PassageInput = z.infer<typeof PassageInputSchema>;
 type ListArtifactsInput = z.infer<typeof ListArtifactsInputSchema>;
 type ListRecentWebArtifactsInput = z.infer<
   typeof ListRecentWebArtifactsInputSchema
@@ -74,6 +79,23 @@ export type ArtifactDetailStats = ArtifactStats & {
   storageBytes: number;
   lastIngestionDurationMs: number | null;
 };
+
+/** The text that a citation points at. Null if the passage does not exist. */
+export const getArtifactPassage = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((data: PassageInput) => PassageInputSchema.parse(data))
+  .handler(async ({ data }): Promise<string | null> => {
+    const { chunkRepo } = await getDashboardServices();
+    const [chunk] = await unwrapOrThrow(
+      chunkRepo.findByArtifactIdRange(
+        data.artifactId,
+        data.workspaceId,
+        data.chunkIndex,
+        data.chunkIndex,
+      ),
+    );
+    return chunk?.content ?? null;
+  });
 
 /** Get a single artifact by id, scoped to profile. Returns null if not found. */
 export const getArtifact = createServerFn({ method: "GET" })

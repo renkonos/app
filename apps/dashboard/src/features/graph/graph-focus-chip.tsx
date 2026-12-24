@@ -29,8 +29,8 @@ export const GraphFocusChip = ({
   onClear,
 }: GraphFocusChipProps) =>
   !focusNodeId ? null : (
-    <div className="absolute top-4 right-16 z-10">
-      <div className="flex items-center gap-2 rounded-lg border border-primary/40 bg-background/80 p-2 pl-3 shadow-sm backdrop-blur-md">
+    <div className="absolute top-4 right-18 z-10 max-md:top-26 max-md:left-4">
+      <div className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-primary/40 bg-background/80 p-2 pl-3 shadow-sm backdrop-blur-md">
         <Crosshair className="size-3.5 text-primary shrink-0" aria-hidden />
         <div className="flex min-w-0 max-w-[180px] flex-col">
           <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground leading-none">
@@ -52,7 +52,7 @@ export const GraphFocusChip = ({
           >
             <Minus className="size-3" aria-hidden />
           </Button>
-          <span className="font-mono text-xs tabular-nums w-8 text-center">
+          <span className="font-mono text-xs tabular-nums w-10 text-center">
             {hops}-hop
           </span>
           <Button

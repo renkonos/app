@@ -62,10 +62,11 @@ describe("dtoToUIMessage", () => {
         { id: "t-1", name: "artifact_search", arguments: { query: "x" } },
       ],
     };
+    // The answer closes the turn, as it did while it streamed.
     expect(dtoToUIMessage(dto)?.parts.map((part) => part.type)).toEqual([
-      "text",
       "tool-call",
       "tool-result",
+      "text",
     ]);
     expect(viewOf(dto)).toEqual({ state: "output-unavailable" });
   });
@@ -136,6 +137,37 @@ describe("dtoToUIMessage", () => {
       state: "approval-requested",
       approvalId: "appr-1",
     });
+  });
+
+  it("keeps a call that waits for an answer after the text", () => {
+    const dto: MessageDto = {
+      ...baseUserDto,
+      id: "a-2g",
+      role: "assistant",
+      content: "I found the note. I can update it.",
+      status: "awaiting_approval",
+      toolCalls: [
+        {
+          id: "t-7",
+          name: "artifact_search",
+          arguments: {},
+          state: "completed",
+          output: {},
+        },
+        {
+          id: "t-8",
+          name: "artifact_patch",
+          arguments: {},
+          approvalId: "appr-2",
+        },
+      ],
+    };
+    expect(dtoToUIMessage(dto)?.parts.map((part) => part.type)).toEqual([
+      "tool-call",
+      "tool-result",
+      "text",
+      "tool-call",
+    ]);
   });
 
   it("falls back to the not-retained marker when a paused row has no approvalId to respond against", () => {

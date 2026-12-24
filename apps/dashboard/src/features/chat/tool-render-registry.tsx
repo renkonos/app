@@ -27,16 +27,15 @@ type ToolOutputRenderer = (
 type ToolInputRenderer = (input: unknown) => ReactNode | null;
 
 /**
- * Per-tool "generative UI" renderers for a tool's `input`, consulted by
- * `ToolStepCardForPart` before it falls back to the generic JSON payload in
- * `ToolStepCard`. Same duplicated-schema rationale as
- * `TOOL_OUTPUT_RENDERERS` above.
+ * Per-tool views of a tool's `input`, in place of its JSON. Same
+ * duplicated-schema rationale as `TOOL_OUTPUT_RENDERERS` below.
  */
-export const TOOL_INPUT_RENDERERS: Partial<
-  Record<ChatToolName, ToolInputRenderer>
-> = {
+const TOOL_INPUT_RENDERERS: Partial<Record<ChatToolName, ToolInputRenderer>> = {
   memory_query: renderMemoryQueryInput,
 };
+
+export const renderToolInput = (name: string, input: unknown): ReactNode =>
+  TOOL_INPUT_RENDERERS[name as ChatToolName]?.(input) ?? null;
 
 // `timeoutMs` is optional here (unlike `MemoryQueryInput`, where the schema's
 // `.default()` fills it in) because this validates the raw wire args the
@@ -54,11 +53,11 @@ function renderMemoryQueryInput(input: unknown): ReactNode | null {
   const { data } = parsed;
 
   return (
-    <div className="space-y-1">
+    <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <MetaLabel>input</MetaLabel>
+        <MetaLabel className="normal-case">memory_query</MetaLabel>
         {data.timeoutMs !== undefined && (
-          <Badge variant="outline" className="font-mono text-[10px]">
+          <Badge variant="outline" className="font-mono text-[11px]">
             timeout {data.timeoutMs}ms
           </Badge>
         )}
@@ -71,11 +70,9 @@ function renderMemoryQueryInput(input: unknown): ReactNode | null {
 }
 
 /**
- * Per-tool "generative UI" renderers for `output-available` tool parts,
- * consulted by `ToolStepCardForPart` before it falls back to the generic
- * JSON payload in `ToolStepCard`. Each renderer re-validates `output`
- * against a local copy of the tool's Zod schema rather than trusting the
- * wire shape, so drift degrades to the generic card instead of throwing.
+ * Per-tool views of a call's output, in place of its JSON. Each one checks
+ * `output` against a local copy of the tool's Zod schema rather than trusting
+ * the wire shape, so drift degrades to the JSON instead of throwing.
  *
  * The schemas are duplicated (not imported) from `@renkonos/agent-tools`
  * on purpose: that package's barrel pulls in `@renkonos/storage` and other
@@ -84,19 +81,30 @@ function renderMemoryQueryInput(input: unknown): ReactNode | null {
  * `vite.config.ts`'s `ssr.external` comment). Only the *types* are imported
  * (erased at compile time); `satisfies` below pins each local schema to the
  * real output type so a server-side shape change is a compile error here.
- *
- * Add an entry here for any `ChatToolName` whose structured output is worth
- * a bespoke view; everything absent from this map keeps the current
- * collapsible-JSON rendering.
  */
-export const TOOL_OUTPUT_RENDERERS: Partial<
-  Record<ChatToolName, ToolOutputRenderer>
+const TOOL_OUTPUT_RENDERERS: Partial<Record<ChatToolName, ToolOutputRenderer>> =
+  {
+    graph_search: renderGraphSearch,
+    artifact_search: renderArtifactSearch,
+  };
+
+export const renderToolOutput = (
+  name: string,
+  output: unknown,
+  workspaceId: string,
+): ReactNode =>
+  TOOL_OUTPUT_RENDERERS[name as ChatToolName]?.(output, workspaceId) ?? null;
+
+/** Charts. The thread keeps them in view after the work folds away. */
+const TOOL_FIGURE_RENDERERS: Partial<
+  Record<ChatToolName, (output: unknown) => ReactNode | null>
 > = {
-  graph_search: renderGraphSearch,
-  artifact_search: renderArtifactSearch,
   artifact_aggregate: renderArtifactAggregate,
   memory_query: renderMemoryQueryOutput,
 };
+
+export const renderToolFigure = (name: string, output: unknown): ReactNode =>
+  TOOL_FIGURE_RENDERERS[name as ChatToolName]?.(output) ?? null;
 
 const localArtifactAggregateOutput = z.object({
   groups: z.array(z.object({ key: z.string(), count: z.number() })),
@@ -191,12 +199,12 @@ function renderGraphSearch(output: unknown): ReactNode | null {
   return (
     <div className="flex items-start gap-2 rounded-md bg-muted/40 p-2">
       <Network className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
-      <div className="min-w-0 space-y-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs font-medium">
             {data.entity.name}
           </span>
-          <Badge variant="outline" className="font-mono text-[10px]">
+          <Badge variant="outline" className="font-mono text-[11px]">
             {data.entity.type}
           </Badge>
         </div>
@@ -234,22 +242,22 @@ function renderArtifactSearch(
   const relatedEntities = data.graphContext?.entities.slice(0, 8) ?? [];
 
   return (
-    <div className="space-y-2">
-      <ul className="space-y-1.5">
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-px">
         {data.results.map((hit) => (
           <li key={hit.chunkId}>
             <Link
               to="/w/$workspaceId/artifacts/$artifactId"
               params={{ workspaceId, artifactId: hit.artifactId }}
               search={{ q: "", repo: "", view: "list", page: 1, limit: 25 }}
-              className="block rounded-md border border-border/60 bg-card/60 p-2 transition-colors hover:bg-secondary/60"
+              className="block rounded-md p-2 transition-colors hover:bg-muted/60"
             >
               <div className="flex items-center gap-1.5">
                 <FileText className="size-3.5 shrink-0 text-primary/60" />
-                <span className="truncate font-mono text-xs font-medium">
+                <span className="truncate text-xs font-medium">
                   {hit.artifactTitle}
                 </span>
-                <Badge variant="outline" className="shrink-0 text-[10px]">
+                <Badge variant="outline" className="shrink-0 text-[11px]">
                   {hit.artifactType}
                 </Badge>
               </div>
@@ -268,7 +276,7 @@ function renderArtifactSearch(
             <Badge
               key={entity.id}
               variant="outline"
-              className="font-mono text-[10px]"
+              className="font-mono text-[11px]"
             >
               {entity.name}
             </Badge>

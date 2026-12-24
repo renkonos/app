@@ -31,8 +31,10 @@ export default function ArtifactPdfView({ url }: ArtifactPdfViewProps) {
   ) : (
     <div className="space-y-3">
       <div className="max-h-[600px] overflow-auto rounded-md border border-border/60 bg-muted/10">
+        {/* With suspense on, a load error is thrown and takes the page down. */}
         <Document
           file={url}
+          suspense={false}
           onLoadSuccess={({ numPages }) => setPageCount(numPages)}
           onLoadError={(e) => setError(e.message)}
           loading={
@@ -41,6 +43,7 @@ export default function ArtifactPdfView({ url }: ArtifactPdfViewProps) {
         >
           <Page
             pageNumber={pageNumber}
+            suspense={false}
             renderAnnotationLayer={false}
             width={760}
           />
