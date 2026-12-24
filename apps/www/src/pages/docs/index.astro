@@ -1,4 +1,5 @@
 ---
+import { DocsFigure } from "../../components/docs-figure";
 import SiteFooter from "../../components/SiteFooter.astro";
 import { docsByGroup } from "../../content/docs";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -11,10 +12,10 @@ const groups = docsByGroup();
   description="Guides and architecture notes for self-hosting and extending RenkonOS."
 >
   <main class="flex flex-1 flex-col">
-    <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-12 px-6 py-16">
+    <div class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-12 px-6 py-16">
       <div class="flex flex-col gap-3">
         <p
-          class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
+          class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground"
         >
           Documentation
         </p>
@@ -22,8 +23,8 @@ const groups = docsByGroup();
           Guides &amp; Architecture
         </h1>
         <p class="max-w-2xl text-base text-muted-foreground">
-          Self-hosting setup, MCP client configuration, extension seams, and
-          runtime architecture.
+          Install RenkonOS, connect your agents, pick models, and add your own
+          providers and tools.
         </p>
       </div>
 
@@ -31,21 +32,24 @@ const groups = docsByGroup();
         {
           groups.map(({ group, items }) => (
             <section class="flex flex-col gap-4">
-              <h2 class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+              <h2 class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
                 {group}
               </h2>
               <div class="grid gap-3 sm:grid-cols-2">
                 {items.map((item) => (
                   <a
                     href={`/docs/${item.slug}`}
-                    class="group flex flex-col gap-1.5 rounded-lg border border-border/70 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card"
+                    class="group flex items-center justify-between gap-5 rounded-lg border border-border/70 bg-card/60 p-4 transition-colors hover:border-border hover:bg-card"
                   >
-                    <p class="font-display text-base font-medium text-foreground group-hover:underline underline-offset-4">
-                      {item.title}
-                    </p>
-                    <p class="text-xs leading-relaxed text-muted-foreground">
-                      {item.summary}
-                    </p>
+                    <div class="flex min-w-0 flex-col gap-1.5">
+                      <p class="font-display text-base font-medium text-foreground group-hover:underline underline-offset-4">
+                        {item.title}
+                      </p>
+                      <p class="text-xs leading-relaxed text-muted-foreground">
+                        {item.summary}
+                      </p>
+                    </div>
+                    <DocsFigure slug={item.slug} />
                   </a>
                 ))}
               </div>

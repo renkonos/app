@@ -1,20 +1,31 @@
+/** Each page has a card drawing in `components/docs-figure.tsx`. */
+export type DocSlug =
+  | "install"
+  | "mcp-integration"
+  | "extending"
+  | "agent-models"
+  | "ingestion-worker"
+  | "binary-distributables"
+  | "railway-patterns";
+
 export type DocEntryMeta = {
   /** Astro content collection id (lowercase path without extension). */
   id: string;
   /** Public URL slug under `/docs/`. */
-  slug: string;
+  slug: DocSlug;
   /** Sidebar & page label. */
   title: string;
   /** Short one-liner shown on the `/docs` index. */
   summary: string;
   /** Relative path under `docs/` in `renkonos/app` for GitHub edit links. */
   sourcePath: string;
-  group: "Guides" | "Architecture";
+  group: "Guides" | "Architecture" | "Contributing";
 };
 
 export const DOC_GROUPS: readonly DocEntryMeta["group"][] = [
   "Guides",
   "Architecture",
+  "Contributing",
 ];
 
 export const DOC_MANIFEST: readonly DocEntryMeta[] = [
@@ -71,10 +82,11 @@ export const DOC_MANIFEST: readonly DocEntryMeta[] = [
   {
     id: "railway_patterns",
     slug: "railway-patterns",
-    title: "Railway error handling",
-    summary: "Result, Maybe, and exhaustive pattern matching conventions.",
+    title: "Error handling in the code",
+    summary:
+      "How the code returns errors as values: Result, Maybe, and matching.",
     sourcePath: "RAILWAY_PATTERNS.md",
-    group: "Architecture",
+    group: "Contributing",
   },
 ];
 

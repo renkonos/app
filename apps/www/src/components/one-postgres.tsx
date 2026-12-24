@@ -271,10 +271,9 @@ export const OnePostgres = () => {
         viewBox={`0 0 420 ${bottom + RY + 30}`}
         role="img"
         aria-label="One Postgres holding documents, vectors and the graph"
-        className="w-full max-w-md overflow-visible"
+        className="monoline w-full max-w-md overflow-visible"
         fill="none"
         stroke="currentColor"
-        strokeWidth={1}
       >
         <Cylinder />
         {STORE_LAYERS.map((item, index) => (

@@ -17,6 +17,21 @@ export const REGISTRY_IMAGE = "ghcr.io/renkonos/app:latest";
 export const COMPOSE_FILE = "docker-compose.dist.yml";
 export const ENV_TEMPLATE = ".env.docker.example";
 
+export type ComposeService = {
+  service: string;
+  state: "Healthy" | "Exited" | "Started";
+};
+
+/** What `docker compose up -d` reports for the stack; `migrate` runs once. */
+export const COMPOSE_RUN: readonly ComposeService[] = [
+  { service: "postgres", state: "Healthy" },
+  { service: "migrate", state: "Exited" },
+  { service: "web-extractor", state: "Healthy" },
+  { service: "ingestion-worker", state: "Started" },
+  { service: "mcp-server", state: "Started" },
+  { service: "dashboard", state: "Started" },
+];
+
 export const INSTALL_METHODS: readonly InstallMethod[] = [
   {
     id: "docker-dist",

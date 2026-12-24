@@ -124,6 +124,17 @@
   }
 }
 
+/* The one line weight of every figure: 1px on screen at any size. A stroke with
+   pathLength is left out, because non-scaling-stroke measures its dash on
+   screen and cuts the line short. */
+.monoline {
+  stroke-width: 1;
+}
+
+.monoline *:not([pathLength]) {
+  vector-effect: non-scaling-stroke;
+}
+
 /* One period of the figures' "2 4" dash, so the flow loops seamlessly. */
 @keyframes ink-flow {
   to {

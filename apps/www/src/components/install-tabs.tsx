@@ -69,7 +69,7 @@ export const InstallTabs = () => {
       {/* Step 1: Stack install */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             01 · Start the stack
           </p>
           {INSTALL_METHODS.length > 1 ? (
@@ -119,7 +119,7 @@ export const InstallTabs = () => {
       {method.inference ? (
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
               02 · Configure inference
             </p>
             <div className="flex flex-wrap gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
@@ -158,7 +158,7 @@ export const InstallTabs = () => {
 
       {/* Step 3: Verify */}
       <section className="flex flex-col gap-3">
-        <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
           {method.inference ? "03" : "02"} · Verify health
         </p>
         <div className="overflow-hidden rounded-lg border border-border/70 bg-card">

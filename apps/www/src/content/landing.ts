@@ -44,9 +44,9 @@ export const DOCUMENT_JOURNEY: readonly JourneyStep[] = [
     id: "date",
     name: "Date",
     figure:
-      "A timeline: Alex owned billing until February, Priya since; an asOf marker in March lands on Priya",
-    body: "Links remember when they were true, so you can ask who owned billing in March, not just today.",
-    sample: "asOf: 2026-03-15",
+      "A timeline: SDK-482 blocked mobile 3.2 until April, then the release candidate; an asOf marker in March lands on SDK-482",
+    body: "Links remember when they were true, so you can ask what blocked mobile 3.2 in March, not just today.",
+    sample: "asOf: 2026-03-20",
   },
   {
     id: "recall",
@@ -192,7 +192,7 @@ export const STATIONS: readonly Station[] = [
   { id: "claude-code", name: "Claude Code", x: 70, y: 46 },
   { id: "codex", name: "Codex", x: 330, y: 46 },
   { id: "claude-desktop", name: "Claude Desktop", x: 52, y: 172 },
-  { id: "antigravity", name: "Antigravity", x: 348, y: 172 },
+  { id: "antigravity", name: "Antigravity CLI", x: 348, y: 172 },
   { id: "dashboard", name: "Dashboard", x: 200, y: 230 },
 ];
 
@@ -471,10 +471,6 @@ export const DOCTOR_SKIPPED: readonly string[] = [
 ];
 
 export const STACK_FACTS: readonly StackFact[] = [
-  {
-    label: "Storage",
-    body: "Postgres with pgvector holds the documents, the vectors, and the graph.",
-  },
   {
     label: "Models",
     body: "Local models through Ollama, or OpenRouter when you want bigger ones.",

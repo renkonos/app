@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/renkonos/renkonos/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+
+### Features
+
+* **www:** draw each docs page and use one line weight ([#507](https://github.com/renkonos/renkonos/issues/507)) ([75f1140](https://github.com/renkonos/renkonos/commit/75f11407fbf9c714c3f7e5791b35d7ef3406900f))
+
+
+### Bug Fixes
+
+* **www:** tell one story across the site ([#506](https://github.com/renkonos/renkonos/issues/506)) ([a1b07ae](https://github.com/renkonos/renkonos/commit/a1b07aeb287c4abbd948e2056123f7cc9107e387))
+
 ## [0.7.0](https://github.com/renkonos/renkonos/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 

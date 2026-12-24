@@ -37,7 +37,7 @@ Then start the stack:
 cp .env.docker.example .env
 # Replace every change-me value (openssl rand -hex 32), then set inference.
 
-export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.7.0   # pin a release
+export RENKONOS_IMAGE=ghcr.io/renkonos/app:0.8.0   # pin a release
 docker compose -f docker-compose.dist.yml up -d
 ```
 

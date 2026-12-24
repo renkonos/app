@@ -122,10 +122,11 @@ Like a raked sand garden (*karesansui*), a Sumi ink drawing, or a catalog desk i
 | **Accent Discipline** | Warm stone primary (logo mark) + vermilion maple seal for rare emphasis; sage reserved for healthy status only |
 | **Anti-Patterns** | Neon glow halos, generic AI purple-blue gradients, bubbly rounded cards, noisy glassmorphism overlays, saturated sage chrome |
 
-**Product Voice:** RenkonOS. Tagline: **“The Knowledge-Graph Memory OS for AI Agents.”**  
+**Product Voice:** RenkonOS. Tagline: **“Self-hosted memory for AI agents, with sources.”** (`TAGLINE` in `apps/www/src/content/cta.ts`)  
 **Wordmark:** Duotone lockup — **Renkon** in foreground, **OS** in muted foreground (`BrandWordmark` from `@renkonos/ui`).  
 **User-Facing Isolation Concept:** **Workspace** (not “profile” or “account”).  
-**App Mark:** Stylized *renkon* (lotus root) cross-section — monoline outer ring + center + hex of six holes.
+**App Mark:** Stylized *renkon* (lotus root) cross-section — monoline outer ring + center + hex of six holes.  
+**Figures:** Monoline, one weight (`.monoline` in `apps/www/src/styles/global.css`, 1px on screen at any size), ink colors only. Maple seal in a figure marks one thing: the fact being recalled. The painted lotus root in the site hero is the only image that is not a line drawing.
 
 ---
 
