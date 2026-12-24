@@ -176,6 +176,7 @@ async function persistCliTerminalRow(
       runId: ids.provenanceRunId,
       durationMs: Date.now() - startedAt,
       targetEnv,
+      forceTargetEnv: opts.forceTargetEnv,
       logTail: result.stderr
         ? result.stderr.split(/\r?\n/).filter(Boolean).slice(-100)
         : [],

@@ -91,6 +91,8 @@ export const HotpotPerArmPayloadSchema = z.object({
   questionsIngested: z.number().int().nonnegative(),
   questionsDropped: z.number().int().nonnegative(),
   rerankerConfigured: z.boolean(),
+  /** Model the reranker reported; absent on rows from before it was recorded. */
+  rerankerModel: z.string().optional(),
   fusion: FusionProvenanceSchema.optional(),
   notes: z.array(z.string()),
   arms: z.array(ArmSummarySchema),
@@ -399,6 +401,15 @@ export function describeHotpotRunMismatches(
   if (baseline.rerankerConfigured !== candidate.rerankerConfigured) {
     mismatches.push(
       `rerankerConfigured: ${baseline.rerankerConfigured} → ${candidate.rerankerConfigured}`,
+    );
+  }
+  if (
+    baseline.rerankerModel &&
+    candidate.rerankerModel &&
+    baseline.rerankerModel !== candidate.rerankerModel
+  ) {
+    mismatches.push(
+      `rerankerModel: ${baseline.rerankerModel} → ${candidate.rerankerModel}`,
     );
   }
   const baseFusion = baseline.fusion;
