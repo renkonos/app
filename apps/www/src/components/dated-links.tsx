@@ -1,5 +1,4 @@
 import { type ReactNode, useRef } from "react";
-import { DOCUMENT_JOURNEY } from "../content/landing";
 import { useVisible } from "../lib/motion";
 import { JourneyFigure } from "./journey-figure";
 
@@ -7,8 +6,6 @@ type DatedRow = {
   label: string;
   value: ReactNode;
 };
-
-const DATE_STEP = DOCUMENT_JOURNEY.find((step) => step.id === "date");
 
 /** One argument per line so `asOf` never wraps away from its date. The seal
     underline ties it to the cut drawn on the timeline figure. */
@@ -82,8 +79,8 @@ export const DatedLinks = () => {
       <figure className="rounded-lg border border-border/70 bg-card px-3 py-6 sm:px-10 sm:py-8 lg:col-span-7">
         <div className="mx-auto w-full max-w-[30rem]">
           <JourneyFigure
-            step="date"
-            label={DATE_STEP?.figure ?? "A timeline of who owned billing"}
+            step="owner"
+            label="A timeline: Alex owned billing until February, Priya since; an asOf marker in March lands on Priya"
             inked={visible}
           />
         </div>

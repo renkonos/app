@@ -142,7 +142,7 @@ const Transcript = ({ config }: SnippetProps) => (
           key={line.who}
           className="grid grid-cols-[3.75rem_1fr] items-baseline gap-3"
         >
-          <dt className="font-mono text-[11px] text-muted-foreground">
+          <dt className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             {line.who}
           </dt>
           <LineText $mono={line.mono}>

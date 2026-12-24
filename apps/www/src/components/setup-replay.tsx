@@ -1,6 +1,7 @@
 import tw from "@styled-cva/react";
 import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { COMPOSE_RUN, INSTALL_METHODS } from "../content/install";
 import {
   DOCTOR_RUN,
   DOCTOR_SKIPPED,
@@ -28,7 +29,7 @@ type ReplayLine = {
 
 type Script = {
   id: string;
-  command: string;
+  label: string;
   lines: readonly ReplayLine[];
 };
 
@@ -64,6 +65,45 @@ const commandLine = (command: string): ReplayLine => ({
   tone: "strong",
   delay: 400,
 });
+
+/* Docker Compose: the install page's own commands, then what Compose prints. */
+
+const shellLine = (line: string): ReplayLine => {
+  if (!line) return blank;
+  return line.startsWith("#")
+    ? { text: line, tone: "quiet", delay: PAUSE.answer }
+    : commandLine(line);
+};
+
+const SERVICE_WIDTH =
+  Math.max(...COMPOSE_RUN.map(({ service }) => service.length)) + 14;
+
+const COMPOSE_LINES: readonly ReplayLine[] = [
+  ...(INSTALL_METHODS.find(({ id }) => id === "docker-dist")?.command ?? "")
+    .split("\n")
+    .map(shellLine),
+  ...COMPOSE_RUN.map(
+    ({ service, state }): ReplayLine => ({
+      indent: 1,
+      glyph: "✓",
+      mark: "pass",
+      text: ` Container ${`renkonos-${service}-1`.padEnd(SERVICE_WIDTH)}${state}`,
+      tone: "plain",
+      delay: PAUSE.answer,
+    }),
+  ),
+  blank,
+  {
+    text: "# Dashboard: http://localhost:4860",
+    tone: "quiet",
+    delay: PAUSE.answer,
+  },
+  {
+    text: "# MCP:       http://localhost:4861/mcp",
+    tone: "quiet",
+    delay: PAUSE.line,
+  },
+];
 
 /* `just init`: the clack prompts, each followed by the answer given. */
 
@@ -183,8 +223,9 @@ const DOCTOR_LINES: readonly ReplayLine[] = [
 ];
 
 const SCRIPTS: readonly Script[] = [
-  { id: "init", command: "just init", lines: INIT_LINES },
-  { id: "doctor", command: "bun run doctor", lines: DOCTOR_LINES },
+  { id: "compose", label: "docker compose", lines: COMPOSE_LINES },
+  { id: "init", label: "just init", lines: INIT_LINES },
+  { id: "doctor", label: "doctor", lines: DOCTOR_LINES },
 ];
 
 const prefersReducedMotion = (): boolean =>
@@ -249,7 +290,7 @@ const Screen = ({ lines }: ScreenProps) => {
   );
 };
 
-/** Replays of the real setup wizard and health check, at the pace they run. */
+/** Replays of the Docker start, the setup wizard, and the health check. */
 export const SetupReplay = () => {
   const [scriptId, setScriptId] = useState(SCRIPTS[0].id);
   const [run, setRun] = useState(0);
@@ -265,7 +306,7 @@ export const SetupReplay = () => {
               active={item.id === script.id}
               onSelect={() => setScriptId(item.id)}
             >
-              {item.command}
+              {item.label}
             </TabButton>
           ))}
         </div>
@@ -275,7 +316,7 @@ export const SetupReplay = () => {
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] text-muted-foreground transition-colors hover:text-foreground"
         >
           <RotateCcw className="size-3" aria-hidden="true" />
-          Replay
+          <span className="sr-only sm:not-sr-only">Replay</span>
         </button>
       </div>
       <Screen key={`${script.id}-${run}`} lines={script.lines} />

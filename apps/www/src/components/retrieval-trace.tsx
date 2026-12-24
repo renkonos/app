@@ -202,8 +202,8 @@ const ArrowMarker = () => (
       viewBox="0 0 8 8"
       refX="7"
       refY="4"
-      markerWidth="7"
-      markerHeight="7"
+      markerWidth="9"
+      markerHeight="9"
       orient="auto-start-reverse"
     >
       <path d="M0 0 L8 4 L0 8 z" fill="currentColor" />
@@ -220,7 +220,6 @@ const Endpoint = ({ hub, name, filled }: EndpointProps) => (
       r={7}
       fill={filled ? "currentColor" : "var(--card)"}
       stroke="currentColor"
-      strokeWidth={1.25}
     />
     <text
       x={hub.x}
@@ -244,7 +243,7 @@ const LinkGraph = ({ link, drawn }: LinkGraphProps) => {
       viewBox="0 0 600 140"
       role="img"
       aria-label={`${link.from} ${link.relation} ${link.to}`}
-      className="w-full overflow-visible"
+      className="monoline w-full overflow-visible"
     >
       <ArrowMarker />
       {neighbours.map(({ name, hub }, i) => (
@@ -254,7 +253,6 @@ const LinkGraph = ({ link, drawn }: LinkGraphProps) => {
         d={EDGE}
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.25}
         pathLength={1}
         strokeDasharray="1"
         strokeDashoffset={drawn ? 0 : 1}
@@ -361,7 +359,7 @@ export const RetrievalTrace = ({ children }: RetrievalTraceProps) => {
       ref={rootRef}
       className="grid items-start gap-10 lg:grid-cols-12 lg:gap-14"
     >
-      <div className="flex min-w-0 flex-col gap-8 lg:col-span-5">
+      <div className="flex min-w-0 flex-col gap-8 lg:sticky lg:top-24 lg:col-span-5">
         {children}
         <QuestionList index={index} select={select} />
       </div>

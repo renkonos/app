@@ -10,8 +10,11 @@ import type { ReactNode } from "react";
 import type { JourneyStepId } from "../content/landing";
 import { ink } from "../lib/motion";
 
+/** The journey's five steps, plus the timeline the Time section shows. */
+type FigureId = JourneyStepId | "owner";
+
 type JourneyFigureProps = {
-  step: JourneyStepId;
+  step: FigureId;
   label: string;
   inked: boolean;
 };
@@ -45,13 +48,28 @@ type GraphNode = Point & {
   anchor: "start" | "middle" | "end";
 };
 
-type SpanProps = {
-  step: number;
+type SpanData = {
   y: number;
   from: number;
   to: number;
   label: string;
+};
+
+type SpanProps = SpanData & {
+  step: number;
   open?: boolean;
+};
+
+type AsOfCut = Point & {
+  date: string;
+  answer: string;
+};
+
+type Timeline = {
+  subject: string;
+  past: SpanData;
+  current: SpanData;
+  asOf: AsOfCut;
 };
 
 type VectorCell = {
@@ -410,13 +428,19 @@ const Link = () => (
 /* 04 Date: validity spans on a timeline, cut by an asOf query. */
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"] as const;
+/** The first of a month; add a fraction for a day inside it. */
 const monthX = (index: number): number => 40 + index * 64;
 const AXIS_Y = 200;
-/** Mid-March: half a month (32 units) past the Mar tick, matching the label. */
-const AS_OF_X = monthX(2) + 32;
+
+const SpanInk = tw.g("", {
+  variants: {
+    $open: { true: "text-foreground", false: "text-muted-foreground" },
+  },
+  defaultVariants: { $open: false },
+});
 
 const Span = ({ step, y, from, to, label, open }: SpanProps) => (
-  <g>
+  <SpanInk $open={open}>
     <path
       d={`M${from} ${y} H ${to}`}
       strokeWidth={3}
@@ -429,13 +453,34 @@ const Span = ({ step, y, from, to, label, open }: SpanProps) => (
     <Label x={from} y={y - 14} tone={open ? "ink" : "muted"}>
       {label}
     </Label>
-  </g>
+  </SpanInk>
 );
 
-const DateStep = () => (
+/** What blocked the release: the cut lands on a link that has since ended. */
+const BLOCKER: Timeline = {
+  subject: "mobile 3.2 · status",
+  past: {
+    y: 96,
+    from: monthX(0.5),
+    to: monthX(3.25),
+    label: "blocked by SDK-482",
+  },
+  current: { y: 164, from: monthX(3.25), to: 388, label: "release candidate" },
+  asOf: { x: monthX(2.63), y: 96, date: "2026-03-20", answer: "SDK-482" },
+};
+
+/** Who owned billing: the cut lands on the link that still holds. */
+const OWNER: Timeline = {
+  subject: "billing · owner",
+  past: { y: 96, from: monthX(0), to: monthX(1), label: "Alex" },
+  current: { y: 148, from: monthX(1), to: 388, label: "Priya" },
+  asOf: { x: monthX(2.5), y: 148, date: "2026-03-15", answer: "Priya" },
+};
+
+const TimelineFigure = ({ subject, past, current, asOf }: Timeline) => (
   <>
     <Label x={12} y={28} tone="muted">
-      billing · owner
+      {subject}
     </Label>
     <g className="text-border">
       <path d={`M12 ${AXIS_Y} H 388`} />
@@ -454,22 +499,18 @@ const DateStep = () => (
         {month}
       </Label>
     ))}
-    <g className="text-muted-foreground">
-      <Span step={0} y={96} from={monthX(0)} to={monthX(1)} label="Alex" />
-    </g>
-    <g className="text-foreground">
-      <Span step={2} y={148} from={monthX(1)} to={388} label="Priya" open />
-    </g>
+    <Span step={0} {...past} />
+    <Span step={2} {...current} open />
     <g className="text-maple-seal">
       <path
-        d={`M${AS_OF_X} 44 V ${AXIS_Y}`}
+        d={`M${asOf.x} 44 V ${AXIS_Y}`}
         pathLength={1}
         className="ink-draw"
         style={ink(5)}
       />
       <circle
-        cx={AS_OF_X}
-        cy={148}
+        cx={asOf.x}
+        cy={asOf.y}
         r={5}
         fill="currentColor"
         stroke="none"
@@ -478,17 +519,20 @@ const DateStep = () => (
       />
     </g>
     <g className="ink-fade" style={ink(5)}>
-      <Label x={AS_OF_X + 10} y={56} tone="seal">
-        asOf 2026-03-15
+      <Label x={asOf.x + 10} y={56} tone="seal">
+        asOf {asOf.date}
       </Label>
     </g>
     <g className="ink-fade" style={ink(11)}>
-      <Label x={AS_OF_X + 12} y={174} tone="seal">
-        → Priya
+      <Label x={asOf.x + 12} y={asOf.y + 26} tone="seal">
+        → {asOf.answer}
       </Label>
     </g>
   </>
 );
+
+const Blocker = () => <TimelineFigure {...BLOCKER} />;
+const Owner = () => <TimelineFigure {...OWNER} />;
 
 /* 05 Recall: a tool call, the answer, and the passage it cites. */
 
@@ -558,11 +602,12 @@ const Recall = () => (
   </>
 );
 
-const FIGURES: Record<JourneyStepId, () => ReactNode> = {
+const FIGURES: Record<FigureId, () => ReactNode> = {
   ingest: Ingest,
   index: Index,
   link: Link,
-  date: DateStep,
+  date: Blocker,
+  owner: Owner,
   recall: Recall,
 };
 
@@ -576,9 +621,8 @@ export const JourneyFigure = ({ step, label, inked }: JourneyFigureProps) => {
       data-inked={inked}
       fill="none"
       stroke="currentColor"
-      strokeWidth={1}
       strokeLinecap="round"
-      className="h-auto w-full [&_*]:[vector-effect:non-scaling-stroke]"
+      className="monoline h-auto w-full"
     >
       <Figure />
     </svg>

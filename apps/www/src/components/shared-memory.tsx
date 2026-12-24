@@ -265,7 +265,6 @@ const Spokes = ({ relay, beat }: BeatProps) => (
         <Spoke
           key={station.id}
           {...spoke(station)}
-          strokeWidth={live ? 1.25 : 1}
           strokeDasharray={live ? undefined : "2 4"}
           $live={live}
         />
@@ -277,16 +276,15 @@ const Spokes = ({ relay, beat }: BeatProps) => (
 /** The renkon: one hole fills per note kept, the newest in the seal. */
 const MemoryMark = ({ index, beat }: MemoryMarkProps) => (
   <g className="text-foreground" fill="none" stroke="currentColor">
-    <circle cx={CENTER.x} cy={CENTER.y} r={RING_R} strokeWidth={1.25} />
+    <circle cx={CENTER.x} cy={CENTER.y} r={RING_R} />
     <circle
       cx={CENTER.x}
       cy={CENTER.y}
       r={RING_R + 9}
-      strokeWidth={0.75}
       strokeDasharray="1 5"
       className="renkon-orbit text-muted-foreground"
     />
-    <circle cx={CENTER.x} cy={CENTER.y} r={HOLE_R - 1} strokeWidth={1} />
+    <circle cx={CENTER.x} cy={CENTER.y} r={HOLE_R - 1} />
     {Array.from({ length: HOLES }, (_, i) => {
       const fresh = i === index && beat >= 1;
       const kept = i < index || fresh;
@@ -296,7 +294,6 @@ const MemoryMark = ({ index, beat }: MemoryMarkProps) => (
           key={i}
           {...holeAt(i)}
           r={HOLE_R}
-          strokeWidth={1}
           fill={kept ? "currentColor" : "none"}
           $note={fresh ? "fresh" : kept ? "kept" : "empty"}
         />
@@ -335,7 +332,7 @@ const Figure = ({ relay, index, beat }: FigureProps) => (
     <svg
       viewBox="0 0 400 250"
       aria-hidden="true"
-      className="absolute inset-0 size-full overflow-visible"
+      className="monoline absolute inset-0 size-full overflow-visible"
     >
       <Spokes relay={relay} beat={beat} />
       <MemoryMark index={index} beat={beat} />
@@ -356,7 +353,9 @@ const Row = ({ shown, label, children }: RowProps) => (
     data-shown={shown}
     className="grid grid-cols-[4.5rem_1fr] items-baseline gap-3 transition-opacity duration-500 ease-out data-[shown=false]:opacity-0 motion-reduce:transition-none"
   >
-    <dt className="font-mono text-[11px] text-muted-foreground">{label}</dt>
+    <dt className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+      {label}
+    </dt>
     <dd className="min-w-0">{children}</dd>
   </div>
 );
@@ -440,7 +439,7 @@ export const SharedMemory = () => {
       ref={rootRef}
       className="grid items-start gap-10 lg:grid-cols-12 lg:gap-14"
     >
-      <div className="flex min-w-0 flex-col gap-8 lg:col-span-5">
+      <div className="flex min-w-0 flex-col gap-8 lg:sticky lg:top-24 lg:col-span-5">
         <div className="flex flex-col gap-4">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             Shared memory

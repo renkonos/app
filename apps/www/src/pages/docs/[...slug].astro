@@ -52,14 +52,14 @@ const editUrl = `${GITHUB_REPO_URL}/blob/main/docs/${meta.sourcePath}`;
         <nav aria-label="Documentation" class="sticky top-20 flex flex-col gap-6">
           <a
             href="/docs"
-            class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground"
+            class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
           >
             ← All docs
           </a>
           {
             groups.map(({ group, items }) => (
               <div class="flex flex-col gap-1.5">
-                <p class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+                <p class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
                   {group}
                 </p>
                 <ul class="flex flex-col gap-1">
@@ -97,7 +97,7 @@ const editUrl = `${GITHUB_REPO_URL}/blob/main/docs/${meta.sourcePath}`;
           >
             ← All docs
           </a>
-          <span class="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+          <span class="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             {meta.group}
           </span>
         </div>
