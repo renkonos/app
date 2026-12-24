@@ -1,7 +1,7 @@
 /** URL search params for the chat route. */
 export type ChatSearchParams = {
   conversation?: string;
-  /** Artifact id to pre-attach as a reference (deep-link from a detail page). */
+  /** Artifact ids to attach, comma-separated (deep-link from a detail page). */
   ref?: string;
   /** First message to send on mount, seeded by a starter card. Consumed once. */
   prompt?: string;

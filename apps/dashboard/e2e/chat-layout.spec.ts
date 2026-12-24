@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-const COMPOSER_PLACEHOLDER = /ask renkonos anything/i;
 const NAMESPACED_CHAT_URL = /\/w\/[^/]+\/chat/;
 
 test("legacy /chat URL redirects into the workspace-namespaced route", async ({
@@ -10,7 +9,7 @@ test("legacy /chat URL redirects into the workspace-namespaced route", async ({
   await expect(page).toHaveURL(NAMESPACED_CHAT_URL);
 });
 
-/** /chat with no conversation selected either shows EmptyChatPane (no history)
+/** /chat with no conversation selected either shows the start screen (no history)
  * or auto-opens the most recent conversation. Both share the same sidebar/
  * scroll chain, so this catches page-level-scroll and sidebar-visibility
  * regressions without seeding the database. */
@@ -28,7 +27,9 @@ test.describe("chat layout — empty or most-recent", () => {
     await expect(page).toHaveURL(NAMESPACED_CHAT_URL);
     const openedMostRecent = /[?&]conversation=/.test(page.url());
     if (!openedMostRecent) {
-      await expect(page.getByText("Chat with RenkonOS")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "What do you want to know?" }),
+      ).toBeVisible();
     }
 
     const pageScrolls = await page.evaluate(
@@ -73,7 +74,7 @@ test.describe("chat layout — active conversation", () => {
     await page.getByRole("button", { name: "New conversation" }).click();
     await page.waitForURL(/conversation=/);
 
-    const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
+    const composer = page.getByRole("textbox", { name: "Message" });
     await expect(composer).toBeVisible();
 
     const box = await composer.boundingBox();
@@ -88,9 +89,12 @@ test.describe("chat layout — active conversation", () => {
     const conversationId = new URL(page.url()).searchParams.get("conversation");
     const row = page
       .getByTestId("conversation-list")
-      .locator(`a[href*="conversation=${conversationId}"]`);
+      .getByRole("listitem")
+      .filter({
+        has: page.locator(`a[href*="conversation=${conversationId}"]`),
+      });
     await row.hover();
-    await row.getByRole("button", { name: "Delete conversation" }).click();
+    await row.getByRole("button", { name: /^Delete / }).click();
     await expect(row).toHaveCount(0);
   });
 });

@@ -199,7 +199,7 @@ export function NodeDetailPanel({
 
       <footer className="border-t border-border/50 p-3">
         <Button
-          type="button"
+          nativeButton={false}
           variant="default"
           className="w-full"
           render={
@@ -307,7 +307,7 @@ export function NodeDetailDrawer({
             </div>
             <DrawerFooter className="border-t border-border/50">
               <Button
-                type="button"
+                nativeButton={false}
                 variant="default"
                 className="w-full"
                 render={

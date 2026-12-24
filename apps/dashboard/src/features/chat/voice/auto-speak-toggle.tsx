@@ -25,7 +25,10 @@ export const AutoSpeakToggle = ({
       onClick={onToggle}
       aria-label="Toggle auto-speak"
       aria-pressed={autoSpeak}
-      className={cn("size-8", autoSpeak && "text-primary")}
+      className={cn(
+        "size-8",
+        autoSpeak ? "text-primary" : "text-muted-foreground",
+      )}
     >
       {autoSpeak ? (
         <Volume2 className="size-4" />

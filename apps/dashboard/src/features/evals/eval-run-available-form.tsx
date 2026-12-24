@@ -209,7 +209,7 @@ export function AvailableEvalRunForm({
           e.stopPropagation();
         }}
       >
-        <CardHeader className="border-b border-border/60 bg-secondary/70 pt-6">
+        <CardHeader className="border-b border-border/60 bg-secondary/70 pt-6 max-sm:has-data-[slot=card-action]:grid-cols-1">
           <CardTitle className="flex items-center gap-2 text-lg">
             <FlaskConical className="size-4 text-primary" aria-hidden />
             Start suite
@@ -219,8 +219,8 @@ export function AvailableEvalRunForm({
             DATABASE_URL. targetEnv is a label only.
           </CardDescription>
           {capability.dbEndpointLabel && (
-            <CardAction>
-              <p className="max-w-xs truncate text-right font-mono text-[11px] text-muted-foreground">
+            <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start">
+              <p className="max-w-xs truncate font-mono text-[11px] text-muted-foreground sm:text-right">
                 DATABASE_URL → {capability.dbEndpointLabel}
               </p>
             </CardAction>

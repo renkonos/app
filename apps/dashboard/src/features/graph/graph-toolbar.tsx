@@ -10,7 +10,7 @@ export const GraphToolbar = ({
   nodeSearch,
   onNodeSearchChange,
 }: GraphToolbarProps) => (
-  <div className="flex shrink-0 items-center justify-between">
+  <div className="flex shrink-0 flex-col gap-3">
     <PageHeader
       title="Graph"
       description="Force-directed view of entities and relations in this workspace."
@@ -18,7 +18,7 @@ export const GraphToolbar = ({
     />
     <SearchField
       name="graph-node-search"
-      containerClassName="w-64 border-border/50 bg-background/50"
+      containerClassName="border-border/50 bg-background/50"
       placeholder="Filter by name…"
       aria-label="Filter graph nodes by name"
       value={nodeSearch}

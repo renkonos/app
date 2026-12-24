@@ -4,7 +4,11 @@ import { z } from "zod";
 import { cancelLiveRun } from "~/server/agent/live-runs";
 import { getDashboardServices } from "~/server/agent/services";
 import { authMiddleware } from "~/server/middleware/session";
-import type { ConversationDto, ConversationWithMessagesDto } from "./dto";
+import type {
+  ConversationDto,
+  ConversationSummaryDto,
+  ConversationWithMessagesDto,
+} from "./dto";
 import { unwrapOrThrow } from "./unwrap";
 
 const ListConversationsInputSchema = z.object({
@@ -32,7 +36,7 @@ export const listConversations = createServerFn({ method: "GET" })
   .validator((data: ListConversationsInput) =>
     ListConversationsInputSchema.parse(data),
   )
-  .handler(async ({ data }): Promise<ConversationDto[]> => {
+  .handler(async ({ data }): Promise<ConversationSummaryDto[]> => {
     const { conversationRepo } = await getDashboardServices();
     return unwrapOrThrow(
       conversationRepo.listForWorkspace(data.workspaceId, {
@@ -41,7 +45,10 @@ export const listConversations = createServerFn({ method: "GET" })
     );
   });
 
-/** Create a new (empty) conversation for a profile. */
+/**
+ * An empty conversation. A plain one is reused while it is still unused, so
+ * "New conversation" does not leave an empty chat behind on every click.
+ */
 export const createConversation = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: CreateConversationInput) =>
@@ -49,6 +56,11 @@ export const createConversation = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<ConversationDto> => {
     const { conversationRepo } = await getDashboardServices();
+    const isPlain = !data.title && !data.agentMode;
+    const unused = isPlain
+      ? await unwrapOrThrow(conversationRepo.takeUnused(data.workspaceId))
+      : null;
+    if (unused) return unused;
     return unwrapOrThrow(
       conversationRepo.create({
         workspaceId: data.workspaceId,

@@ -32,6 +32,67 @@ test("create + listForWorkspace returns conversations newest-first", async () =>
   }
 });
 
+test("takeUnused hands out only a plain conversation without messages", async () => {
+  const own = await createTestWorkspace("conversation-unused");
+  const other = await createTestWorkspace("conversation-unused-other");
+  const take = async () => {
+    const taken = await repo.takeUnused(own);
+    return isOk(taken) ? taken.value : taken.error;
+  };
+  await repo.create({ workspaceId: other });
+  await repo.create({ workspaceId: own, title: "named" });
+  await repo.create({ workspaceId: own, agentMode: "eval-reviewer" });
+  expect(await take()).toBeNull();
+
+  const blank = await repo.create({ workspaceId: own });
+  if (!isOk(blank)) throw blank.error;
+  await new Promise((r) => setTimeout(r, 5));
+  await repo.create({ workspaceId: own, title: "newer" });
+  expect(await take()).toMatchObject({ id: blank.value.id });
+  const list = await repo.listForWorkspace(own);
+  expect(isOk(list) && list.value[0]?.id).toBe(blank.value.id);
+
+  await repo.appendMessage({
+    conversationId: blank.value.id,
+    workspaceId: own,
+    role: "user",
+    content: "hello",
+    status: "completed",
+  });
+  expect(await take()).toBeNull();
+});
+
+test("listForWorkspace marks a chat whose newest message waits for approval", async () => {
+  const created = await repo.create({ workspaceId, title: "approval" });
+  expect(isOk(created)).toBe(true);
+  if (!isOk(created)) return;
+  const conversationId = created.value.id;
+  const isAwaiting = async () => {
+    const list = await repo.listForWorkspace(workspaceId);
+    return isOk(list)
+      ? list.value.find((c) => c.id === conversationId)?.awaitingApproval
+      : undefined;
+  };
+
+  expect(await isAwaiting()).toBe(false);
+  await repo.appendMessage({
+    conversationId,
+    workspaceId,
+    role: "assistant",
+    content: "",
+    status: "awaiting_approval",
+  });
+  expect(await isAwaiting()).toBe(true);
+  await repo.appendMessage({
+    conversationId,
+    workspaceId,
+    role: "user",
+    content: "never mind",
+    status: "completed",
+  });
+  expect(await isAwaiting()).toBe(false);
+});
+
 test("appendMessage assigns monotonic positions and bumps conversation updatedAt", async () => {
   const created = await repo.create({ workspaceId, title: "ordering" });
   expect(isOk(created)).toBe(true);

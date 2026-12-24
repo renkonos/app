@@ -113,12 +113,12 @@ export function StudioPopover({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon"
             aria-label="Generate an audio overview of this conversation"
-            className="shrink-0 max-sm:px-2"
+            title="Audio overview"
+            className="size-8 shrink-0 text-muted-foreground"
           >
-            <AudioLines data-icon="inline-start" aria-hidden />
-            <span className="max-sm:sr-only">Studio</span>
+            <AudioLines className="size-4" aria-hidden />
           </Button>
         }
       />
@@ -126,7 +126,7 @@ export function StudioPopover({
         side="top"
         align="start"
         sideOffset={8}
-        className="flex max-h-[70vh] w-[26rem] flex-col gap-4 overflow-y-auto"
+        className="flex max-h-[70vh] w-[26rem] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto"
       >
         <PopoverHeader>
           <PopoverTitle>Audio Overview</PopoverTitle>

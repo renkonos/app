@@ -23,7 +23,7 @@ export function MicButton({ onTranscript }: MicButtonProps) {
       <div className="relative inline-flex items-center justify-center">
         {recording && (
           <span
-            className="absolute inset-0 rounded-full bg-red-500/30 transition-transform duration-75 ease-out"
+            className="absolute inset-0 rounded-full bg-destructive/30 transition-transform duration-75 ease-out"
             style={{
               transform: `scale(${1 + audioLevel * 0.7})`,
               opacity: 0.3 + audioLevel * 0.7,
@@ -38,7 +38,10 @@ export function MicButton({ onTranscript }: MicButtonProps) {
           disabled={state === "transcribing"}
           aria-pressed={recording}
           aria-label="Dictate a message"
-          className={cn("relative z-10 size-8", recording && "text-red-500")}
+          className={cn(
+            "relative z-10 size-8",
+            recording ? "text-destructive" : "text-muted-foreground",
+          )}
         >
           {state === "transcribing" ? (
             <Spinner aria-hidden />

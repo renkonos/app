@@ -55,7 +55,7 @@ typography:
     lineHeight: 1.15
     letterSpacing: -0.02em
   body:
-    fontFamily: Geist, IBM Plex Sans, sans-serif
+    fontFamily: IBM Plex Sans, system-ui, sans-serif
     fontSize: 14px
     fontWeight: 400
     lineHeight: 1.5
@@ -235,10 +235,10 @@ RenkonOS pairs traditional editorial serif elegance with clean, highly readable 
 ├───────────────────┬────────────────────────────┬────────────────────────────┤
 │ Role              │ Font Family                │ Character / Application    │
 ├───────────────────┼────────────────────────────┼────────────────────────────┤
-│ **Display**       │ `Zen Old Mincho`, `Lora`   │ Editorial serif, quiet     │
+│ **Display**       │ `Zen Old Mincho`           │ Editorial serif, quiet     │
 │                   │                            │ authority, main titles     │
 ├───────────────────┼────────────────────────────┼────────────────────────────┤
-│ **UI / Body**     │ `Geist`, `IBM Plex Sans`   │ Clean sans-serif, high     │
+│ **UI / Body**     │ `IBM Plex Sans`            │ Clean sans-serif, high     │
 │                   │                            │ legibility for dashboard   │
 ├───────────────────┼────────────────────────────┼────────────────────────────┤
 │ **Chrome / Code** │ `JetBrains Mono`           │ Monospace micro-labels,    │
@@ -248,9 +248,9 @@ RenkonOS pairs traditional editorial serif elegance with clean, highly readable 
 
 ### Font Stack Specification
 
-* **Display (`--font-display`):** `"Zen Old Mincho", "Lora Variable", Georgia, serif`
-* **Sans (`--font-sans`):** `"Geist Variable", "IBM Plex Sans", -apple-system, sans-serif`
-* **Mono (`--font-mono`):** `"JetBrains Mono Variable", SFMono-Regular, monospace`
+* **Display (`--font-display`):** `"Zen Old Mincho", "Newsreader", Georgia, "Times New Roman", serif`
+* **Sans (`--font-sans`):** `"IBM Plex Sans", system-ui, sans-serif`
+* **Mono (`--font-mono`):** `"JetBrains Mono", ui-monospace, monospace`
 
 ### Hierarchy & Utility Rules
 
@@ -293,6 +293,20 @@ RenkonOS enforces a structured, asymmetrical spatial grid with generous breathin
 │ Settings + Collapse  │ StatusBar (h-7, bg-sidebar: Services | Build SHA)   │
 └──────────────────────┴──────────────────────────────────────────────────────┘
 ```
+
+### Chat
+
+Chat is the surface where people spend their time, so it gets the least chrome.
+
+* **Column:** the thread and the composer share one 46rem (736px) column.
+* **Answer:** 14px at 1.6, sans headings (`.typeset-chat`), with no box, avatar or speaker label. Only the user's own words get a soft fill, at most 80% wide.
+* **Work:** a tool call is one 28px line with a verb, its subject and its outcome. Finished work folds into one line; a failure stays named on that line. One line moves at a time.
+* **Row text:** work lines, the conversation list and the model picker use 13px, one step below the answer. Pages do not use this size.
+* **Approval:** the card shows each field before and after. A change never hides in folded work.
+* **Sources:** a numbered chip shows the cited passage on hover. A click opens the source at that passage, highlighted. The numbered titles stand under the answer.
+* **Composer:** one surface. What goes into the message is on the left, how it is answered is on the right, and send is the only filled control. Send becomes stop during a run, and Escape does the same.
+* **Conversation list:** one line per chat with its title and its age, in dated groups. A chat that waits for approval says so in place of its age.
+* **Labels in side panels** are sentence case in the sans face. `<MetaLabel>` stays for field captions on pages.
 
 ### Layout Grid & Rhythm
 

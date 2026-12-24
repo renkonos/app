@@ -172,7 +172,7 @@ function ShellScreen({
                 ref={setScrollContainer}
                 className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
               >
-                <div className="mx-auto w-full max-w-7xl p-6 lg:p-10">
+                <div className="mx-auto w-full max-w-7xl px-3 py-4 md:p-6 lg:p-10">
                   {children}
                 </div>
               </div>

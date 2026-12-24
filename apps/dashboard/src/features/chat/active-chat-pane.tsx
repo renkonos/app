@@ -1,5 +1,6 @@
 import type { ArtifactReference } from "@renkonos/core";
 import {
+  cn,
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,
@@ -12,9 +13,9 @@ import { AudioLines, Gauge } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
 import type { AgentModelInfoDto, LlmModelDto } from "~/server/services";
-import { ActiveModelBadge } from "./active-model-badge";
 import { ChatContextPanel } from "./chat-context-panel";
 import { chatErrorMessage } from "./chat-error-message";
+import { ChatStarters, ChatStartHeading } from "./chat-start";
 import { Composer } from "./composer/composer-client";
 import {
   ContextUsageDetails,
@@ -24,7 +25,7 @@ import {
 import type { StarterContext } from "./load-chat-data";
 import { MessageList, type MessageListProps } from "./message-list";
 import { conversationSources } from "./message-usage";
-import { NewConversationCallout } from "./new-conversation-callout";
+import { ModelPicker } from "./model-picker";
 import { StudioPanelBody, StudioPopover } from "./studio/studio-popover";
 import { useActiveChatPane } from "./use-active-chat-pane";
 import { useChatVoice } from "./voice/use-chat-voice";
@@ -66,44 +67,26 @@ function ChatErrorBanner({ error, isBusy, onRetry }: ChatErrorBannerProps) {
   );
 }
 
-type ConversationThreadProps = Pick<
-  MessageListProps,
-  "messages" | "status" | "onApproval" | "onCopy" | "onRegenerate" | "voice"
-> & {
-  starterContext: StarterContext;
-  onSuggestionSelect: (text: string) => void;
+type ChatPaneState = ReturnType<typeof useActiveChatPane>;
+
+type ConversationThreadProps = Pick<MessageListProps, "voice"> & {
+  pane: ChatPaneState;
 };
 
-/** Scrollable message thread (or the empty-state callout) plus scroll button. */
-const ConversationThread = ({
-  messages,
-  status,
-  starterContext,
-  onSuggestionSelect,
-  onApproval,
-  onCopy,
-  onRegenerate,
-  voice,
-}: ConversationThreadProps) => (
+/** Scrollable message thread plus scroll button. */
+const ConversationThread = ({ pane, voice }: ConversationThreadProps) => (
   <MessageScrollerProvider defaultScrollPosition="end">
     <MessageScroller className="min-h-0 flex-1">
       <MessageScrollerViewport>
-        <MessageScrollerContent className="mx-auto w-full max-w-4xl gap-6 px-4 py-6">
-          {messages.length === 0 ? (
-            <NewConversationCallout
-              onSuggestionSelect={onSuggestionSelect}
-              starterContext={starterContext}
-            />
-          ) : (
-            <MessageList
-              messages={messages}
-              onApproval={onApproval}
-              onCopy={onCopy}
-              onRegenerate={onRegenerate}
-              status={status}
-              voice={voice}
-            />
-          )}
+        <MessageScrollerContent className="mx-auto w-full max-w-192 px-4 py-6">
+          <MessageList
+            messages={pane.messages}
+            status={pane.status}
+            onApproval={pane.handleApproval}
+            onCopy={pane.handleCopy}
+            onRegenerate={pane.handleRegenerate}
+            voice={voice}
+          />
         </MessageScrollerContent>
       </MessageScrollerViewport>
       <MessageScrollerButton direction="end" />
@@ -114,40 +97,30 @@ const ConversationThread = ({
 type ComposerDockProps = {
   workspaceId: string;
   conversationId: string;
-  messages: UIMessage[];
+  pane: ChatPaneState;
   modelInfo: AgentModelInfoDto;
   completionModels: LlmModelDto[];
   starterContext: StarterContext;
   initialReferences: ArtifactReference[];
-  isBusy: boolean;
-  error: { message?: string } | null | undefined;
   voiceControls: ReactNode;
   dictationEnabled: boolean;
   onNewChat: () => void;
-  onSend: (text: string, references: ArtifactReference[]) => boolean;
-  onStop: () => void;
-  onRetry: () => void;
 };
 
 /** Floating multi-section composer under the thread. */
 function ComposerDock({
   workspaceId,
   conversationId,
-  messages,
+  pane,
   modelInfo,
   completionModels,
   starterContext,
   initialReferences,
-  isBusy,
-  error,
   voiceControls,
   dictationEnabled,
   onNewChat,
-  onSend,
-  onStop,
-  onRetry,
 }: ComposerDockProps) {
-  const followUp = messages.length > 0;
+  const { messages, isBusy, error } = pane;
   const [contextOpen, setContextOpen] = useState(false);
   const contextUsage = contextUsageSummary({
     messages,
@@ -156,17 +129,16 @@ function ComposerDock({
   });
 
   return (
-    <div className="bg-linear-to-t from-background via-background/95 to-transparent px-4 pt-2 pb-4">
-      <div className="mx-auto w-full max-w-3xl space-y-2">
-        <ChatErrorBanner error={error} isBusy={isBusy} onRetry={onRetry} />
+    <div className="px-4 pb-4">
+      <div className="mx-auto flex w-full max-w-184 flex-col gap-2">
+        <ChatErrorBanner error={error} isBusy={isBusy} onRetry={pane.retry} />
         <Composer
-          onSend={(draft) => onSend(draft.text, draft.references)}
-          onStop={onStop}
+          onSend={(draft) => pane.send(draft.text, draft.references)}
+          onStop={pane.stop}
           isBusy={isBusy}
           workspaceId={workspaceId}
           starterContext={starterContext}
           initialReferences={initialReferences}
-          threadSources={conversationSources(messages)}
           onNewChat={onNewChat}
           headerSlot={
             contextUsage && contextOpen ? (
@@ -176,34 +148,30 @@ function ComposerDock({
               />
             ) : null
           }
-          contextSlot={
-            contextUsage ? (
-              <ContextUsageGauge
-                summary={contextUsage}
-                open={contextOpen}
-                onToggle={() => setContextOpen((open) => !open)}
-              />
-            ) : null
+          modelSlot={
+            <ModelPicker
+              modelInfo={modelInfo}
+              completionModels={completionModels}
+            />
           }
-          leadingSlot={
+          trailingSlot={
             <>
-              <ActiveModelBadge
-                modelInfo={modelInfo}
-                completionModels={completionModels}
-              />
+              {contextUsage && (
+                <ContextUsageGauge
+                  summary={contextUsage}
+                  open={contextOpen}
+                  onToggle={() => setContextOpen((open) => !open)}
+                />
+              )}
               <StudioPopover
                 workspaceId={workspaceId}
                 conversationId={conversationId}
               />
+              {voiceControls}
             </>
           }
-          trailingSlot={voiceControls}
           enableDictation={dictationEnabled}
-          placeholder={
-            followUp
-              ? "Add a follow-up…"
-              : "Ask RenkonOS anything…  @ to reference, / for prompts"
-          }
+          {...(messages.length > 0 ? { placeholder: "Add a follow-up" } : {})}
         />
       </div>
     </div>
@@ -269,6 +237,25 @@ function useChatSecondaryViews({
   useShellView("chatStudio", studioView);
 }
 
+type SeededTurn = Pick<
+  ActiveChatPaneProps,
+  "initialMessages" | "initialPrompt" | "initialReferences"
+>;
+
+/** Sends the message that opened this conversation from the start screen. */
+function useSeededTurn(
+  { initialMessages, initialPrompt, initialReferences }: SeededTurn,
+  send: ChatPaneState["send"],
+) {
+  const seededRef = useRef(initialMessages.length > 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fire once per conversation, not on every `send` identity change
+  useEffect(() => {
+    if (!initialPrompt || seededRef.current) return;
+    seededRef.current = true;
+    send(initialPrompt, initialReferences);
+  }, [initialPrompt]);
+}
+
 export function ActiveChatPane({
   conversationId,
   workspaceId,
@@ -287,7 +274,6 @@ export function ActiveChatPane({
     workspaceId,
     initialMessages,
   });
-  const seededRef = useRef(initialMessages.length > 0);
   const { messageVoice, voiceControls } = useChatVoice({
     enabled: voiceEnabled,
     messages: pane.messages,
@@ -301,42 +287,46 @@ export function ActiveChatPane({
     modelInfo,
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fire once per conversation, not on every `send` identity change
-  useEffect(() => {
-    if (!initialPrompt || seededRef.current) return;
-    seededRef.current = true;
-    pane.send(initialPrompt);
-  }, [initialPrompt]);
+  useSeededTurn(
+    { initialMessages, initialPrompt, initialReferences },
+    pane.send,
+  );
 
+  const isUnstarted =
+    pane.messages.length === 0 && !pane.isBusy && !initialPrompt;
+
+  // The composer keeps its place among the children, so the draft and the
+  // focus survive the step from the start screen to the thread.
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <ConversationThread
-        messages={pane.messages}
-        status={pane.status}
-        starterContext={starterContext}
-        onSuggestionSelect={(text) => pane.send(text)}
-        onApproval={pane.handleApproval}
-        onCopy={pane.handleCopy}
-        onRegenerate={pane.handleRegenerate}
-        voice={messageVoice}
-      />
+    <div
+      className={cn(
+        "flex flex-1 flex-col overflow-hidden",
+        isUnstarted && "justify-center",
+      )}
+    >
+      {isUnstarted ? (
+        <ChatStartHeading />
+      ) : (
+        <ConversationThread pane={pane} voice={messageVoice} />
+      )}
       <ComposerDock
         workspaceId={workspaceId}
         conversationId={conversationId}
-        messages={pane.messages}
+        pane={pane}
         modelInfo={modelInfo}
         completionModels={completionModels}
         starterContext={starterContext}
-        initialReferences={initialReferences}
-        isBusy={pane.isBusy}
-        error={pane.error}
+        initialReferences={initialPrompt ? [] : initialReferences}
         voiceControls={voiceControls}
         dictationEnabled={isDictationSupported(dictationEnabled)}
         onNewChat={onNewChat}
-        onSend={pane.send}
-        onStop={pane.stop}
-        onRetry={pane.retry}
       />
+      {isUnstarted && (
+        <ChatStarters
+          starterContext={starterContext}
+          onSelect={(prompt) => pane.send(prompt)}
+        />
+      )}
     </div>
   );
 }

@@ -1,73 +1,64 @@
-import {
-  BrandWordmark,
-  Button,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@renkonos/ui";
-import { MessageSquarePlus } from "lucide-react";
+import type { ArtifactReference } from "@renkonos/core";
 import type { AgentModelInfoDto, LlmModelDto } from "~/server/services";
-import { ActiveModelBadge } from "./active-model-badge";
+import { ChatStarters, ChatStartHeading } from "./chat-start";
+import { Composer } from "./composer/composer-client";
 import type { StarterContext } from "./load-chat-data";
-import { buildSuggestions } from "./starter-suggestions";
-import { SuggestionGrid } from "./suggestion-grid";
+import { ModelPicker } from "./model-picker";
 
 type EmptyChatPaneProps = {
+  workspaceId: string;
   modelInfo: AgentModelInfoDto;
   completionModels: LlmModelDto[];
   starterContext: StarterContext;
+  initialReferences: ArtifactReference[];
   isCreating: boolean;
-  /** Opens a new conversation, optionally seeded with a first message. */
-  onNewChat: (seedPrompt?: string) => void;
+  /** Opens a new conversation, optionally with its first message. */
+  onNewChat: (
+    seedPrompt?: string,
+    references?: readonly ArtifactReference[],
+  ) => void;
 };
 
+/** A workspace with no conversations: the first message makes the first one. */
 export const EmptyChatPane = ({
+  workspaceId,
   modelInfo,
   completionModels,
   starterContext,
+  initialReferences,
   isCreating,
   onNewChat,
 }: EmptyChatPaneProps) => (
-  <div className="flex flex-1 flex-col">
-    <div className="flex flex-1 items-center justify-center p-8">
-      <Empty className="max-w-3xl">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <MessageSquarePlus />
-          </EmptyMedia>
-          <EmptyTitle>
-            Chat with <BrandWordmark />
-          </EmptyTitle>
-          <EmptyDescription>
-            Ask about anything in this workspace. The agent searches your
-            sources, reads the graph, and cites what it used.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent className="max-w-xl">
-          <Button
-            className="mt-2"
-            onClick={() => onNewChat()}
-            disabled={isCreating}
-          >
-            {isCreating ? "Opening…" : "New conversation"}
-          </Button>
-          <SuggestionGrid
-            suggestions={buildSuggestions(starterContext)}
-            onSelect={(prompt) => onNewChat(prompt)}
-          />
-        </EmptyContent>
-      </Empty>
-    </div>
-    <div className="border-t border-border/60 bg-background/80 px-4 py-3 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-4xl justify-end">
-        <ActiveModelBadge
-          modelInfo={modelInfo}
-          completionModels={completionModels}
+  <div className="flex flex-1 flex-col justify-center overflow-y-auto">
+    <ChatStartHeading />
+    <div className="px-4 pb-4">
+      <div className="mx-auto w-full max-w-184">
+        <Composer
+          workspaceId={workspaceId}
+          starterContext={starterContext}
+          initialReferences={initialReferences}
+          isBusy={false}
+          disabled={isCreating}
+          onStop={() => {}}
+          onNewChat={() => onNewChat()}
+          onSend={({ text, references }) => {
+            if (isCreating) return false;
+            onNewChat(text, references);
+            return true;
+          }}
+          modelSlot={
+            <ModelPicker
+              modelInfo={modelInfo}
+              completionModels={completionModels}
+            />
+          }
         />
       </div>
     </div>
+    <ChatStarters
+      starterContext={starterContext}
+      onSelect={(prompt) => onNewChat(prompt)}
+      disabled={isCreating}
+    />
   </div>
 );

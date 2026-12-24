@@ -2,7 +2,7 @@ import tw from "@styled-cva/react";
 import { useTheme } from "next-themes";
 import type React from "react";
 import { useEffect, useState } from "react";
-import { createHighlighterCore } from "shiki/core";
+import { createCssVariablesTheme, createHighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { cn } from "../lib/utils";
 import { useColorMode } from "../themes/theming/dashboard-theme-provider";
@@ -19,25 +19,24 @@ export type CodeBlockCodeProps = {
   className?: string;
 } & React.HTMLProps<HTMLDivElement>;
 
-const DASHBOARD_THEME_TO_SHIKI_THEME: Record<string, string> = {
-  renkon: "github-dark-default",
-  kuro: "github-dark-default",
-  moss: "github-dark-default",
-  bizen: "github-dark-default",
-  recall: "github-dark-default",
+/** Syntax colours come from the palette (`--shiki-*` in `theme.css`). */
+const PALETTE_THEME = "palette";
+
+/** Classic editor families keep the syntax theme that people know them by. */
+const CLASSIC_SHIKI_THEMES: Record<string, string> = {
   catppuccin: "catppuccin-mocha",
   dracula: "dracula",
-  bamboo: "github-dark-default",
-  solarized: "solarized-dark",
   "tokyo-night": "tokyo-night",
 };
 
 const highlighterPromise = createHighlighterCore({
   themes: [
-    import("shiki/dist/themes/github-dark-default.mjs"),
+    createCssVariablesTheme({
+      name: PALETTE_THEME,
+      variablePrefix: "--shiki-",
+    }),
     import("shiki/dist/themes/catppuccin-mocha.mjs"),
     import("shiki/dist/themes/dracula.mjs"),
-    import("shiki/dist/themes/nord.mjs"),
     import("shiki/dist/themes/solarized-dark.mjs"),
     import("shiki/dist/themes/solarized-light.mjs"),
     import("shiki/dist/themes/tokyo-night.mjs"),
@@ -64,13 +63,12 @@ const highlighterPromise = createHighlighterCore({
 const resolveShikiTheme = (
   family: string | undefined,
   colorMode: "dark" | "light",
-): string => {
-  if (!family) return "github-dark-default";
-  if (family === "solarized") {
-    return colorMode === "light" ? "solarized-light" : "solarized-dark";
-  }
-  return DASHBOARD_THEME_TO_SHIKI_THEME[family] ?? "github-dark-default";
-};
+): string =>
+  family === "solarized"
+    ? `solarized-${colorMode}`
+    : colorMode === "light"
+      ? PALETTE_THEME
+      : (CLASSIC_SHIKI_THEMES[family ?? ""] ?? PALETTE_THEME);
 
 function CodeBlockCode({
   code,

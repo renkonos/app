@@ -1,6 +1,6 @@
 import tw from "@styled-cva/react";
 import { marked } from "marked";
-import { memo, useId, useMemo } from "react";
+import { isValidElement, memo, useId, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -31,37 +31,30 @@ function extractLanguage(className?: string): string {
 
 const StyledCode = tw.code`rounded bg-muted px-1 py-0.5 font-mono text-[0.875em] font-normal`;
 
+type FencedCodeProps = { className?: string; children?: string };
+
+const FencedCode = ({ className, children: code = "" }: FencedCodeProps) => {
+  const language = extractLanguage(className);
+
+  if (language === "mermaid") return <MermaidDiagram code={code} />;
+  if (language === "chart") return <ChartFence source={code} />;
+  return (
+    <CodeBlock className={className}>
+      <CodeBlockCode code={code} language={language} />
+    </CodeBlock>
+  );
+};
+
+// Only a block has a `pre` around its `code`. Line numbers cannot tell the two
+// apart: inline code may wrap over two lines, and a block may have only one.
 const INITIAL_COMPONENTS: Partial<Components> = {
-  code: function CodeComponent({ className, children, ...props }) {
-    const isInline =
-      !props.node?.position?.start.line ||
-      props.node?.position?.start.line === props.node?.position?.end.line;
-
-    if (isInline) {
-      return (
-        <StyledCode className={className} {...props}>
-          {children}
-        </StyledCode>
-      );
-    }
-
-    const language = extractLanguage(className);
-
-    if (language === "mermaid") {
-      return <MermaidDiagram code={(children as string) ?? ""} />;
-    }
-    if (language === "chart") {
-      return <ChartFence source={(children as string) ?? ""} />;
-    }
-    return (
-      <CodeBlock className={className}>
-        <CodeBlockCode code={children as string} language={language} />
-      </CodeBlock>
-    );
-  },
-  pre: function PreComponent({ children }) {
-    return <>{children}</>;
-  },
+  code: ({ node: _node, ...props }) => <StyledCode {...props} />,
+  pre: ({ children }) =>
+    isValidElement<FencedCodeProps>(children) ? (
+      <FencedCode {...children.props} />
+    ) : (
+      <pre>{children}</pre>
+    ),
 };
 
 type MarkdownBlockProps = {

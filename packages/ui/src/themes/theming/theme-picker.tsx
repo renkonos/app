@@ -2,7 +2,6 @@
 
 import { Palette } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
   DropdownMenu,
@@ -141,35 +140,20 @@ export function ThemePicker({ className, triggerClassName }: ThemePickerProps) {
   const { theme, setTheme } = useTheme();
   const { colorMode, effectiveColorMode, setColorMode, supportsLight } =
     useColorMode();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   const activeTheme = resolveActiveTheme(theme);
-  const activeLabel = mounted
-    ? (DASHBOARD_THEME_OPTIONS.find((option) => option.id === activeTheme)
-        ?.label ?? "Theme")
-    : "Theme";
 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={
           <Button
-            variant="outline"
-            size="sm"
-            className={cn(
-              "min-h-9 cursor-pointer gap-2 border-border/50 hover:bg-accent",
-              triggerClassName,
-            )}
+            variant="ghost"
+            size="icon"
+            className={cn("text-muted-foreground", triggerClassName)}
             aria-label="Select theme"
+            title="Theme"
           >
-            <Palette className="size-3.5 shrink-0 opacity-70" aria-hidden />
-            <span className="max-w-32 truncate font-mono text-xs font-medium">
-              {activeLabel}
-            </span>
+            <Palette className="size-4" aria-hidden />
           </Button>
         }
       />

@@ -41,7 +41,11 @@ export function StatusBar({
           |
         </span>
         <span className="min-w-0 max-sm:hidden">
-          <CopyId text={workspaceId} tip="Copy workspace ID" />
+          <CopyId
+            text={workspaceId}
+            label={`workspace ${workspaceId.slice(0, 8)}`}
+            tip="Copy workspace ID"
+          />
         </span>
       </StatusEnd>
 

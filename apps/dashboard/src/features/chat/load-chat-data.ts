@@ -7,7 +7,7 @@ import {
 } from "~/server/response";
 import type {
   AgentModelInfoDto,
-  ConversationDto,
+  ConversationSummaryDto,
   ConversationWithMessagesDto,
   LlmModelDto,
 } from "~/server/services";
@@ -25,7 +25,7 @@ import {
 import type { ChatLoaderDeps } from "./types";
 
 type ChatLoaderFetchResult = {
-  conversations: ConversationDto[];
+  conversations: ConversationSummaryDto[];
   active: ConversationWithMessagesDto | null;
   modelInfo: AgentModelInfoDto;
   completionModels: LlmModelDto[];
@@ -121,7 +121,7 @@ export type StarterContext = {
 
 export type ChatLoaderData = {
   workspaceId: string;
-  conversations: ConversationDto[];
+  conversations: ConversationSummaryDto[];
   active: ConversationWithMessagesDto | null;
   modelInfo: AgentModelInfoDto;
   completionModels: LlmModelDto[];
@@ -138,20 +138,23 @@ export type ChatLoaderInput = {
   /** Resolved by the root route's `beforeLoad` and read from route context. */
   workspaceId: string;
   conversation: string | undefined;
-  /** Artifact id deep-linked via `?ref=` to pre-attach as a reference. */
+  /** Artifact ids deep-linked via `?ref=` to attach as references. */
   ref?: string | undefined;
 };
 
-/** Resolve a `?ref=` artifact id to a reference (title for the chip). */
+/** Resolve the `?ref=` artifact ids to references (titles for the chips). */
 async function resolveInitialReferences(
   workspaceId: string,
   ref: string | undefined,
 ): Promise<ArtifactReference[]> {
-  if (!ref) return [];
-  const artifact = await getArtifact({
-    data: { workspaceId, artifactId: ref },
-  });
-  return artifact ? [{ artifactId: artifact.id, title: artifact.title }] : [];
+  const artifacts = await Promise.all(
+    (ref?.split(",") ?? []).map((artifactId) =>
+      getArtifact({ data: { workspaceId, artifactId } }),
+    ),
+  );
+  return artifacts
+    .filter((artifact) => artifact !== null)
+    .map(({ id, title }) => ({ artifactId: id, title }));
 }
 
 /**

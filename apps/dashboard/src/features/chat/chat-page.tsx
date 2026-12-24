@@ -1,8 +1,8 @@
 import { Button, IconAction } from "@renkonos/ui";
 import type { UIMessage } from "@tanstack/ai";
 import { useNavigate } from "@tanstack/react-router";
-import { MessageSquare, PanelLeftIcon, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { History, MessageSquare, Plus } from "lucide-react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
 import { useAppState } from "~/providers/app-state";
 import { ActiveChatPane } from "./active-chat-pane";
@@ -25,21 +25,41 @@ export type ChatPageProps = {
 
 type MobileHistoryBarProps = {
   title: string;
+  isCreating: boolean;
   onOpenHistory: () => void;
+  onNewChat: () => void;
 };
 
-/** Compact top bar shown below md; opens the conversation drawer. */
-const MobileHistoryBar = ({ title, onOpenHistory }: MobileHistoryBarProps) => (
-  <div className="flex items-center gap-2 border-b border-border/60 bg-background/80 px-3 py-2 backdrop-blur md:hidden">
+/** Below md, what the side panel does: which chat this is, and the others. */
+const MobileHistoryBar = ({
+  title,
+  isCreating,
+  onOpenHistory,
+  onNewChat,
+}: MobileHistoryBarProps) => (
+  <div className="flex items-center gap-1 px-1.5 py-1 md:hidden">
     <Button
-      size="icon-sm"
+      size="icon"
       variant="ghost"
       onClick={onOpenHistory}
       aria-label="Open conversation history"
+      className="size-11 text-muted-foreground"
     >
-      <PanelLeftIcon />
+      <History />
     </Button>
-    <span className="truncate text-sm font-medium">{title}</span>
+    <span className="min-w-0 flex-1 truncate text-center text-sm font-medium">
+      {title}
+    </span>
+    <Button
+      size="icon"
+      variant="ghost"
+      onClick={onNewChat}
+      disabled={isCreating}
+      aria-label="New conversation"
+      className="size-11 text-muted-foreground"
+    >
+      <Plus />
+    </Button>
   </div>
 );
 
@@ -50,7 +70,7 @@ type ChatPaneProps = {
   loaderData: ChatLoaderData;
   initialPrompt: string | undefined;
   isCreating: boolean;
-  onNewChat: (seedPrompt?: string) => void;
+  onNewChat: ComponentProps<typeof EmptyChatPane>["onNewChat"];
 };
 
 /** The active conversation, or the empty state when none is selected. */
@@ -65,6 +85,8 @@ const ChatPane = ({
 }: ChatPaneProps) =>
   !activeId ? (
     <EmptyChatPane
+      workspaceId={workspaceId}
+      initialReferences={loaderData.initialReferences}
       modelInfo={loaderData.modelInfo}
       completionModels={loaderData.completionModels}
       starterContext={loaderData.starterContext}
@@ -164,7 +186,9 @@ export function ChatPage({ loaderData, search }: ChatPageProps) {
       <div className="flex h-full flex-col overflow-hidden">
         <MobileHistoryBar
           title={activeTitle}
+          isCreating={creating}
           onOpenHistory={() => setHistoryOpen(true)}
+          onNewChat={() => onCreate()}
         />
 
         <div className="flex min-h-0 flex-1 overflow-hidden">

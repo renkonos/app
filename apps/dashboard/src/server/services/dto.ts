@@ -14,6 +14,7 @@ import type {
   ArtifactStats,
   ArtifactTreeItem,
   ChunkTelemetryRow,
+  ConversationSummary,
   ConversationWithMessages,
   PhaseDurationSummary,
   RepoGroup,
@@ -77,6 +78,7 @@ export type { ArtifactStats, ArtifactTreeItem, GraphData, RepoGroup };
 export type RecentWebArtifact = DbRecentWebArtifact;
 
 export type ConversationDto = Conversation;
+export type ConversationSummaryDto = ConversationSummary;
 export type ConversationWithMessagesDto = ConversationWithMessages;
 export type MessageDto = Message;
 

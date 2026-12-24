@@ -59,15 +59,23 @@ export type ViewSpec = {
 
 const VIEW_HEAD = "2rem";
 
-const Eyebrow = tw.span`
-  truncate font-mono text-[11px] font-medium uppercase tracking-widest
-  text-muted-foreground
-`;
+const ViewLabel = tw.span`truncate text-xs font-medium text-muted-foreground`;
 
-const ViewHead = tw.div`
-  group/head relative flex h-8 shrink-0 items-center gap-1 border-b border-sidebar-border pr-1
-  data-dragging:opacity-50
-`;
+const ViewHead = tw.div(
+  [
+    "group/head relative flex shrink-0 items-center gap-1",
+    "data-dragging:opacity-50",
+  ],
+  {
+    variants: {
+      $lone: {
+        true: "h-12 pr-2 pl-2",
+        false: "h-8 border-b border-sidebar-border pr-1",
+      },
+    },
+    defaultVariants: { $lone: false },
+  },
+);
 
 const REVEAL =
   "opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100";
@@ -111,7 +119,7 @@ export type ViewGhostProps = { readonly title: string };
 export const ViewGhost = ({ title }: ViewGhostProps) => (
   <GhostHead>
     <GripVertical aria-hidden className="size-4 text-muted-foreground" />
-    <Eyebrow>{title}</Eyebrow>
+    <ViewLabel>{title}</ViewLabel>
   </GhostHead>
 );
 
@@ -146,6 +154,8 @@ type ViewPaneProps<Id extends string> = {
   readonly dragging: boolean;
   readonly mark: "before" | "after" | null;
   readonly onMove: (id: Id, side: ViewSide) => void;
+  /** The side's own controls, when this head stands in for the side's head. */
+  readonly sideControls?: ReactNode;
 };
 
 type FoldProps<Id extends string> = Pick<
@@ -179,7 +189,7 @@ function useFold<Id extends string>(
 }
 
 function useTouched() {
-  const head = useRef<HTMLDivElement | null>(null);
+  const head = useRef<HTMLElement | null>(null);
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
@@ -212,13 +222,13 @@ const ViewPaneHeading = ({
   alone ? (
     <ViewTitle>
       {spec.icon}
-      <Eyebrow>{spec.title}</Eyebrow>
+      <ViewLabel>{spec.title}</ViewLabel>
     </ViewTitle>
   ) : (
     <ViewToggle variant="ghost" aria-expanded={!collapsed} onClick={onToggle}>
       <Chevron aria-hidden $open={!collapsed} />
       {spec.icon}
-      <Eyebrow>{spec.title}</Eyebrow>
+      <ViewLabel>{spec.title}</ViewLabel>
     </ViewToggle>
   );
 
@@ -233,6 +243,7 @@ function ViewPane<Id extends string>({
   dragging,
   mark,
   onMove,
+  sideControls,
 }: ViewPaneProps<Id>) {
   const ref = usePanelRef();
   const drag = useDraggable({ id });
@@ -262,6 +273,7 @@ function ViewPane<Id extends string>({
         data-dragging={dragging || undefined}
         data-touched={touched || undefined}
         onPointerDown={touch}
+        $lone={!!sideControls}
       >
         <ViewPaneHeading
           alone={alone}
@@ -271,8 +283,8 @@ function ViewPane<Id extends string>({
             collapsed ? ref.current?.expand() : ref.current?.collapse()
           }
         />
-        <ViewActions $float>
-          {spec.actions}
+        <ViewActions $float={!sideControls}>
+          {!sideControls && spec.actions}
           {to && (
             <IconAction
               label={`Move ${title} to the ${sideName(to)}`}
@@ -296,6 +308,8 @@ function ViewPane<Id extends string>({
             <GripVertical className="size-3.5" />
           </IconAction>
         </ViewActions>
+        {sideControls && spec.actions}
+        {sideControls}
       </ViewHead>
       <div hidden={collapsed} className="min-h-0 flex-1 overflow-y-auto">
         {spec.body}
@@ -325,7 +339,7 @@ export const ViewStack = ({ views }: ViewStackProps) => (
             <ViewHead>
               <ViewTitle>
                 {spec.icon}
-                <Eyebrow>{spec.title}</Eyebrow>
+                <ViewLabel>{spec.title}</ViewLabel>
               </ViewTitle>
               <ViewActions>{spec.actions}</ViewActions>
             </ViewHead>
@@ -369,50 +383,56 @@ const SpineView = tw.button`
   hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring
   [&_svg]:size-3.5
 `;
-const SpineLabel = tw(Eyebrow)`text-current [writing-mode:vertical-rl]`;
+const SpineLabel = tw(ViewLabel)`text-current [writing-mode:vertical-rl]`;
 
 type SideHeadProps = Pick<
   SideBarProps<string>,
   "side" | "title" | "head" | "headEnd" | "onClose" | "pinned" | "setPinned"
 >;
 
-function SideHead({
+type SideControlsProps = Omit<SideHeadProps, "head" | "headEnd">;
+
+const SideControls = ({
   side,
   title,
-  head,
-  headEnd,
   onClose,
   pinned,
   setPinned,
-}: SideHeadProps) {
+}: SideControlsProps) => (
+  <HeadControls>
+    {setPinned && (
+      <IconAction
+        label={pinned ? `Unpin ${title}` : `Pin ${title}`}
+        tip={
+          pinned
+            ? "Docked: shares the screen. Unpin to float it over the screen"
+            : "Floating: a sheet over the screen. Pin to dock it"
+        }
+        aria-pressed={pinned}
+        onClick={() => setPinned(!pinned)}
+      >
+        <PinIcon $pinned={pinned} />
+      </IconAction>
+    )}
+    <IconAction label={`Collapse ${title}`} onClick={onClose}>
+      {side === "primary" ? (
+        <ChevronsLeft className="size-3.5" />
+      ) : (
+        <ChevronsRight className="size-3.5" />
+      )}
+    </IconAction>
+  </HeadControls>
+);
+
+function SideHead({ head, headEnd, ...controls }: SideHeadProps) {
   if (head === false) return null;
   return (
     <SidebarHeader className="h-12 shrink-0 flex-row items-center gap-2 border-b border-sidebar-border pr-2 pl-4">
-      {head ?? <Eyebrow className="min-w-0 truncate">{title}</Eyebrow>}
+      {head ?? (
+        <ViewLabel className="min-w-0 truncate">{controls.title}</ViewLabel>
+      )}
       {headEnd && <HeadExtra>{headEnd}</HeadExtra>}
-      <HeadControls>
-        {setPinned && (
-          <IconAction
-            label={pinned ? `Unpin ${title}` : `Pin ${title}`}
-            tip={
-              pinned
-                ? "Docked: shares the screen. Unpin to float it over the screen"
-                : "Floating: a sheet over the screen. Pin to dock it"
-            }
-            aria-pressed={pinned}
-            onClick={() => setPinned(!pinned)}
-          >
-            <PinIcon $pinned={pinned} />
-          </IconAction>
-        )}
-        <IconAction label={`Collapse ${title}`} onClick={onClose}>
-          {side === "primary" ? (
-            <ChevronsLeft className="size-3.5" />
-          ) : (
-            <ChevronsRight className="size-3.5" />
-          )}
-        </IconAction>
-      </HeadControls>
+      <SideControls {...controls} />
     </SidebarHeader>
   );
 }
@@ -443,18 +463,13 @@ function SideBar<Id extends string>({
     storage: safeStorage("local"),
   });
   const sized = views.length > 1 && views.every((id) => specs[id]?.defaultSize);
+  const controls = { side, title, onClose, pinned, setPinned };
+  // One view needs one head: its own, with the side's controls in it.
+  const isLone = views.length === 1 && head === undefined && !headEnd;
 
   return (
     <SideRoot collapsible="none" role="complementary" aria-label={title}>
-      <SideHead
-        side={side}
-        title={title}
-        head={head}
-        headEnd={headEnd}
-        onClose={onClose}
-        pinned={pinned}
-        setPinned={setPinned}
-      />
+      {!isLone && <SideHead {...controls} head={head} headEnd={headEnd} />}
       {views.length ? (
         <ResizablePanelGroup
           key={`${views.join()}#${resets}`}
@@ -481,6 +496,9 @@ function SideBar<Id extends string>({
                     dragging={active === id}
                     mark={markOf(hover, id)}
                     onMove={onMove}
+                    sideControls={
+                      isLone ? <SideControls {...controls} /> : undefined
+                    }
                   />
                 </Fragment>
               )
