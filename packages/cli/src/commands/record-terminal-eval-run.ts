@@ -28,6 +28,8 @@ export type RecordTerminalEvalRunInput = {
   workspaceTag?: string | null;
   id?: string;
   targetEnv?: EvalTargetEnv;
+  /** The caller already accepted a targetEnv/DATABASE_URL mismatch. */
+  forceTargetEnv?: boolean;
 };
 
 /**
@@ -42,6 +44,7 @@ export async function recordTerminalEvalRun(
   if (
     dbEndpoint &&
     targetEnvMismatched(targetEnv, dbEndpoint) &&
+    !input.forceTargetEnv &&
     process.env.EVAL_FORCE_TARGET_ENV !== "1"
   ) {
     console.error(

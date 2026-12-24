@@ -156,6 +156,15 @@ describe("describeHotpotRunMismatches", () => {
     );
   });
 
+  test("flags reranker drift only when both runs recorded the model", () => {
+    const base = basePayload({ rerankerModel: "bge-reranker-base" });
+    const next = basePayload({ rerankerModel: "bge-reranker-v2-m3" });
+    expect(describeHotpotRunMismatches(base, next)).toEqual([
+      "rerankerModel: bge-reranker-base → bge-reranker-v2-m3",
+    ]);
+    expect(describeHotpotRunMismatches(basePayload(), next)).toEqual([]);
+  });
+
   test("flags embedding and completion model drift", () => {
     const mismatches = describeHotpotRunMismatches(
       basePayload(),

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0](https://github.com/renkonos/renkonos/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* **eval:** compare two runs question by question ([#505](https://github.com/renkonos/renkonos/issues/505)) ([5af1bda](https://github.com/renkonos/renkonos/commit/5af1bda6ffd5aa986e8a976d73d832b1ad51ecc7))
+
+
+### Bug Fixes
+
+* **eval:** reject answer runs when the reranker failed ([#502](https://github.com/renkonos/renkonos/issues/502)) ([128b6f3](https://github.com/renkonos/renkonos/commit/128b6f3daab3b29355c81cf1434df531e491d1fe))
+
+
+### Performance
+
+* **eval:** answer every question before judging ([#504](https://github.com/renkonos/renkonos/issues/504)) ([a844988](https://github.com/renkonos/renkonos/commit/a844988a79b8781f361b02e556bd70fee26c02b1))
+
 ## [0.6.0](https://github.com/renkonos/renkonos/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 
