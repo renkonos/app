@@ -1,7 +1,7 @@
-import { cn, IconAction, Input } from "@renkonos/ui";
+import { cn, DocumentIcon, IconAction, Input, SourcesIcon } from "@renkonos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Database, FileText, GitBranch, Plus } from "lucide-react";
+import { GitBranch, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
 import { fetchServerValue } from "~/server/response";
@@ -117,7 +117,7 @@ function SourcesExplorerBody({
                       : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                   )}
                 >
-                  <FileText className="size-3.5 shrink-0" aria-hidden />
+                  <DocumentIcon className="size-3.5 shrink-0" aria-hidden />
                   <span className="truncate">{item.path || item.title}</span>
                 </Link>
               </li>
@@ -191,7 +191,7 @@ function useSourcesListView(
   const view = useMemo(
     () => ({
       title: "Sources",
-      icon: <Database className="size-3.5 shrink-0" aria-hidden />,
+      icon: <SourcesIcon className="size-3.5 shrink-0" aria-hidden />,
       actions: (
         <IconAction
           label="Add source"

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Database } from "lucide-react";
+import { Clock, HardDrive } from "lucide-react";
 import { extractionQueryKeys } from "~/hooks/use-artifact-extraction";
 import { formatDuration } from "~/lib/format-duration";
 import { formatStorageImpactLabel } from "~/lib/ingestion-timing";
@@ -40,7 +40,7 @@ export function ArtifactDetailMeta({
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {storageLabel ? (
         <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-          <Database className="size-3.5" aria-hidden />
+          <HardDrive className="size-3.5" aria-hidden />
           {storageLabel}
         </span>
       ) : null}

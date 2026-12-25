@@ -12,11 +12,12 @@ import {
   CardTitle,
   Input,
   Label,
+  PodcastIcon,
   RenkonSpinner,
   Textarea,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { AlertCircle, AudioLines, Mic } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { EnumToggleGroup } from "~/components/enum-toggle-group";
 import { EpisodeCard } from "~/components/episode-card";
@@ -125,7 +126,7 @@ function TopicGeneratorCard({
       <form onSubmit={handleSubmit}>
         <CardHeader className="border-border/60 border-b bg-secondary/70 pt-6">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <Mic className="size-4 text-primary" aria-hidden />
+            <PodcastIcon className="size-4 text-primary" aria-hidden />
             Generate from a topic
           </CardTitle>
           <CardDescription>
@@ -176,7 +177,7 @@ function TopicGeneratorCard({
             {pending || disabled ? (
               <RenkonSpinner data-icon="inline-start" />
             ) : (
-              <AudioLines data-icon="inline-start" aria-hidden />
+              <PodcastIcon data-icon="inline-start" aria-hidden />
             )}
             {disabled ? (
               <span className="shimmer">Generating…</span>

@@ -5,6 +5,7 @@ export * from "./components/chart-spec";
 export * from "./components/code-block";
 export * from "./components/empty";
 export * from "./components/icon-action";
+export * from "./components/icons/renkon-icons";
 export * from "./components/icons/renkon-logo";
 export * from "./components/markdown";
 export * from "./components/on-demand";

@@ -8,9 +8,10 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  EntitiesIcon,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { Layers, Plus, SearchX } from "lucide-react";
+import { Plus, SearchX } from "lucide-react";
 import { useAppState } from "~/providers/app-state";
 
 type EntitiesTableEmptyProps = {
@@ -53,7 +54,7 @@ export const EntitiesTableEmpty = ({
         <>
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Layers aria-hidden />
+              <EntitiesIcon aria-hidden />
             </EmptyMedia>
             <EmptyTitle>No entities yet</EmptyTitle>
             <EmptyDescription>

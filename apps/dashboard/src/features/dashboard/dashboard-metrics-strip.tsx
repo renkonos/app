@@ -3,16 +3,14 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  ChunkIcon,
+  EmbeddingIcon,
+  EntitiesIcon,
   MetaLabel,
+  RelationIcon,
+  SourcesIcon,
 } from "@renkonos/ui";
-import {
-  Database,
-  HardDrive,
-  Layers,
-  Network,
-  Sparkles,
-  TrendingUp,
-} from "lucide-react";
+import { HardDrive } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatBytes } from "~/lib/format-bytes";
 import type { DashboardIndexData } from "./load-dashboard-index";
@@ -36,32 +34,40 @@ export function DashboardMetricsList({ stats }: DashboardMetricsStripProps) {
       label: "Artifacts",
       value: stats.artifacts.toString(),
       hint: "Indexed sources",
-      icon: <Database className="size-3.5 text-muted-foreground" aria-hidden />,
+      icon: (
+        <SourcesIcon className="size-3.5 text-muted-foreground" aria-hidden />
+      ),
     },
     {
       label: "Chunks",
       value: stats.chunks.toString(),
       hint: "Text segments",
-      icon: <Layers className="size-3.5 text-muted-foreground" aria-hidden />,
+      icon: (
+        <ChunkIcon className="size-3.5 text-muted-foreground" aria-hidden />
+      ),
     },
     {
       label: "Embeddings",
       value: stats.embeddings.toString(),
       hint: "Vector rows",
-      icon: <Sparkles className="size-3.5 text-muted-foreground" aria-hidden />,
+      icon: (
+        <EmbeddingIcon className="size-3.5 text-muted-foreground" aria-hidden />
+      ),
     },
     {
       label: "Entities",
       value: stats.entities.toString(),
       hint: "Graph nodes",
-      icon: <Network className="size-3.5 text-muted-foreground" aria-hidden />,
+      icon: (
+        <EntitiesIcon className="size-3.5 text-muted-foreground" aria-hidden />
+      ),
     },
     {
       label: "Relations",
       value: stats.relations.toString(),
       hint: "Graph edges",
       icon: (
-        <TrendingUp className="size-3.5 text-muted-foreground" aria-hidden />
+        <RelationIcon className="size-3.5 text-muted-foreground" aria-hidden />
       ),
     },
     {

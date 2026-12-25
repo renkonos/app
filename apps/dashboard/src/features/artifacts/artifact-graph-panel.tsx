@@ -4,8 +4,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  GraphIcon,
 } from "@renkonos/ui";
-import { Network } from "lucide-react";
 import { ArtifactGraphPanelBody } from "./artifact-graph-panel-body";
 import { useArtifactGraphPanel } from "./use-artifact-graph-panel";
 
@@ -24,7 +24,7 @@ export function ArtifactGraphPanel({
     <Card className="@container/graph transition-colors duration-200">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Network className="size-5" aria-hidden />
+          <GraphIcon className="size-5" aria-hidden />
           Knowledge graph
         </CardTitle>
         <CardDescription>

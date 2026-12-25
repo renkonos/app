@@ -1,4 +1,5 @@
-import { Activity, Database, Share2 } from "lucide-react";
+import { GraphIcon, SourcesIcon } from "@renkonos/ui";
+import { Activity } from "lucide-react";
 import { useMemo } from "react";
 import { PageHeader } from "~/layout/page-header";
 import { useShellView } from "~/layout/shell/workbench-views";
@@ -39,7 +40,7 @@ export function DashboardPage({ data }: DashboardPageProps) {
   const indexView = useMemo(
     () => ({
       title: "Index summary",
-      icon: <Database className="size-3.5 shrink-0" aria-hidden />,
+      icon: <SourcesIcon className="size-3.5 shrink-0" aria-hidden />,
       body: <DashboardMetricsList stats={stats} />,
     }),
     [stats],
@@ -48,7 +49,7 @@ export function DashboardPage({ data }: DashboardPageProps) {
   const graphView = useMemo(
     () => ({
       title: "Graph",
-      icon: <Share2 className="size-3.5 shrink-0" aria-hidden />,
+      icon: <GraphIcon className="size-3.5 shrink-0" aria-hidden />,
       body: (
         <DashboardGraphSummary
           entityCount={stats.entities}

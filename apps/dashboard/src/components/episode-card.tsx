@@ -17,11 +17,12 @@ import {
   CardHeader,
   CardTitle,
   cn,
+  DocumentIcon,
   Progress,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
-import { AlertCircle, Download, FileText } from "lucide-react";
+import { AlertCircle, Download } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   type EpisodeCardContext,
@@ -118,7 +119,7 @@ const Transcript = ({ episode }: TranscriptProps) => {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        <FileText data-icon="inline-start" aria-hidden />
+        <DocumentIcon data-icon="inline-start" aria-hidden />
         {open ? "Hide transcript" : "Show transcript"}
       </Button>
       {open && (

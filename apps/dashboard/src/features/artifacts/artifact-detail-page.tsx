@@ -17,6 +17,8 @@ import {
   CodeBlock,
   CodeBlockCode,
   cn,
+  DocumentIcon,
+  GraphIcon,
   IdChip,
   Markdown,
   MetaLabel,
@@ -32,11 +34,9 @@ import {
 } from "@tanstack/react-router";
 import {
   Download,
-  FileText,
   Info,
   MessageSquarePlus,
   Pencil,
-  Share2,
   Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
@@ -537,7 +537,7 @@ function useArtifactDetailViews(
   const graphView = useMemo(
     () => ({
       title: "Graph",
-      icon: <Share2 className="size-3.5 shrink-0" aria-hidden />,
+      icon: <GraphIcon className="size-3.5 shrink-0" aria-hidden />,
       body: (
         <div className="p-2">
           <ArtifactGraphPanel
@@ -721,7 +721,7 @@ function ContentCard({
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
         <div>
           <CardTitle className="flex items-center gap-2">
-            <FileText className="size-5" aria-hidden />
+            <DocumentIcon className="size-5" aria-hidden />
             Content
           </CardTitle>
           <CardDescription>

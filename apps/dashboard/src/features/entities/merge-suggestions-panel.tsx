@@ -10,11 +10,12 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  MergeIcon,
   MetaLabel,
   RenkonSpinner,
 } from "@renkonos/ui";
 import tw from "@styled-cva/react";
-import { Check, GitMerge, RefreshCw } from "lucide-react";
+import { Check, RefreshCw } from "lucide-react";
 import type * as React from "react";
 import { MergeSuggestionsList } from "./merge-suggestions-list";
 import { useMergeSuggestionsPanel } from "./use-merge-suggestions-panel";
@@ -67,7 +68,7 @@ export function MergeSuggestionsPanel({
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
         <hgroup className="flex items-center gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
-            <GitMerge className="size-3.5 text-primary" aria-hidden />
+            <MergeIcon className="size-3.5 text-primary" aria-hidden />
             Suggested merges
           </CardTitle>
           {count > 0 && (

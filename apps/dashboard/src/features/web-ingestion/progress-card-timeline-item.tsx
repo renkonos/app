@@ -1,20 +1,19 @@
-import { cn } from "@renkonos/ui";
 import {
-  Check,
-  FileText,
-  Globe,
-  Layers,
-  Network,
-  Sparkles,
-} from "lucide-react";
+  ChunkIcon,
+  cn,
+  DocumentIcon,
+  EmbeddingIcon,
+  GraphIcon,
+} from "@renkonos/ui";
+import { Check, Globe } from "lucide-react";
 import type { Stage } from "./stages";
 
 const STAGE_ICONS = {
   fetch: Globe,
-  distill: FileText,
-  chunk: Layers,
-  embed: Sparkles,
-  graph: Network,
+  distill: DocumentIcon,
+  chunk: ChunkIcon,
+  embed: EmbeddingIcon,
+  graph: GraphIcon,
 } as const;
 
 type StageIconProps = {
@@ -23,7 +22,11 @@ type StageIconProps = {
 
 function StageIcon({ stageId }: StageIconProps) {
   const Icon = STAGE_ICONS[stageId as keyof typeof STAGE_ICONS];
-  return Icon ? <Icon className="size-4" /> : <Sparkles className="size-4" />;
+  return Icon ? (
+    <Icon className="size-4" />
+  ) : (
+    <EmbeddingIcon className="size-4" />
+  );
 }
 
 type ProgressCardTimelineItemProps = {

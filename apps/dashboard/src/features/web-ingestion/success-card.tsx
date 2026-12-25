@@ -11,16 +11,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DocumentIcon,
+  GraphIcon,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import {
-  CheckCircle2,
-  Clock,
-  Database,
-  FileText,
-  Network,
-  Sparkles,
-} from "lucide-react";
+import { CheckCircle2, Clock, HardDrive, Sparkles } from "lucide-react";
 import { formatBytes } from "~/lib/format-bytes";
 import { formatDuration } from "~/lib/format-duration";
 import { formatStorageImpactLabel } from "~/lib/ingestion-timing";
@@ -51,7 +46,7 @@ export const SuccessCard = ({ result, onReset }: SuccessCardProps) => {
           </span>
           {storageLabel ? (
             <span className="inline-flex items-center gap-2">
-              <Database className="size-3" aria-hidden />
+              <HardDrive className="size-3" aria-hidden />
               {storageLabel}
             </span>
           ) : null}
@@ -108,7 +103,7 @@ export const SuccessCard = ({ result, onReset }: SuccessCardProps) => {
             variant={result.extractedGraph ? "default" : "outline"}
             className="font-mono text-[11px] uppercase tracking-widest shrink-0"
           >
-            <Network className="size-3 mr-1" aria-hidden />
+            <GraphIcon className="size-3 mr-1" aria-hidden />
             Graph: {result.extractedGraph ? "ON" : "OFF"}
           </Badge>
         </div>
@@ -150,7 +145,7 @@ export const SuccessCard = ({ result, onReset }: SuccessCardProps) => {
             search={{ q: "", page: 1, limit: 25 }}
             className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-xs hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <FileText className="size-3.5" />
+            <DocumentIcon className="size-3.5" />
             View artifact
           </Link>
           <Button size="sm" variant="outline" onClick={onReset}>

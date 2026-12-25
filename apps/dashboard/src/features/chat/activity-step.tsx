@@ -1,7 +1,14 @@
 import { match } from "@onrails/pattern";
-import { Button, cn, Markdown, MetaLabel, Spinner } from "@renkonos/ui";
+import {
+  Button,
+  cn,
+  Markdown,
+  MetaLabel,
+  Spinner,
+  ThoughtIcon,
+} from "@renkonos/ui";
 import type { ThinkingPart, ToolCallPart, UIMessage } from "@tanstack/ai";
-import { AlertCircle, Brain, ChevronRight, CircleSlash } from "lucide-react";
+import { AlertCircle, ChevronRight, CircleSlash } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useAppState } from "~/providers/app-state";
 import { type ToolCallView, toolCallView } from "./tool-call-view";
@@ -85,7 +92,7 @@ type ThinkingStepProps = { part: ThinkingPart; isLive: boolean };
 
 export const ThinkingStep = ({ part, isLive }: ThinkingStepProps) => (
   <StepRow
-    icon={isLive ? <Spinner aria-hidden /> : <Brain aria-hidden />}
+    icon={isLive ? <Spinner aria-hidden /> : <ThoughtIcon aria-hidden />}
     label={isLive ? "Thinking" : "Thought it through"}
     running={isLive}
   >

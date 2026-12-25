@@ -50,7 +50,7 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 
 - **Scrollbars:** Custom, theme-aware (see `@renkonos/ui/theme.css`). Thin (`6px`), using `--border` for the thumb (`--muted-foreground` on hover).
 - **Shell chrome datum:** `SidebarHeader` and `AppHeader` share an `h-12` (`3rem`) horizontal hairline across the sidebar seam, and `AppHeader`, `AppActivityBar`, and the bottom `StatusBar` (`h-7`) share `--sidebar` ground around the `--background` workspace canvas.
-- **Sidebar & position language:** Expanded rail uses `px-4` and collapsed icon rail is `3rem` (`size-12`), so 16px icons never shift horizontally across collapse/expand. Active nav items carry a flush 3px `--maple-seal` leading edge (`ActivityItem`) and `aria-current="page"`. `NAV_ITEMS` in `~/layout/shell/nav-items.ts` is the single source of truth shared by `AppActivityBar`, `CommandMenu`, and `AppHeader` breadcrumbs.
+- **Sidebar & position language:** Expanded rail uses `px-4` and collapsed icon rail is `3rem` (`size-12`), so 20px icons never shift horizontally across collapse/expand. Active nav items carry a flush 3px `--maple-seal` leading edge (`ActivityItem`) and `aria-current="page"`. `NAV_ITEMS` in `~/layout/shell/nav-items.ts` is the single source of truth shared by `AppActivityBar`, `CommandMenu`, and `AppHeader` breadcrumbs.
 - **Workspace & status ownership:** `WorkspaceSwitcher` lives once in `AppHeader` (right cell); route orientation lives in the `AppHeader` breadcrumb trail; runtime service health and build SHA live in the bottom `StatusBar`.
 - **Home page:** Two-column instrument panel — activity feed as the primary column, a narrower rail (index summary → graph → services) beside it, collapsing to a single column in the same order below `xl` (1280px). Index summary and services render as ledger row-lists, not stat tiles.
 
@@ -101,8 +101,8 @@ The dashboard uses a **memory console** direction: calm, archival, instrument-pa
 
 ### 2.6 Icons
 
-- **Library:** Lucide React. Import from `lucide-react`; use a consistent size (e.g. `size={18}` in nav, `size-4`/`size-5` in cards) and `aria-hidden` for decorative icons.
-- **Nav:** Distinct icons per area (e.g. `Boxes` for entities, `Share2` for graph) — avoid duplicate icons for different routes.
+- **Library:** product nouns come from `@renkonos/ui` (`renkon-icons.ts`), plain actions from `lucide-react`; see `DESIGN.md` §6 D. Use a consistent size (e.g. `size={18}` in nav, `size-4`/`size-5` in cards) and `aria-hidden` for decorative icons.
+- **Nav:** Distinct icons per area (e.g. `EntitiesIcon`, `GraphIcon`) — avoid duplicate icons for different routes.
 
 ---
 

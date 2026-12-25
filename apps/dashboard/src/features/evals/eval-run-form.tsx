@@ -7,8 +7,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EvalsIcon,
 } from "@renkonos/ui";
-import { AlertCircle, FlaskConical } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import type { EvalCapability, LlmModelDto } from "~/server/services";
 import { AvailableEvalRunForm } from "./eval-run-available-form";
 
@@ -27,7 +28,7 @@ export const EvalRunForm = ({
     <Card className="surface-panel overflow-hidden border-border/50">
       <CardHeader className="border-b border-border/60 bg-secondary/70 pt-6">
         <CardTitle className="flex items-center gap-2 text-lg">
-          <FlaskConical className="size-4 text-primary" aria-hidden />
+          <EvalsIcon className="size-4 text-primary" aria-hidden />
           Start suite
         </CardTitle>
         <CardDescription>

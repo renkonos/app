@@ -14,11 +14,13 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  EntitiesIcon,
   IdChip,
   MetaLabel,
+  RelationIcon,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, Box, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useViewer } from "~/hooks/use-viewer";
 import { absoluteLong, relativeDay, relativeShort } from "~/lib/dates";
 import type { Viewer } from "~/lib/viewer";
@@ -188,7 +190,7 @@ function EntityActivityRow({ at, entity }: EntityActivityRowProps) {
         className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-sm border border-border/60 bg-secondary text-primary"
         aria-hidden
       >
-        <Box className="size-4" />
+        <EntitiesIcon className="size-4" />
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -248,7 +250,7 @@ function RelationActivityRow({ at, relation }: RelationActivityRowProps) {
         )}
         aria-hidden
       >
-        <ArrowRightLeft className="size-4" />
+        <RelationIcon className="size-4" />
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

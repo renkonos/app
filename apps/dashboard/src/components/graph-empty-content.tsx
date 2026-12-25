@@ -4,8 +4,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  GraphIcon,
 } from "@renkonos/ui";
-import { Share2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 type GraphEmptyContentProps = {
@@ -22,7 +22,7 @@ export const GraphEmptyContent = ({
   <>
     <EmptyHeader>
       <EmptyMedia variant="icon">
-        <Share2 aria-hidden />
+        <GraphIcon aria-hidden />
       </EmptyMedia>
       <EmptyTitle className={titleClassName}>No graph data</EmptyTitle>
       <EmptyDescription>

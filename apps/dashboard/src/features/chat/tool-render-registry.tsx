@@ -10,10 +10,12 @@ import {
   CodeBlock,
   CodeBlockCode,
   DataChart,
+  DocumentIcon,
+  EntitiesIcon,
   MetaLabel,
+  RelationIcon,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { FileText, Network, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 import type { ChatToolName } from "~/server/agent/tool-name";
@@ -198,7 +200,7 @@ function renderGraphSearch(output: unknown): ReactNode | null {
 
   return (
     <div className="flex items-start gap-2 rounded-md bg-muted/40 p-2">
-      <Network className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+      <EntitiesIcon className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs font-medium">
@@ -253,7 +255,7 @@ function renderArtifactSearch(
               className="block rounded-md p-2 transition-colors hover:bg-muted/60"
             >
               <div className="flex items-center gap-1.5">
-                <FileText className="size-3.5 shrink-0 text-primary/60" />
+                <DocumentIcon className="size-3.5 shrink-0 text-primary/60" />
                 <span className="truncate text-xs font-medium">
                   {hit.artifactTitle}
                 </span>
@@ -270,7 +272,7 @@ function renderArtifactSearch(
       </ul>
       {relatedEntities.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Sparkles className="size-3 shrink-0 text-primary/60" />
+          <RelationIcon className="size-3 shrink-0 text-primary/60" />
           <span>Related:</span>
           {relatedEntities.map((entity) => (
             <Badge

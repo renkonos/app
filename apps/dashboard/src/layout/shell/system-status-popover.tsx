@@ -2,6 +2,8 @@ import type { InferenceProviderType } from "@renkonos/core";
 import {
   Button,
   cn,
+  MergeIcon,
+  OverviewIcon,
   Popover,
   PopoverContent,
   PopoverDescription,
@@ -17,9 +19,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Cloud,
   Cpu,
-  GitMerge,
   Globe2,
-  LayoutDashboard,
   Mic,
   Plug,
   RefreshCw,
@@ -86,7 +86,7 @@ const SIDECAR_ICONS: Record<SidecarId, LucideIcon> = {
   tts: Volume2,
   stt: Mic,
   extraction: ScanSearch,
-  resolution: GitMerge,
+  resolution: MergeIcon,
   searxng: Globe2,
 };
 
@@ -141,7 +141,7 @@ const buildServiceDescriptors = (
     id: "dashboard",
     name: "Dashboard",
     detail: "RenkonOS web interface",
-    icon: LayoutDashboard,
+    icon: OverviewIcon,
     state: "online",
     statusText: "Serving this session",
     kind: "core",

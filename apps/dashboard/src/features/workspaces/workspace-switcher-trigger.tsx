@@ -6,7 +6,7 @@ import {
   TooltipTrigger,
   useSidebar,
 } from "@renkonos/ui";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronsUpDown } from "lucide-react";
 import type { ComponentProps } from "react";
 import { WorkspaceAvatar } from "./workspace-avatar";
 
@@ -108,7 +108,7 @@ export function WorkspaceSwitcherTrigger(props: WorkspaceSwitcherTriggerProps) {
       <span className="hidden max-w-40 truncate text-sm sm:inline">
         {label}
       </span>
-      <ChevronDown className="size-3.5 shrink-0 opacity-50" aria-hidden />
+      <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" aria-hidden />
     </Button>
   );
 }

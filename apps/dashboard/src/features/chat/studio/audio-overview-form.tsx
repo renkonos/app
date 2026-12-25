@@ -1,6 +1,11 @@
 import type { PodcastLengthPreset } from "@renkonos/core";
-import { Button, Label, RenkonSpinner, Textarea } from "@renkonos/ui";
-import { AudioLines } from "lucide-react";
+import {
+  Button,
+  Label,
+  PodcastIcon,
+  RenkonSpinner,
+  Textarea,
+} from "@renkonos/ui";
 import { type FormEvent, useId, useState } from "react";
 import { EnumToggleGroup } from "~/components/enum-toggle-group";
 import { LENGTH_OPTIONS } from "~/lib/podcast-length-options";
@@ -60,7 +65,7 @@ export function AudioOverviewForm({
         {pending ? (
           <RenkonSpinner data-icon="inline-start" />
         ) : (
-          <AudioLines data-icon="inline-start" aria-hidden />
+          <PodcastIcon data-icon="inline-start" aria-hidden />
         )}
         Generate Audio Overview
       </Button>

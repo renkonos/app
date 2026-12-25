@@ -1,5 +1,6 @@
 import {
   Button,
+  ChatIcon,
   cn,
   Empty,
   EmptyContent,
@@ -14,7 +15,7 @@ import {
   SheetTitle,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useViewer } from "~/hooks/use-viewer";
 import { useAppState } from "~/providers/app-state";
 import type { ConversationSummaryDto } from "~/server/services";
@@ -64,7 +65,7 @@ export function ConversationListBody({
         <Empty className="border-none py-8">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <MessageSquare aria-hidden />
+              <ChatIcon aria-hidden />
             </EmptyMedia>
             <EmptyTitle className="text-sm">No conversations yet</EmptyTitle>
           </EmptyHeader>

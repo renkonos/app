@@ -6,9 +6,9 @@ import {
   CardHeader,
   CardTitle,
   Empty,
+  GraphIcon,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { Network } from "lucide-react";
 import { GraphEmptyContent } from "~/components/graph-empty-content";
 import { useAppState } from "~/providers/app-state";
 import { StatusItem } from "./status-item";
@@ -56,7 +56,7 @@ export function DashboardGraphSummary({
         className="w-fit gap-2"
         render={
           <Link to="/w/$workspaceId/graph" params={{ workspaceId }}>
-            <Network className="size-4" aria-hidden />
+            <GraphIcon className="size-4" aria-hidden />
             Open graph
           </Link>
         }
