@@ -1,14 +1,12 @@
+import { DocumentIcon, EvalsIcon, GraphIcon } from "@renkonos/ui";
 import type { ToolCallPart } from "@tanstack/ai";
 import {
   Boxes,
   ChartColumn,
   FilePen,
   FilePlus,
-  FileText,
-  FlaskConical,
   Globe,
   type LucideIcon,
-  Network,
   Search,
   SquareTerminal,
   Wrench,
@@ -61,7 +59,7 @@ const CHAT_TOOL_COPY: Record<ChatToolName, ToolCopy> = {
     subject: "query",
   },
   artifact_get: {
-    icon: FileText,
+    icon: DocumentIcon,
     ask: "Read a source",
     running: "Reading a source",
     done: "Read a source",
@@ -101,7 +99,7 @@ const CHAT_TOOL_COPY: Record<ChatToolName, ToolCopy> = {
     subject: "repoUrl",
   },
   artifact_extract_graph: {
-    icon: Network,
+    icon: GraphIcon,
     ask: "Extract entities from a source",
     running: "Extracting entities",
     done: "Extracted entities",
@@ -127,26 +125,26 @@ const CHAT_TOOL_COPY: Record<ChatToolName, ToolCopy> = {
     subject: "title",
   },
   graph_search: {
-    icon: Network,
+    icon: GraphIcon,
     ask: "Look up an entity",
     running: "Looking up an entity",
     done: "Looked up an entity",
     subject: "query",
   },
   graph_get_neighborhood: {
-    icon: Network,
+    icon: GraphIcon,
     ask: "Follow relations",
     running: "Following relations",
     done: "Followed relations",
   },
   graph_get_evidence: {
-    icon: Network,
+    icon: GraphIcon,
     ask: "Check evidence",
     running: "Checking evidence",
     done: "Checked evidence",
   },
   graph_feedback: {
-    icon: Network,
+    icon: GraphIcon,
     ask: "Rate a relation",
     running: "Rating a relation",
     done: "Rated a relation",
@@ -178,19 +176,19 @@ const CHAT_TOOL_COPY: Record<ChatToolName, ToolCopy> = {
     done: "Used the browser",
   },
   eval_list_runs: {
-    icon: FlaskConical,
+    icon: EvalsIcon,
     ask: "List eval runs",
     running: "Listing eval runs",
     done: "Listed eval runs",
   },
   eval_get_run: {
-    icon: FlaskConical,
+    icon: EvalsIcon,
     ask: "Open an eval run",
     running: "Opening an eval run",
     done: "Opened an eval run",
   },
   eval_compare_runs: {
-    icon: FlaskConical,
+    icon: EvalsIcon,
     ask: "Compare eval runs",
     running: "Comparing eval runs",
     done: "Compared eval runs",

@@ -2,6 +2,7 @@ import {
   Badge,
   buttonVariants,
   cn,
+  GraphIcon,
   ScrollArea,
   Separator,
   SheetDescription,
@@ -10,7 +11,6 @@ import {
   SheetTitle,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { Network } from "lucide-react";
 import { useAppState } from "~/providers/app-state";
 import {
   AliasesSection,
@@ -70,7 +70,7 @@ export function EntityDetailBody({
       search={{ focus: entity.id }}
       className={cn(buttonVariants({ variant: "default" }), "w-full")}
     >
-      <Network className="size-3.5" aria-hidden />
+      <GraphIcon className="size-3.5" aria-hidden />
       Open in graph
     </Link>
   );

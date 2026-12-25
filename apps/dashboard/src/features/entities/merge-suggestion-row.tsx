@@ -11,9 +11,10 @@ import {
   Button,
   Checkbox,
   cn,
+  MergeIcon,
   MetaLabel,
 } from "@renkonos/ui";
-import { ArrowRight, GitMerge, TriangleAlert } from "lucide-react";
+import { ArrowRight, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { MergeSuggestionDto } from "~/server/services";
 
@@ -83,7 +84,7 @@ export function MergeSuggestionRow({
           onClick={() => setConfirmOpen(true)}
           disabled={disabled}
         >
-          <GitMerge className="size-3" aria-hidden />
+          <MergeIcon className="size-3" aria-hidden />
           Merge
         </Button>
       </div>

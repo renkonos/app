@@ -1,5 +1,4 @@
-import { CardHeader, CardTitle, MetaLabel } from "@renkonos/ui";
-import { Database } from "lucide-react";
+import { CardHeader, CardTitle, MetaLabel, SourcesIcon } from "@renkonos/ui";
 import type { ReactNode } from "react";
 import { SearchField } from "~/components/search-field";
 
@@ -30,7 +29,7 @@ export const ArtifactsPanelHeader = ({
   <CardHeader className="flex flex-col gap-3 border-b border-border/50 bg-muted/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
     <div className="space-y-1">
       <CardTitle className="flex items-center gap-2 text-lg">
-        <Database className="size-4 text-primary" aria-hidden />
+        <SourcesIcon className="size-4 text-primary" aria-hidden />
         {title}
       </CardTitle>
       <MetaLabel as="p">{summary}</MetaLabel>

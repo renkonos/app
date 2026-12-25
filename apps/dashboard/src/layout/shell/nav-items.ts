@@ -1,14 +1,14 @@
-import type { LucideIcon } from "lucide-react";
 import {
-  Boxes,
-  Database,
-  FlaskConical,
-  LayoutDashboard,
-  MessageSquare,
-  Mic,
-  Settings,
-  Share2,
-} from "lucide-react";
+  ChatIcon,
+  EntitiesIcon,
+  EvalsIcon,
+  GraphIcon,
+  OverviewIcon,
+  PodcastIcon,
+  SettingsIcon,
+  SourcesIcon,
+} from "@renkonos/ui";
+import type { LucideIcon } from "lucide-react";
 
 export type ShellNavItem = {
   readonly to:
@@ -31,42 +31,42 @@ export type RouteCrumb = {
 };
 
 export const NAV_ITEMS: readonly ShellNavItem[] = [
-  { to: "/w/$workspaceId", label: "Overview", icon: LayoutDashboard },
+  { to: "/w/$workspaceId", label: "Overview", icon: OverviewIcon },
   {
     to: "/w/$workspaceId/chat",
     label: "Chat",
-    icon: MessageSquare,
+    icon: ChatIcon,
     match: (p) => p.startsWith("/chat"),
   },
   {
     to: "/w/$workspaceId/artifacts",
     label: "Sources",
-    icon: Database,
+    icon: SourcesIcon,
     // Ingestion is "+ Add source" inside Sources, so its route highlights Sources too.
     match: (p) => p.startsWith("/artifacts") || p === "/ingestion",
   },
   {
     to: "/w/$workspaceId/entities",
     label: "Entities",
-    icon: Boxes,
+    icon: EntitiesIcon,
     match: (p) => p === "/entities",
   },
   {
     to: "/w/$workspaceId/graph",
     label: "Graph",
-    icon: Share2,
+    icon: GraphIcon,
     match: (p) => p === "/graph",
   },
   {
     to: "/w/$workspaceId/evals",
     label: "Evals",
-    icon: FlaskConical,
+    icon: EvalsIcon,
     match: (p) => p === "/evals" || p.startsWith("/evals/"),
   },
   {
     to: "/w/$workspaceId/podcast",
     label: "Podcast",
-    icon: Mic,
+    icon: PodcastIcon,
     match: (p) => p === "/podcast",
   },
 ];
@@ -74,7 +74,7 @@ export const NAV_ITEMS: readonly ShellNavItem[] = [
 export const SETTINGS_NAV_ITEM: ShellNavItem = {
   to: "/w/$workspaceId/settings",
   label: "Settings",
-  icon: Settings,
+  icon: SettingsIcon,
   match: (p) => p === "/settings",
 };
 

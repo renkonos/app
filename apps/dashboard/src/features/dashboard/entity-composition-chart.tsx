@@ -9,8 +9,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  EntitiesIcon,
 } from "@renkonos/ui";
-import { Layers } from "lucide-react";
 import type { EntityTypeRow } from "./overview-chart-types";
 
 type EntityCompositionChartProps = {
@@ -41,7 +41,8 @@ export function EntityCompositionChart({
 }: EntityCompositionChartProps) {
   const rows = foldEntityTypes(entityTypes);
   const total = entityTypes.reduce((sum, t) => sum + t.count, 0);
-  const max = rows[0]?.count ?? 0;
+  // "Other" is a sum, so it can be larger than the first row.
+  const max = Math.max(0, ...rows.map((row) => row.count));
 
   return (
     <Card className="surface-panel overflow-hidden">
@@ -60,7 +61,7 @@ export function EntityCompositionChart({
           <Empty className="py-6 border-none">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <Layers aria-hidden />
+                <EntitiesIcon aria-hidden />
               </EmptyMedia>
               <EmptyTitle className="text-sm">No entity types yet</EmptyTitle>
               <EmptyDescription>
@@ -71,7 +72,7 @@ export function EntityCompositionChart({
         ) : (
           <table className="w-full border-separate border-spacing-y-1.5">
             <caption className="sr-only">
-              Entity count by type, largest first
+              Entity count by type, largest first, then all others
             </caption>
             <tbody>
               {rows.map((row) => (

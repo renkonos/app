@@ -1,5 +1,11 @@
-import { Alert, AlertDescription, AlertTitle } from "@renkonos/ui";
-import { Network, Shuffle, Sparkles } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  EmbeddingIcon,
+  GraphIcon,
+} from "@renkonos/ui";
+import { Shuffle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { IngestionJobProgress } from "~/server/services";
 import { IngestionJobDetailSection } from "./ingestion-job-detail-section";
@@ -90,7 +96,7 @@ export function ProgressCardBody({
             </p>
           ) : null}
           <ProgressCardChunkRow
-            icon={<Sparkles className="size-3.5" aria-hidden />}
+            icon={<EmbeddingIcon className="size-3.5" aria-hidden />}
             label="Embeddings"
             done={progress.chunksEmbedded}
             failed={progress.chunksEmbeddingFailed}
@@ -98,7 +104,7 @@ export function ProgressCardBody({
           />
           {extractGraph ? (
             <ProgressCardChunkRow
-              icon={<Network className="size-3.5" aria-hidden />}
+              icon={<GraphIcon className="size-3.5" aria-hidden />}
               label="Graph extraction"
               done={progress.chunksExtracted}
               failed={progress.chunksExtractionFailed}

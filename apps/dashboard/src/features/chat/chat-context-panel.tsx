@@ -1,7 +1,6 @@
 import type { ArtifactReference } from "@renkonos/core";
-import { MetaLabel } from "@renkonos/ui";
+import { DocumentIcon, MetaLabel } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
 import { ContextUsageDetails, type UsageSummary } from "./context-usage-panel";
 
 type ChatContextPanelProps = {
@@ -45,7 +44,7 @@ export const ChatContextPanel = ({
                 params={{ workspaceId, artifactId: ref.artifactId }}
                 className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-foreground/90 transition-colors hover:bg-muted/60"
               >
-                <FileText
+                <DocumentIcon
                   className="size-3.5 shrink-0 text-muted-foreground"
                   aria-hidden
                 />

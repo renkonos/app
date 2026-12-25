@@ -1,6 +1,6 @@
 import { match } from "@onrails/pattern";
-import { Badge, Button, cn } from "@renkonos/ui";
-import { CheckCircle2, Network, Pause, Play, RotateCcw } from "lucide-react";
+import { Badge, Button, cn, GraphIcon } from "@renkonos/ui";
+import { CheckCircle2, Pause, Play, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDuration, formatRate } from "~/lib/format-duration";
 import type { ArtifactGraphPanelMode } from "./artifact-graph-panel-mode";
@@ -146,7 +146,7 @@ export const ArtifactGraphActionRow = ({
           onClick={onExtract}
           disabled={m.starting || m.progressLoading}
         >
-          <Network className="mr-2 size-3.5" />
+          <GraphIcon className="mr-2 size-3.5" />
           Extract graph
         </Button>
       </div>

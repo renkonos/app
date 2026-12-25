@@ -1,7 +1,6 @@
 import { formatDbEndpoint } from "@renkonos/core";
-import { Badge, IdChip } from "@renkonos/ui";
+import { Badge, EvalsIcon, IdChip } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { FlaskConical } from "lucide-react";
 import { InlineEmpty } from "~/components/inline-empty";
 import { useViewer } from "~/hooks/use-viewer";
 import { absoluteLong, relativeShort } from "~/lib/dates";
@@ -158,7 +157,7 @@ export function EvalRunsList({ workspaceId, runs, live }: EvalRunsListProps) {
 
   if (!liveNotInHistory && runs.length === 0) {
     return (
-      <InlineEmpty icon={<FlaskConical className="size-3.5" aria-hidden />}>
+      <InlineEmpty icon={<EvalsIcon className="size-3.5" aria-hidden />}>
         No recorded runs yet. Start a suite above, or{" "}
         <code className="font-mono text-xs">bun cli eval hotpot</code>.
       </InlineEmpty>

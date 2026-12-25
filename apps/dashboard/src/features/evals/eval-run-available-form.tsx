@@ -20,9 +20,10 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
+  EvalsIcon,
   RenkonSpinner,
 } from "@renkonos/ui";
-import { AlertCircle, Ban, FlaskConical, Play } from "lucide-react";
+import { AlertCircle, Ban, Play } from "lucide-react";
 import { useId } from "react";
 import type {
   EvalCapability,
@@ -211,7 +212,7 @@ export function AvailableEvalRunForm({
       >
         <CardHeader className="border-b border-border/60 bg-secondary/70 pt-6 max-sm:has-data-[slot=card-action]:grid-cols-1">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <FlaskConical className="size-4 text-primary" aria-hidden />
+            <EvalsIcon className="size-4 text-primary" aria-hidden />
             Start suite
           </CardTitle>
           <CardDescription>

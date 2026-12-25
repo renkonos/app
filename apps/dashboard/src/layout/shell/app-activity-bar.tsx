@@ -8,7 +8,6 @@ import {
   SheetTitle,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   useSidebar,
 } from "@renkonos/ui";
@@ -30,36 +29,35 @@ type PathProps = {
 function ActivityNavItems({ path }: PathProps) {
   const { workspaceId } = useAppState();
   return (
-    <SidebarGroup className="p-0 py-2 group-data-[collapsible=icon]:py-1">
-      <SidebarGroupLabel className="px-4 font-mono text-[11px] uppercase tracking-widest">
-        Navigation
-      </SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu className="gap-0">
-          {NAV_ITEMS.map((item) => {
-            const isActive = isNavItemActive(item, path);
-            const Icon = item.icon;
-            return (
-              <ActivityItem
-                key={item.to}
-                label={item.label}
-                active={isActive}
-                link={
-                  <Link
-                    to={item.to}
-                    params={{ workspaceId }}
-                    aria-current={isActive ? "page" : undefined}
-                  >
-                    <Icon aria-hidden />
-                    <span>{item.label}</span>
-                  </Link>
-                }
-              />
-            );
-          })}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
+    <nav aria-label="Main">
+      <SidebarGroup className="p-0 py-1">
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-0">
+            {NAV_ITEMS.map((item) => {
+              const isActive = isNavItemActive(item, path);
+              const Icon = item.icon;
+              return (
+                <ActivityItem
+                  key={item.to}
+                  label={item.label}
+                  active={isActive}
+                  link={
+                    <Link
+                      to={item.to}
+                      params={{ workspaceId }}
+                      aria-current={isActive ? "page" : undefined}
+                    >
+                      <Icon aria-hidden />
+                      <span>{item.label}</span>
+                    </Link>
+                  }
+                />
+              );
+            })}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    </nav>
   );
 }
 

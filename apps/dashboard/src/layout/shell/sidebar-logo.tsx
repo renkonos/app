@@ -1,4 +1,4 @@
-import { BrandWordmark, cn, RenkonLogo } from "@renkonos/ui";
+import { BrandWordmark, cn, RenkonMarkIcon } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
 
 /**
@@ -19,7 +19,7 @@ export const SidebarLogo = () => (
       "group-data-[collapsible=icon]:size-12 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:px-0",
     )}
   >
-    <RenkonLogo
+    <RenkonMarkIcon
       className={cn(
         "size-6 shrink-0 text-foreground opacity-[0.92]",
         "transition-opacity duration-200 ease-out",

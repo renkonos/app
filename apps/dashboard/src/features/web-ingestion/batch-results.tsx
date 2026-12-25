@@ -1,14 +1,12 @@
 import { match } from "@onrails/pattern";
 import type { IngestionJobChildCounts } from "@renkonos/core";
-import { Badge, Progress } from "@renkonos/ui";
+import { Badge, EmbeddingIcon, GraphIcon, Progress } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronRight,
   Clock3,
-  Network,
   RotateCcw,
-  Sparkles,
   TriangleAlert,
 } from "lucide-react";
 import * as React from "react";
@@ -175,7 +173,7 @@ function BatchRowDetail({ row }: BatchResultRowProps) {
         <div className="flex flex-col gap-2">
           <BatchRunningEta row={row} as="p" />
           <ProgressCardChunkRow
-            icon={<Sparkles className="size-3.5" aria-hidden />}
+            icon={<EmbeddingIcon className="size-3.5" aria-hidden />}
             label="Embeddings"
             done={row.progress.chunksEmbedded}
             failed={row.progress.chunksEmbeddingFailed}
@@ -183,7 +181,7 @@ function BatchRowDetail({ row }: BatchResultRowProps) {
           />
           {row.extractGraph && (
             <ProgressCardChunkRow
-              icon={<Network className="size-3.5" aria-hidden />}
+              icon={<GraphIcon className="size-3.5" aria-hidden />}
               label="Graph extraction"
               done={row.progress.chunksExtracted}
               failed={row.progress.chunksExtractionFailed}

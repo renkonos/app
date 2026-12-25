@@ -3,6 +3,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  PodcastIcon,
   Popover,
   PopoverContent,
   PopoverDescription,
@@ -11,7 +12,6 @@ import {
   PopoverTrigger,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { AudioLines } from "lucide-react";
 import { useState } from "react";
 import { EpisodeCard } from "~/components/episode-card";
 import {
@@ -118,7 +118,7 @@ export function StudioPopover({
             title="Audio overview"
             className="size-8 shrink-0 text-muted-foreground"
           >
-            <AudioLines className="size-4" aria-hidden />
+            <PodcastIcon className="size-4" aria-hidden />
           </Button>
         }
       />

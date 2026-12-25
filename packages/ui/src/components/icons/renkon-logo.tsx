@@ -134,7 +134,6 @@ const Circles = ({
       cx={CX}
       cy={CY}
       r={OUTER_R}
-      vectorEffect="nonScalingStroke"
       className={circleClass(motion, hoverAnimate)}
       style={circleStyle(motion, OUTER_LEN, DELAY_OUTER, LOOP_DELAY_OUTER)}
     />
@@ -144,7 +143,6 @@ const Circles = ({
         cx={h.cx}
         cy={h.cy}
         r={h.r}
-        vectorEffect="nonScalingStroke"
         className={circleClass(motion, hoverAnimate)}
         style={circleStyle(motion, HOLE_LEN, h.enterDelay, h.loopDelay)}
       />
@@ -203,7 +201,7 @@ const EtchFilter = ({ id }: EtchFilterProps) => (
 
 /**
  * Lotus-root (renkon) mark — dense monoline, etched for stone.
- * Non-scaling stroke keeps ~2.4px optical weight at any size (sidebar + watermark).
+ * The stroke scales with the mark; below 28px use `RenkonMarkIcon`.
  * Loop mode drops etch for a clean spinner at small sizes.
  */
 const RenkonMarkSvg = ({

@@ -1,5 +1,4 @@
-import { useSidebar } from "@renkonos/ui";
-import { Boxes, GitMerge } from "lucide-react";
+import { EntitiesIcon, MergeIcon, useSidebar } from "@renkonos/ui";
 import { useCallback, useMemo } from "react";
 import { PageHeader } from "~/layout/page-header";
 import { useShellPanels, useShellView } from "~/layout/shell/workbench-views";
@@ -44,7 +43,7 @@ function useEntitiesShellViews({
   const inspectorView = useMemo(
     () => ({
       title: "Inspector",
-      icon: <Boxes className="size-3.5 shrink-0" aria-hidden />,
+      icon: <EntitiesIcon className="size-3.5 shrink-0" aria-hidden />,
       body: !isDetailOpen ? (
         <p className="p-4 text-xs text-muted-foreground">
           Select an entity to inspect its aliases, relations, and metadata.
@@ -69,7 +68,7 @@ function useEntitiesShellViews({
   const mergesView = useMemo(
     () => ({
       title: "Merge suggestions",
-      icon: <GitMerge className="size-3.5 shrink-0" aria-hidden />,
+      icon: <MergeIcon className="size-3.5 shrink-0" aria-hidden />,
       body: (
         <div className="p-2">
           <MergeSuggestionsPanel workspaceId={workspaceId} />

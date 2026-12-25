@@ -2,6 +2,7 @@ import {
   Badge,
   Button,
   cn,
+  DocumentIcon,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -11,7 +12,7 @@ import {
   IdChip,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { Clock, Database, FileText, Plus } from "lucide-react";
+import { Clock, HardDrive, Plus } from "lucide-react";
 import { PaginatedPanel } from "~/components/paginated-panel";
 import { useViewer } from "~/hooks/use-viewer";
 import { displayArtifactTypeFor } from "~/lib/code-language";
@@ -51,7 +52,7 @@ const ArtifactRegistryRow = ({ artifact }: ArtifactRegistryRowProps) => {
     >
       <div className="flex min-w-0 items-center gap-4">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/5 transition-colors group-hover:bg-primary/10">
-          <FileText
+          <DocumentIcon
             className="size-5 text-primary/60 transition-colors group-hover:text-primary"
             aria-hidden
           />
@@ -91,7 +92,7 @@ const ArtifactRegistryRow = ({ artifact }: ArtifactRegistryRowProps) => {
             )}
             {artifact.storageBytes > 0 ? (
               <span className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums">
-                <Database className="size-3" aria-hidden />
+                <HardDrive className="size-3" aria-hidden />
                 {formatBytes(artifact.storageBytes)}
               </span>
             ) : null}
@@ -146,7 +147,7 @@ export function ArtifactsRegistry({
         <Empty className="border-none py-20">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <FileText aria-hidden />
+              <DocumentIcon aria-hidden />
             </EmptyMedia>
             <EmptyTitle>No sources yet</EmptyTitle>
             <EmptyDescription>

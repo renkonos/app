@@ -6,10 +6,11 @@ import {
   MessageScrollerContent,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  PodcastIcon,
   SystemMessage,
 } from "@renkonos/ui";
 import type { UIMessage } from "@tanstack/ai";
-import { AudioLines, Gauge } from "lucide-react";
+import { Gauge } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
 import type { AgentModelInfoDto, LlmModelDto } from "~/server/services";
@@ -220,7 +221,7 @@ function useChatSecondaryViews({
   const studioView = useMemo(
     () => ({
       title: "Studio",
-      icon: <AudioLines className="size-3.5 shrink-0" aria-hidden />,
+      icon: <PodcastIcon className="size-3.5 shrink-0" aria-hidden />,
       body: (
         <div className="p-3">
           <StudioPanelBody

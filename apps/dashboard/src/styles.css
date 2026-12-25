@@ -15,6 +15,17 @@
 @source "../**/*.{ts,tsx}";
 @source "../../../packages/ui/src/**/*.{ts,tsx}";
 
+/* One line weight for every icon, unless an icon asks for its own. */
+@layer base {
+  .lucide[stroke-width="2"] {
+    stroke-width: 1.5;
+  }
+
+  .icon-seed {
+    fill: var(--icon-seed, currentColor);
+  }
+}
+
 /* The passage a chat citation points at, on the source page. */
 ::highlight(cited-passage) {
   background-color: color-mix(in oklab, var(--primary) 22%, transparent);

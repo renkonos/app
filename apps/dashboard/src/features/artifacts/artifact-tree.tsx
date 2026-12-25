@@ -3,6 +3,7 @@ import {
   Card,
   CardContent,
   cn,
+  DocumentIcon,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -10,7 +11,7 @@ import {
   EmptyTitle,
 } from "@renkonos/ui";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, FileText, Folder } from "lucide-react";
+import { ChevronRight, Folder } from "lucide-react";
 import { useState } from "react";
 import { displayArtifactTypeFor } from "~/lib/code-language";
 import { compareNames } from "~/lib/compare-names";
@@ -123,7 +124,7 @@ const FileRow = ({ node, depth }: FileRowProps) => {
       )}
       style={{ paddingLeft: `${depth * 16 + 8}px` }}
     >
-      <FileText
+      <DocumentIcon
         className="size-4 shrink-0 text-primary/50 transition-colors group-hover:text-primary"
         aria-hidden
       />

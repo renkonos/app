@@ -353,7 +353,11 @@ RenkonOS builds strictly on **shadcn/ui (v4)** and **Base UI** primitives. All c
 * **Toggle Options (2–5 choices):** Use `ToggleGroup` + `ToggleGroupItem`.
 
 ### D. Icons & Accessibility
-* **Icon Library:** `lucide-react` exclusively.
+* **Product nouns:** `renkon-icons.ts` in `@renkonos/ui` (`SourcesIcon`, `GraphIcon`, `EntitiesIcon` and so on). One icon per concept, on every surface: navigation, panels, tool calls and empty states.
+* **The seed:** each of these icons has exactly one solid dot, the fact that the thing holds. It has the icon's ink; only the active navigation item turns it to the maple seal (`--icon-seed`).
+* **Plain actions and hardware:** `lucide-react` (`Plus`, `Copy`, `HardDrive`). Add no third set.
+* **Line weight:** 1.5 on the 24 grid for both sets, set once in the dashboard's `styles.css`.
+* **The mark:** `RenkonLogo` from 28px up; below that `RenkonMarkIcon`, its cut for small sizes.
 * **Button Icons:** Use `data-icon="inline-start"` or `data-icon="inline-end"` on the icon inside `Button`.
 * **No sizing classes on icons inside components:** Components handle icon size automatically via CSS.
 

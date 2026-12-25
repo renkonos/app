@@ -4,6 +4,7 @@ import {
   Bubble,
   BubbleContent,
   cn,
+  DocumentIcon,
   Markdown,
   Message,
   MessageContent,
@@ -17,7 +18,7 @@ import {
 } from "@renkonos/ui";
 import type { UIMessage } from "@tanstack/ai";
 import { Link } from "@tanstack/react-router";
-import { Copy, FileText, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Copy, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { ReactNode } from "react";
 import { useViewer } from "~/hooks/use-viewer";
 import {
@@ -458,7 +459,7 @@ function ArtifactReferenceChip({ reference }: ArtifactReferenceChipProps) {
       className="inline-flex max-w-[80%] items-center gap-1.5 rounded-md border border-border/60 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
       title={`Referenced artifact: ${reference.title}`}
     >
-      <FileText className="size-3.5 shrink-0" aria-hidden />
+      <DocumentIcon className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">{reference.title}</span>
     </Link>
   );

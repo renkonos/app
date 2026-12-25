@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/renkonos/renkonos/compare/v0.9.0...v0.10.0) (2026-12-25)
+
+
+### Features
+
+* **dashboard:** draw RenkonOS its own icons and refine the shell ([#513](https://github.com/renkonos/renkonos/issues/513)) ([6f3b6d4](https://github.com/renkonos/renkonos/commit/6f3b6d403acaf3acafa1f7d1f23256a379f67fbf))
+
 ## [0.9.0](https://github.com/renkonos/renkonos/compare/v0.8.0...v0.9.0) (2026-12-24)
 
 

@@ -33,7 +33,10 @@ export const useActivityBarExpanded = () => useContext(ExpandedContext);
 
 export const ActivityRailButton = tw(
   SidebarMenuButton,
-  `relative mx-1.5 my-0.5 h-9 w-[calc(100%-0.75rem)] rounded-md px-2.5
+  `relative mx-1.5 my-0.5 h-9 w-[calc(100%-0.75rem)] rounded-md px-2
+  [&>svg]:size-5! [&>svg]:text-muted-foreground
+  hover:[&>svg]:text-foreground data-active:[&>svg]:text-foreground
+  data-active:[--icon-seed:var(--maple-seal)]
   group-data-[collapsible=icon]:mx-auto
   group-data-[collapsible=icon]:size-9!
   group-data-[collapsible=icon]:justify-center
@@ -214,8 +217,9 @@ function useRailFit(shown: boolean, host: RefObject<HTMLElement | null>) {
   return fit;
 }
 
+/* As high as the card header beside it, with its two borders. */
 const Head = tw(SidebarHeader)`
-  h-11 shrink-0 flex-row items-center gap-0 p-0
+  h-12.5 shrink-0 flex-row items-center gap-0 p-0
 `;
 const Foot = tw(SidebarFooter)`gap-0 px-0 py-1`;
 

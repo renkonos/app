@@ -1,7 +1,7 @@
-import { Button, IconAction } from "@renkonos/ui";
+import { Button, ChatIcon, IconAction } from "@renkonos/ui";
 import type { UIMessage } from "@tanstack/ai";
 import { useNavigate } from "@tanstack/react-router";
-import { History, MessageSquare, Plus } from "lucide-react";
+import { History, Plus } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { useShellView } from "~/layout/shell/workbench-views";
 import { useAppState } from "~/providers/app-state";
@@ -117,7 +117,7 @@ function useConversationsShellView(listProps: ConversationListProps) {
   const view = useMemo(
     () => ({
       title: "Conversations",
-      icon: <MessageSquare className="size-3.5 shrink-0" aria-hidden />,
+      icon: <ChatIcon className="size-3.5 shrink-0" aria-hidden />,
       actions: (
         <IconAction
           label="New conversation"
